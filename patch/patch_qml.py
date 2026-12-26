@@ -296,6 +296,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "    property bool ioniqControlOpen: false\n"
             "    property bool ioniqTerminalOpen: false\n"
             "    property string ioniqHomeBrand: \"hyundai\"\n"
+            "    property bool ioniqStarArmed: true\n"
             "    property int ioniqStarLastCount: -1\n"
             "    property double ioniqBgTransitionTs: 0\n"
             "    function ioniqRefreshBrand() {{\n"
@@ -354,7 +355,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "            xhr.send(\"extra=\" + encodeURIComponent(det))\n"
             "        }} catch (e) {{}}\n"
             "    }}\n"
-            "    onIoniqControlOpenChanged: {{ if (!ioniqControlOpen) ioniqRefreshBrand() }}\n"
+            "    onIoniqControlOpenChanged: {{ if (!ioniqControlOpen) {{ ioniqRefreshBrand(); ioniqStarArmed = true }} }}\n"
             "    function ioniqCountEmptySlots(p) {\n"
             "        var m = getPageDisplayListModel(p);\n"
             "        if (!m) return 0;\n"
@@ -489,6 +490,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
                 var d = JSON.parse(xhr.responseText)
                 if (!d || !d.ok) return
                 if (d.brand === "kia" || d.brand === "hyundai") ioniqHomeBrand = d.brand
+                if (d.armed === false) {{ ioniqStarArmed = false; return }}
                 var cnt = parseInt(d.count, 10)
                 var ts = parseInt(d.ts, 10)
                 if (isNaN(cnt)) return
@@ -516,7 +518,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
         interval: 650
         repeat: true
         triggeredOnStart: true
-        running: !ioniqControlOpen && !ioniqTerminalOpen && !(typeof AppHomeModel !== "undefined" && AppHomeModel.isAtOtherApp)
+        running: ioniqStarArmed && !ioniqControlOpen && !ioniqTerminalOpen && !(typeof AppHomeModel !== "undefined" && AppHomeModel.isAtOtherApp)
         onTriggered: ioniqCheckStarKey()
         Component.onCompleted: {{ ioniqRefreshBrand(); ioniqSyncCarLangOnce() }}
     }}

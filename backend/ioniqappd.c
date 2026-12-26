@@ -613,6 +613,28 @@ static int read_http_request(int cfd, char *req, size_t req_cap,
     return 0;
 }
 
+static int starkey_mode_file_armed(const char *path) {
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    char buf[32] = "";
+    int armed = 0;
+    if (fgets(buf, sizeof(buf), f)) {
+        size_t len = strlen(buf);
+        while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r' || buf[len - 1] == ' ' || buf[len - 1] == '\t')) {
+            buf[--len] = '\0';
+        }
+        char *s = buf;
+        while (*s == ' ' || *s == '\t') s++;
+        if (strcmp(s, "control") == 0 || strcmp(s, "carplay") == 0 ||
+            strcmp(s, "precond") == 0 || strcmp(s, "sli") == 0 ||
+            strcmp(s, "script") == 0) {
+            armed = 1;
+        }
+    }
+    fclose(f);
+    return armed;
+}
+
 static void handle_client(int cfd) {
     char req[MAX_REQ];
     size_t header_end = 0;
@@ -726,8 +748,13 @@ static void handle_client(int cfd) {
             }
             fclose(bf);
         }
-        char sbuf[160];
-        snprintf(sbuf, sizeof(sbuf), "{\"ok\":true,\"count\":%ld,\"ts\":%ld,\"brand\":\"%s\"}", cnt, ts, brand);
+        /* Check mode files instead of starkey.pgid so Home never disables polling
+         * during boot if ioniqappd answers before the starkey watcher finishes starting. */
+        int armed = starkey_mode_file_armed("/rw_data/ioniqapp/starkey_mode") ||
+                    starkey_mode_file_armed("/rw_data/ioniqapp/wheelkey_mode");
+        char sbuf[192];
+        snprintf(sbuf, sizeof(sbuf), "{\"ok\":true,\"count\":%ld,\"ts\":%ld,\"armed\":%s,\"brand\":\"%s\"}",
+                 cnt, ts, armed ? "true" : "false", brand);
         send_json(cfd, 200, "OK", sbuf);
         return;
     }

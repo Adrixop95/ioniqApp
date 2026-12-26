@@ -561,6 +561,8 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "    property bool ioniqTerminalOpen: false\n"
         /* Cached brand state (hyundai | kia) mirrored from /rw_data/ioniqapp/brand and /api/starkey/poll */
         "    property string ioniqHomeBrand: \"hyundai\"\n"
+        /* Stops the 650ms Home Screen poll completely when neither Star mode is armed */
+        "    property bool ioniqStarArmed: true\n"
         "    property int ioniqStarLastCount: -1\n"
         "    property double ioniqBgTransitionTs: 0\n"
         /* Read active brand straight from disk so Home tiles update without restarting AppHomeScreen */
@@ -621,7 +623,8 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "            xhr.send(\"extra=\" + encodeURIComponent(det))\n"
         "        } catch (e) {}\n"
         "    }\n"
-        "    onIoniqControlOpenChanged: { if (!ioniqControlOpen) ioniqRefreshBrand() }\n"
+        /* Re-read brand and re-check Star-key armed state once when Control closes */
+        "    onIoniqControlOpenChanged: { if (!ioniqControlOpen) { ioniqRefreshBrand(); ioniqStarArmed = true } }\n"
         "    function ioniqCountEmptySlots(p) {\n"
         "        var m = getPageDisplayListModel(p);\n"
         "        if (!m) return 0;\n"
@@ -749,6 +752,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "                var d = JSON.parse(xhr.responseText)\n"
         "                if (!d || !d.ok) return\n"
         "                if (d.brand === \"kia\" || d.brand === \"hyundai\") ioniqHomeBrand = d.brand\n"
+        "                if (d.armed === false) { ioniqStarArmed = false; return }\n"
         "                var cnt = parseInt(d.count, 10)\n"
         "                var ts = parseInt(d.ts, 10)\n"
         "                if (isNaN(cnt)) return\n"
@@ -776,7 +780,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "        interval: 650\n"
         "        repeat: true\n"
         "        triggeredOnStart: true\n"
-        "        running: !ioniqControlOpen && !ioniqTerminalOpen && !(typeof AppHomeModel !== \"undefined\" && AppHomeModel.isAtOtherApp)\n"
+        "        running: ioniqStarArmed && !ioniqControlOpen && !ioniqTerminalOpen && !(typeof AppHomeModel !== \"undefined\" && AppHomeModel.isAtOtherApp)\n"
         "        onTriggered: ioniqCheckStarKey()\n"
         "        Component.onCompleted: { ioniqRefreshBrand(); ioniqSyncCarLangOnce() }\n"
         "    }\n"
