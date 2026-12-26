@@ -175,6 +175,7 @@ if has_marker uninstall-ioniqapp || has_marker uninstall-all || has_marker unins
     [ -x "$BASE/bin/ioniqapp-boot.sh" ] && /bin/sh "$BASE/bin/ioniqapp-boot.sh" stop 2>/dev/null || true
     pkill -x ioniqappd 2>/dev/null || true
     pkill -x ioniqtermd 2>/dev/null || true
+    pkill -x ioniq-carinfo 2>/dev/null || true
     for _m in \
         /app/share/AppHomeScreen/qml_eco3.0/HomeScreen/QHMI_HomeScreenMain_Advanced.qml \
         /app/share/AppHomeScreen/qml_eco3.0/component/QMenuPageNoDrag.qml \
@@ -191,10 +192,12 @@ if has_marker uninstall-ioniqapp || has_marker uninstall-all || has_marker unins
         /app/share/AppStandbyClock/qml_genesis/Screen_AppStandbyClock_Confirm_Profile.qml \
         /app/share/AppStandbyClock/qml_genesis/Screen_AppStandbyClock_Confirm.qml \
         /app/share/Statusbar/qml_genesis/main.qml \
+        /app/plugins/CompassWidget/qml/QHMI_CompassWidget_Main_AW.qml \
+        /app/plugins/ClockWidget/qml/QHMI_ClockWidget_ScreenMain_AW.qml \
         /app/bin/hyundaiENew.mp4; do
         while grep -qF " $_m " /proc/mounts 2>/dev/null; do umount -l "$_m" 2>/dev/null || break; done
     done
-    rm -rf /run/ioniqapp /tmp/ioniqapp-qml /tmp/ioniqapp-boot.mp4 2>/dev/null || true
+    rm -rf /run/ioniqapp /tmp/ioniqapp-qml /tmp/ioniqapp-boot.mp4 /tmp/ioniq_panel 2>/dev/null || true
     if [ -f /etc/systemd/system/ioniqapp.service ] || [ -L /etc/systemd/system/multi-user.target.wants/ioniqapp.service ]; then
         mount -o remount,rw / 2>/dev/null || true
         rm -f /etc/systemd/system/multi-user.target.wants/ioniqapp.service /etc/systemd/system/ioniqapp.service

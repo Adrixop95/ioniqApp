@@ -539,6 +539,7 @@ redact_bg() {
         "$RW_IQ/bin/ioniqtermd" \
         "$RW_IQ/bin/ioniq-qmlpatch" \
         "$RW_IQ/bin/ioniq-autoheat" \
+        "$RW_IQ/bin/ioniq-carinfo" \
         "$RW_IQ/bin/ioniqapp-ctl.sh" \
         "$RW_IQ/bin/ioniqapp-boot.sh" \
         "$RW_IQ/ui/IoniqControlApp.qml" \
@@ -591,11 +592,27 @@ redact_bg() {
     echo ""
 
     echo "== IONIQ Tools Feature Configuration =="
-    for cf in settings.conf boot_attempts skip_confirm fast_boot auto_projection ota_block no_statusbar no_evpanel evpanel_slot vehicle_et panel.conf starkey_mode wheelkey_mode sli_mode autoheat.conf rclimate.conf rclimate_seats rclimate_extend rclimate_log boot_logo mock disabled; do
+    for cf in settings.conf boot_attempts skip_confirm fast_boot auto_projection ota_block no_statusbar no_evpanel evpanel_slot fuelpanel_slot fuelpanel.conf carinfo.state carinfo.reminded vehicle_et panel.conf starkey_mode wheelkey_mode sli_mode autoheat.conf rclimate.conf rclimate_seats rclimate_extend rclimate_log boot_logo mock disabled; do
         if [ -f "$RW_IQ/$cf" ]; then
             printf '%s=%s\n' "$cf" "$(tr '\n' ' ' < "$RW_IQ/$cf" 2>/dev/null)"
         fi
     done
+    if [ -f "$RW_IQ/bin/ioniq-carinfo.sh" ]; then
+        echo "ioniq-carinfo: $(IONIQAPP_BASE="$RW_IQ" /bin/sh "$RW_IQ/bin/ioniq-carinfo.sh" state 2>/dev/null)"
+    fi
+    # One reading of the car's values on petrol and hybrid cars. The time limit is ours: a silent bus must not hold up the report
+    if [ -x "$RW_IQ/bin/ioniq-carinfo" ] && [ "$(tr -d '\r\n ' 2>/dev/null < "$RW_IQ/vehicle_et")" != "8" ]; then
+        echo "-- ioniq-carinfo once --"
+        IONIQAPP_BASE="$RW_IQ" "$RW_IQ/bin/ioniq-carinfo" once </dev/null > "$STAGE/carinfo.tmp" 2>&1 &
+        _cip=$!
+        _i=0
+        while kill -0 "$_cip" 2>/dev/null && [ "$_i" -lt 15 ]; do sleep 1; _i=$((_i + 1)); done
+        kill -9 "$_cip" 2>/dev/null && echo "(stopped after 15 s)"
+        wait "$_cip" 2>/dev/null || true
+        head -c 4096 "$STAGE/carinfo.tmp" 2>/dev/null
+        echo ""
+        rm -f "$STAGE/carinfo.tmp"
+    fi
     for ad in "$RW_IQ"/addons/*/addon.conf; do
         [ -f "$ad" ] && echo "add-on: ${ad%/addon.conf}"
     done

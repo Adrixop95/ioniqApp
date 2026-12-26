@@ -379,6 +379,13 @@ require_ev() {
     return 1
 }
 
+# The other way round: the side panel and service reminder are for petrol, diesel and hybrid cars
+require_fuel() {
+    has_ev_features || return 0
+    printf '{"ok":false,"error":"electric","message":"%s"}\n' "$(msg fuel_only)"
+    return 1
+}
+
 confirm_skip_enabled() {
     [ -f "$BASE/skip_confirm" ]
 }
@@ -625,6 +632,44 @@ evpanel_is_bound() {
     evpanel_is_bound_for "$_eib_s"
 }
 
+fuelpanel_slot_into() {
+    _fp_v="off"
+    if [ -s "$BASE/fuelpanel_slot" ]; then
+        read_token "$BASE/fuelpanel_slot" _rd_fp
+        case "$_rd_fp" in compass|clock) _fp_v="$_rd_fp" ;; esac
+    fi
+    eval "$1=\$_fp_v"
+}
+
+# Whole km from "39114.8" or "-120"; empty for anything else
+km_into() {
+    _kmv=${1%%.*}
+    case "${_kmv#-}" in
+        ''|*[!0-9]*|0?*|????????*) _kmv="" ;;
+    esac
+    eval "$2=\$_kmv"
+}
+
+# Km to the next service (negative = overdue) from what ioniq-carinfo stored, or null (0 forks)
+service_left_into() {
+    _sl_odo=""; _sl_svc=""; _sl_at=""
+    if [ -r "$BASE/carinfo.state" ]; then
+        while read -r _sl_line || [ -n "${_sl_line:-}" ]; do
+            for _sl_w in $_sl_line; do
+                case "$_sl_w" in
+                    odo=*)     km_into "${_sl_w#*=}" _sl_odo ;;
+                    svc=*)     km_into "${_sl_w#*=}" _sl_svc ;;
+                    svc_odo=*) km_into "${_sl_w#*=}" _sl_at ;;
+                esac
+            done
+        done < "$BASE/carinfo.state"
+    fi
+    if [ -n "$_sl_svc" ] && [ -n "$_sl_odo" ] && [ -n "$_sl_at" ]; then
+        _sl_svc=$((_sl_svc - (_sl_odo - _sl_at)))
+    fi
+    eval "$1=\${_sl_svc:-null}"
+}
+
 # Single-pass settings.conf + cached AppHomeScreen args reader (0 forks in steady state)
 fast_read_settings_and_vehicle() {
     CUR_LANG=""
@@ -633,6 +678,7 @@ fast_read_settings_and_vehicle() {
     VEHICLE_SETTING="auto"
     CUR_BRAND_MODE="auto"
     CUR_DET_BRAND="hyundai"
+    CUR_SERVICE_KM="off"
     if [ -r "$SETTINGS_FILE" ]; then
         while IFS='=' read -r _sk _sv || [ -n "${_sk:-}" ]; do
             strip_ws_var _sk
@@ -649,6 +695,9 @@ fast_read_settings_and_vehicle() {
                     ;;
                 VEHICLE)
                     case "$_sv" in ev|other) VEHICLE_SETTING="$_sv" ;; *) VEHICLE_SETTING="auto" ;; esac
+                    ;;
+                SERVICE_KM)
+                    case "$_sv" in 500|1000|2000) CUR_SERVICE_KM="$_sv" ;; esac
                     ;;
                 BRAND)
                     case "$_sv" in auto|hyundai|kia) CUR_BRAND_MODE="$_sv" ;; *) CUR_BRAND_MODE="auto" ;; esac
@@ -1073,6 +1122,16 @@ build_tier12_status_json() {
         ep_bd=true
     fi
 
+    fp_sl=off; fp_bd=false; fp_run=false; fp_svc=null
+    if [ "$VEHICLE_EV" != "true" ]; then
+        fuelpanel_slot_into fp_sl
+        if [ "$fp_sl" != "off" ]; then
+            if [ "${IONIQAPP_MOCK:-0}" = "1" ] || evpanel_is_bound_for "$fp_sl"; then fp_bd=true; fi
+        fi
+        pidfile_running "$RUN_IQ/carinfo.pid" "ioniq-carinfo" && fp_run=true
+        service_left_into fp_svc
+    fi
+
     can_run=false; can_file=""; can_lines=0; can_size=0
     pidfile_running "$RUN_IQ/canlog.pid" "ioniq-canlog" && can_run=true
     if [ -r "$RUN_IQ/canlog.cur" ]; then
@@ -1130,7 +1189,7 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"starkey":{"mode":"%s","wheel_mode":"%s","watcher":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"starkey":{"mode":"%s","wheel_mode":"%s","watcher":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_el" \
         "$fb_en" "$fb_act" \
@@ -1142,6 +1201,7 @@ build_tier12_status_json() {
         "$rc_seats" "$rc_seats" "$rc_vent" "$rc_vonly" "$rc_vfan" "$rc_recirc" "$rc_minm" "$rc_maxm" "$rc_ext" "$rc_log" "$rc_w" \
         "$sb_en" "$sb_bd" \
         "$ep_en" "$ep_bd" "$ep_sl" \
+        "$fp_sl" "$fp_bd" "$fp_run" "$CUR_SERVICE_KM" "$fp_svc" \
         "$can_run" "$can_file" "$can_lines" "$can_size" \
         "$bl_preset" "$bl_mnt" "$bl_cache" "$bl_usb")
 }
@@ -2333,6 +2393,70 @@ cmd_evpanel_disable() {
     printf '{"ok":true,"enabled":false,"message":"%s"}\n' "$(msg evpanel_off)"
 }
 
+fuelpanel_boot() {
+    [ -x "$BIN_DIR/ioniqapp-boot.sh" ] && /bin/sh "$BIN_DIR/ioniqapp-boot.sh" "$1" >/dev/null 2>&1 || true
+}
+
+# Starts ioniq-carinfo when the panel or the reminder needs it, stops it when neither does
+carinfo_update() {
+    _h_ci=$(helper_path ioniq-carinfo.sh)
+    [ -x "$_h_ci" ] && /bin/sh "$_h_ci" start >/dev/null 2>&1 || true
+    sync 2>/dev/null || true
+}
+
+cmd_fuelpanel_slot() {
+    _sl=$(printf '%s' "${IQ_EXTRA:-}" | tr 'A-Z' 'a-z' | tr -d '\r\n ')
+    case "$_sl" in
+        off)
+            rm -f "$BASE/fuelpanel_slot" 2>/dev/null || true
+            [ ! -e "$BASE/fuelpanel_slot" ] || { save_failed; return; }
+            fuelpanel_boot unbind-fuelpanel
+            carinfo_update
+            log "fuelpanel_slot: off"
+            printf '{"ok":true,"enabled":false,"slot":"off","message":"%s"}\n' "$(msg fuelpanel_off)"
+            return
+            ;;
+        compass|clock) ;;
+        *)
+            printf '{"ok":false,"error":"invalid_slot","message":"%s"}\n' "$(msg evpanel_slot_invalid)"
+            return
+            ;;
+    esac
+    require_fuel || return
+    mkdir -p "$BASE" 2>/dev/null || true
+    printf '%s\n' "$_sl" 2>/dev/null > "$BASE/fuelpanel_slot" || { save_failed; return; }
+    chmod 644 "$BASE/fuelpanel_slot" 2>/dev/null || true
+    chsmack -a '_' "$BASE/fuelpanel_slot" 2>/dev/null || true
+    fuelpanel_boot bind-fuelpanel
+    carinfo_update
+    case "$_sl" in
+        compass) _m=$(msg fuelpanel_slot_compass) ;;
+        *)       _m=$(msg fuelpanel_slot_clock) ;;
+    esac
+    log "fuelpanel_slot: set to $_sl (bound=$(evpanel_is_bound_for "$_sl" && echo 1 || echo 0))"
+    printf '{"ok":true,"enabled":true,"slot":"%s","message":"%s"}\n' "$_sl" "$_m"
+}
+
+cmd_service_remind() {
+    _km=$(printf '%s' "${IQ_EXTRA:-}" | tr 'A-Z' 'a-z' | tr -d '\r\n ')
+    case "$_km" in
+        off) ;;
+        500|1000|2000) require_fuel || return ;;
+        *)
+            printf '{"ok":false,"error":"invalid_km","message":"%s"}\n' "$(msg service_remind_invalid)"
+            return
+            ;;
+    esac
+    save_setting SERVICE_KM "$_km" || { save_failed; return; }
+    carinfo_update
+    log "service_remind: $_km"
+    if [ "$_km" = "off" ]; then
+        printf '{"ok":true,"enabled":false,"service_km":"off","message":"%s"}\n' "$(msg service_remind_off)"
+    else
+        printf '{"ok":true,"enabled":true,"service_km":"%s","message":"%s"}\n' "$_km" "$(msg service_remind_on "$_km")"
+    fi
+}
+
 cmd_popup_test() {
     _pop=$(helper_path ioniq-popup.sh)
     run_bg /bin/sh "$_pop" "IONIQ Control" "$(msg popup_test_body)" 5000
@@ -3143,6 +3267,8 @@ run_mock() {
         evpanel_enable)    cmd_evpanel_enable ;;
         evpanel_disable)   cmd_evpanel_disable ;;
         evpanel_slot)      cmd_evpanel_slot ;;
+        fuelpanel_slot)    cmd_fuelpanel_slot ;;
+        service_remind)    cmd_service_remind ;;
         popup_test)        cmd_popup_test ;;
         canlog_start)      cmd_canlog_start ;;
         canlog_stop)       cmd_canlog_stop ;;
@@ -4682,6 +4808,8 @@ case "$ACTION" in
     evpanel_enable)        cmd_evpanel_enable ;;
     evpanel_disable)       cmd_evpanel_disable ;;
     evpanel_slot)          cmd_evpanel_slot ;;
+    fuelpanel_slot)        cmd_fuelpanel_slot ;;
+    service_remind)        cmd_service_remind ;;
     popup_test)            cmd_popup_test ;;
     canlog_start)          cmd_canlog_start ;;
     canlog_stop)           cmd_canlog_stop ;;

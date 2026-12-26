@@ -80,6 +80,7 @@ jobs:
         run: |
           make release
           ./build/ioniq-autoheat --selftest
+          ./build/ioniq-carinfo --selftest
           ./scripts/make-release.sh --zips-dir dist/zips
 
       - name: Upload the USB packages, to try a change in the car before it is merged

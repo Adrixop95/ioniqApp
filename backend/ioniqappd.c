@@ -873,6 +873,10 @@ static void handle_client(int cfd) {
         action = "evpanel_disable";
     } else if (strcmp(path, "/api/evpanel/slot") == 0) {
         action = "evpanel_slot";
+    } else if (strcmp(path, "/api/fuelpanel/slot") == 0) {
+        action = "fuelpanel_slot";
+    } else if (strcmp(path, "/api/service/remind") == 0) {
+        action = "service_remind";
     } else if (strcmp(path, "/api/popup/test") == 0) {
         action = "popup_test";
     } else if (strcmp(path, "/api/canlog/start") == 0) {
@@ -920,6 +924,8 @@ static void handle_client(int cfd) {
     if (!extra[0]) get_param(params, "level", extra, sizeof(extra));
     if (!extra[0]) get_param(params, "text", extra, sizeof(extra));
     if (!extra[0]) get_param(params, "preset", extra, sizeof(extra));
+    if (!extra[0] && strcmp(action, "fuelpanel_slot") == 0) get_param(params, "slot", extra, sizeof(extra));
+    if (!extra[0] && strcmp(action, "service_remind") == 0) get_param(params, "km", extra, sizeof(extra));
     get_param(params, "lang", lang, sizeof(lang));
     get_param(query, "fast", fast_q, sizeof(fast_q));
     int is_status = (strcmp(action, "status") == 0);
