@@ -4,6 +4,27 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.32] — 2026-12-26 — Continuous 30-Second Vent-Only `A/C OFF` & `HEAT OFF` Watchdog (`BETA`) and Resilient USB Update Verification (`#24`, `#40`)
+
+- **Continuous Vent-Only `A/C OFF` & `HEAT OFF` CAN watchdog + `BETA` badge (`#24`, feedback by `@MMMZZZZ`):**
+  - Throughout the entire active Vent-Only remote session (including multi-cycle extended runs up to 90 minutes), `ioniq-rclimate.sh` now checks live `DATC` `0x382` every 30 seconds — if the climate controller ever turns `A/C` or `AUTO` back on mid-session (for example when changing sunlight shifts cabin temperature), **IONIQ Tools** immediately re-sends explicit **`AUTO OFF`**, **`A/C OFF`**, and **`HEAT OFF`** commands instead of relying on temperature setpoints alone.
+  - Marks **Summer Vent-Only Mode** with a clear **`BETA`** badge in **IONIQ Control** while real-car testing continues across climates and model years.
+- **Resilient USB update verification & on-screen alert when a USB stick copy is incomplete (`#40`, reported with logs by `@ldnrktml`):**
+  - If a FAT32/exFAT USB stick is unplugged before the computer finishes flushing `ioniqapp/SHA256SUMS` (leaving an empty `0`-byte file) or an archive tool saves Windows `CRLF` / UTF-8 BOM line endings, the USB installer now automatically strips `CRLF`/BOM, falls back to the All-in-One root `SHA256SUMS` manifest (while still verifying every single binary, UI file, and script fail-closed), and skips macOS `._*` AppleDouble resource files.
+  - Whenever a USB stick truly has missing or corrupted files, the head unit now displays an immediate on-screen Hyundai notification (*"IONIQ Tools - USB Copy Incomplete"*) and writes `IONIQAPP-INSTALL-FAILED.txt` with clear recovery instructions — instead of silently leaving an older version installed.
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniq-rclimate.sh`, `ui/IoniqControlApp.qml`, `tests/rclimate.sh` (`#24`):
+  - Adds `guard_vent_only_active_hvac()` invoked from `check_ext_timers()` every `30 s` (`LAST_VENT_GUARD_TS`) while `CAR_ON=0`, `HVAC_OVERRIDE_WANT=vent_only`, `HVAC_OVERRIDE_APPLIED=1`, and `IGN3_WAS_ON=1` or `EXT_ACTIVE=1`; re-pulses `0x049F d4=63` (`AUTO OFF`), `0x049F d5=63` (`A/C OFF`), and `0x04A0 d2=247` (`HEAT OFF`) (+ `TMU11` `d1=25` hold escalation on `ac:true`), adds regression test `(f)` in `tests/rclimate.sh`, and renders a `cWarn` `"BETA"` pill next to `Summer Vent-Only Mode` in `IoniqControlApp.qml`.
+- `deploy/payload.sh`, `tests/payload-sums.sh` (`#40`):
+  - `@ldnrktml`'s `ioniqApp-bugreport.txt` revealed the head unit was still running `v2.8.23` (`3433b993...`, affected by the `#20`/`#29` `RUNDIR: unbound variable` status regression fixed in `v2.8.25`) because 5 consecutive `deploy-all` USB update attempts failed silently with `sha256sum: SHA256SUMS: no properly formatted SHA256 checksum lines found` (`0`-byte/corrupted `ioniqapp/SHA256SUMS` on FAT32 volume `6FFF-F23C`).
+  - Normalizes `\r` and UTF-8 BOM (`\357\273\277`) into `/tmp/.iq-sums.$$`, falls back to `ioniqapp/*` entries in `$usb_root/SHA256SUMS` when `ioniqapp/SHA256SUMS` is empty, enforces a fail-closed `awk` completeness gate requiring all core files (`bin/ioniqappd`, `bin/ioniqtermd`, `bin/ioniq-qmlpatch`, `bin/ioniqapp-ctl.sh`, `bin/ioniqapp-boot.sh`, `ui/IoniqControlApp.qml`) and every non-dotfile under `bin/`, `ui/`, `systemd/`, `payload.sh` to be listed and hash-verified, ignores `._*` AppleDouble files during copy, and emits `IONIQAPP-INSTALL-FAILED.txt` + `notify_popup` on verification failure.
+</details>
+
+---
+
 ## [v2.8.31] — 2026-12-26 — Short-Drive Boot Guard Resilience, Kia EV6 Wi-Fi Hardware Detection & Smart Vent-Only A/C Hold Escalation (`#37`, `#36`, `#24`)
 
 - **Short drives and quick power cycles never disable IONIQ Tools (`#37`, contributed by `@Adrixop95`):**

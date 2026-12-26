@@ -333,6 +333,21 @@ grep -q 'HVAC RETRY: DATC 0x382 still reports A/C=ON -> escalating TMU11 hold to
 grep -q 'TX \[4 160 8\] 25 255 255 255 255 255 25 255' "$BASE/logs/remote-climate.log" || fail "missing 0x04A0 d0=25,d6=25 escalation pulse on ac:true retry"
 grep -q 'SEATS READBACK' "$BASE/logs/remote-climate.log" || fail "missing SEATS READBACK log when seats array is present in probe JSON"
 
+#   (f) Periodic 30 s mid-session Vent-Only guard: while IGN3 stays active (+35 s later), if 0x382 reports A/C or AUTO re-engaged, re-pulses AUTO OFF + A/C OFF + HEAT OFF!
+: > "$FEED"
+echo "2026-12-26 01:05:00  [DATA][MICOM][POWER]0x8340 ACC[0], IGN[0], IGN3[1], Moving[0], Stationary[0], IGNAfter8.5[0], TmuEnd[0], RPM[0], EvRdy[0], DTE[0]" > "$FEED"
+echo 9505 > "$IONIQAPP_NOW_FILE"
+IONIQAPP_SIM_PROBE_JSON='{"ok":true,"has_temp":true,"temp_c":24.0,"hvac":{"seen":true,"active":true,"ac_seen":true,"ac":false,"auto_seen":true,"auto":false}}' \
+    /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+: > "$BASE/logs/remote-climate.log"
+: > "$FEED"
+echo 9540 > "$IONIQAPP_NOW_FILE"
+IONIQAPP_SIM_PROBE_JSON='{"ok":true,"has_temp":true,"temp_c":18.0,"hvac":{"seen":true,"active":true,"ac_seen":true,"ac":true,"auto_seen":true,"auto":true}}' \
+    /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+grep -q 'HVAC GUARD: live 0x382 reports A/C or AUTO active during Vent-Only' "$BASE/logs/remote-climate.log" || fail "periodic 30s HVAC GUARD did not fire when 0x382 reported ac:true/auto:true mid-session"
+grep -q 'TX \[4 159 8\] 255 255 255 255 255 63 255 255' "$BASE/logs/remote-climate.log" || fail "periodic HVAC GUARD did not re-pulse A/C OFF (0x049F d5=63)"
+grep -q 'TX \[4 160 8\] 255 255 247 255 255 255 255 255' "$BASE/logs/remote-climate.log" || fail "periodic HVAC GUARD did not re-pulse HEAT OFF (0x04A0 d2=247)"
+
 # 10. Test CarPlay Ultra pre-flight capability & Split-Screen warning checks (addioCable#74)
 printf '0\n' > "$BASE/mock_cp_ultra_ready"
 U_OLD=$(IQ_ACTION=carplay_ultra_style IQ_EXTRA=ultra /bin/sh "$BASE/bin/ioniqapp-ctl.sh")

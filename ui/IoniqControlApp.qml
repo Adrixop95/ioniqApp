@@ -4348,12 +4348,33 @@ Rectangle {
                                 anchors.right: rcVentModeRow.left; anchors.rightMargin: 16
                                 spacing: 4
 
-                                Text {
-                                    text: tr("Summer Vent-Only Mode")
-                                    color: cTextStrong
-                                    font.family: "HKMC_FONT_R"
-                                    font.pixelSize: 29
-                                    height: 38; verticalAlignment: Text.AlignVCenter
+                                Row {
+                                    height: 38
+                                    spacing: 10
+                                    Text {
+                                        text: tr("Summer Vent-Only Mode")
+                                        color: cTextStrong
+                                        font.family: "HKMC_FONT_R"
+                                        font.pixelSize: 29
+                                        height: 38; verticalAlignment: Text.AlignVCenter
+                                    }
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: voBetaTxt.implicitWidth + 16
+                                        height: 24
+                                        radius: 6
+                                        color: cWarnBg
+                                        border.width: 1
+                                        border.color: cWarn
+                                        Text {
+                                            id: voBetaTxt
+                                            anchors.centerIn: parent
+                                            text: "BETA"
+                                            color: cWarn
+                                            font.family: "HKMC_FONT_B"
+                                            font.pixelSize: 13
+                                        }
+                                    }
                                 }
                                 Text {
                                     text: rcVentOnly === "always"
