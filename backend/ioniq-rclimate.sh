@@ -933,6 +933,54 @@ apply_vent_only_hvac() {
     sleep_pulse
     tx_mcan11 4 159 255 255 255 255 255 255 255 255 || true
     verify_vent_only_hvac_readback
+    LAST_VENT_GUARD_TS=$(now_s)
+}
+
+# Periodic mid-session Vent-Only guard (every 30 s while remote IGN3 / extended Vent-Only is active):
+# re-asserts explicit AUTO OFF (0x049F d4=63) + A/C OFF (0x049F d5=63) + HEAT OFF (0x04A0 d2=247)
+# whenever live CAN 0x382 shows DATC re-engaging A/C or AUTO (e.g. ambient/cabin shift over long sessions, #24).
+guard_vent_only_active_hvac() {
+    _gnow=${1:-0}
+    [ "$CAR_ON" = "0" ] || return 0
+    [ "$HVAC_OVERRIDE_WANT" = "vent_only" ] && [ "$HVAC_OVERRIDE_APPLIED" = "1" ] || return 0
+    [ "$IGN3_WAS_ON" = "1" ] || [ "$EXT_ACTIVE" = "1" ] || return 0
+    case "$LAST_VENT_GUARD_TS" in ''|*[!0-9]*) LAST_VENT_GUARD_TS=0 ;; esac
+    [ $((_gnow - LAST_VENT_GUARD_TS)) -ge 30 ] || return 0
+    LAST_VENT_GUARD_TS=$_gnow
+    _gpj=$(read_hvac_probe_json) || return 0
+    [ -n "$_gpj" ] || return 0
+    _ghv=${_gpj#*'"hvac":{'}
+    [ "$_ghv" != "$_gpj" ] && _ghv=${_ghv%%'}'*} || return 0
+    case "$_ghv" in
+        *'"ac_seen":true,"ac":true'*|*'"auto_seen":true,"auto":true'*)
+            log_rc "HVAC GUARD: live 0x382 reports A/C or AUTO active during Vent-Only ({$_ghv}) -> re-pulsing AUTO OFF (0x049F d4=63) + A/C OFF (0x049F d5=63) + HEAT OFF (0x04A0 d2=247)"
+            case "$_ghv" in
+                *'"ac_seen":true,"ac":true'*)
+                    if [ "$EXT_GEN" = "3" ]; then
+                        update_vent_only_tmu11_frames 25
+                        # shellcheck disable=SC2086
+                        ccan_tx $EXT_HOLD_FRAME
+                        sleep_pulse
+                    fi
+                    tx_mcan11 4 160 25 255 255 255 255 255 25 255 || true
+                    sleep_pulse
+                    tx_mcan11 4 160 255 255 255 255 255 255 255 255 || true
+                    sleep_pulse
+                    ;;
+            esac
+            tx_mcan11 4 159 255 255 255 255 63 255 255 255 || true
+            sleep_pulse
+            tx_mcan11 4 159 255 255 255 255 255 255 255 255 || true
+            sleep_pulse
+            tx_mcan11 4 159 255 255 255 255 255 63 255 255 || true
+            sleep_pulse
+            tx_mcan11 4 159 255 255 255 255 255 255 255 255 || true
+            sleep_pulse
+            tx_mcan11 4 160 255 255 247 255 255 255 255 255 || true
+            sleep_pulse
+            tx_mcan11 4 160 255 255 255 255 255 255 255 255 || true
+            ;;
+    esac
 }
 
 apply_recirc_override() {
@@ -983,6 +1031,7 @@ WANT_WHEEL=0
 WHEEL_SESSION=0
 HVAC_OVERRIDE_WANT="none" # none | vent_only | recirc_only
 HVAC_OVERRIDE_APPLIED=0
+LAST_VENT_GUARD_TS=0
 SMART_FROM_MAX_HEAT=0
 MAX_HEAT_H=0
 STRG_WHL_ON=0
@@ -1594,6 +1643,7 @@ process_line() {
                         WHEEL_SESSION=0
                         HVAC_OVERRIDE_WANT="none"
                         HVAC_OVERRIDE_APPLIED=0
+                        LAST_VENT_GUARD_TS=0
                         clear_pending_req
                         SESSION_START_TS=0
                     fi
@@ -1792,6 +1842,8 @@ check_ext_timers() {
             return 0
         fi
     fi
+
+    guard_vent_only_active_hvac "$_now"
 
     [ "$EXT_ACTIVE" = "1" ] || return 0
     if [ "$(derived_extend_cycles)" = "0" ]; then
@@ -2065,6 +2117,7 @@ WANT_WHEEL=$WANT_WHEEL
 WHEEL_SESSION=$WHEEL_SESSION
 HVAC_OVERRIDE_WANT="$HVAC_OVERRIDE_WANT"
 HVAC_OVERRIDE_APPLIED=$HVAC_OVERRIDE_APPLIED
+LAST_VENT_GUARD_TS=$LAST_VENT_GUARD_TS
 SMART_FROM_MAX_HEAT=$SMART_FROM_MAX_HEAT
 MAX_HEAT_H="$MAX_HEAT_H"
 STRG_WHL_ON=$STRG_WHL_ON

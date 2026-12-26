@@ -310,41 +310,123 @@ fi
 if [ "$DO_DEPLOY" = "1" ]; then
     log "=== $MARKER start usb_root=$usb_root ==="
 
-    # Early platform gate: refuse before touching /rw_data if not a writable Linux Gen5W_L unit
-    if [ ! -d /app/share/AppHomeScreen ] || [ ! -w /rw_data ]; then
-        log "REFUSED: unsupported or read-only target (require /app/share/AppHomeScreen and writable /rw_data) - unit untouched"
+    deploy_fail() {
+        _df_msg=$1
+        log "$_df_msg"
+        {
+            echo "IONIQ Tools USB installation stopped safely (head unit untouched) at $(date 2>/dev/null || echo 0)."
+            echo "Reason: $_df_msg"
+            echo ""
+            echo "How to fix:"
+            echo "1. Re-extract the latest IONIQ-Tools-USB-Install.zip (or IONIQ-AIO-USB-Install.zip) onto a freshly formatted FAT32/exFAT USB stick."
+            echo "2. Always click 'Safely Remove / Eject USB' on Windows or macOS before unplugging the stick so small checksum files are not left empty (0 bytes)."
+            echo "3. See IONIQAPP-INSTALL.log on this stick for full details."
+        } > "$usb_root/IONIQAPP-INSTALL-FAILED.txt" 2>/dev/null || true
+        usb_fsync "$LOG" "$usb_root/IONIQAPP-INSTALL-FAILED.txt" "$usb_root"
+        notify_popup "IONIQ Tools - USB Copy Incomplete" "USB stick files failed verification (unit untouched). Re-extract ZIP and Safely Eject USB."
         exit 1
+    }
+
+    # Early platform gate: refuse before touching /rw_data if not a writable Linux Gen5W_L unit
+    if [ ! -d "${IONIQ_TEST_APPSHARE:-/app/share/AppHomeScreen}" ] || [ ! -w "${IONIQ_TEST_RWDATA:-/rw_data}" ]; then
+        deploy_fail "REFUSED: unsupported or read-only target (require /app/share/AppHomeScreen and writable /rw_data) - unit untouched"
     fi
 
     if [ ! -d "$usb_root/ioniqapp" ]; then
-        log "ERROR: missing ioniqapp/ directory on stick - unit untouched"
-        exit 1
+        deploy_fail "ERROR: missing ioniqapp/ directory on stick - unit untouched"
     fi
 
-    # Fail-closed bundle integrity check
-    if [ ! -f "$usb_root/ioniqapp/SHA256SUMS" ]; then
-        log "ERROR: missing ioniqapp/SHA256SUMS on stick (fail-closed) - unit untouched"
-        exit 1
+    # Fail-closed bundle integrity check (supports CRLF/UTF-8 BOM normalization + root SHA256SUMS fallback if ioniqapp/SHA256SUMS is 0-byte on FAT32)
+    if [ ! -f "$usb_root/ioniqapp/SHA256SUMS" ] && [ ! -f "$usb_root/SHA256SUMS" ]; then
+        deploy_fail "ERROR: missing ioniqapp/SHA256SUMS on stick (fail-closed) - unit untouched"
     fi
     SHA256_BIN=""
     if command -v sha256sum >/dev/null 2>&1; then
         SHA256_BIN="sha256sum"
     elif "$BB" sha256sum </dev/null >/dev/null 2>&1; then
         SHA256_BIN="$BB sha256sum"
+    elif command -v shasum >/dev/null 2>&1; then
+        SHA256_BIN="shasum -a 256"
     fi
     if [ -z "$SHA256_BIN" ]; then
-        log "FAIL: sha256sum missing - refusing unverified install"
-        exit 1
+        deploy_fail "FAIL: sha256sum missing - refusing unverified install"
     fi
-    if ! ( cd "$usb_root/ioniqapp" && $SHA256_BIN -c SHA256SUMS >> "$LOG" 2>&1 ); then
-        log "ERROR: ioniqapp/SHA256SUMS check FAILED - unit untouched"
-        exit 1
+
+    SUMS_TMP=/tmp/.iq-sums.$$
+    rm -f "$SUMS_TMP" 2>/dev/null || true
+    SUMS_SRC=""
+    BOM=$(printf '\357\273\277')
+    if [ -s "$usb_root/ioniqapp/SHA256SUMS" ]; then
+        tr -d '\r' < "$usb_root/ioniqapp/SHA256SUMS" 2>/dev/null \
+            | sed "1s/^$BOM//" \
+            | grep -E '^[0-9A-Fa-f]{64} [ *][^[:space:]]' > "$SUMS_TMP" 2>/dev/null || true
+        [ -s "$SUMS_TMP" ] && SUMS_SRC="ioniqapp/SHA256SUMS"
     fi
-    log "ioniqapp/SHA256SUMS verified OK"
+    if [ -z "$SUMS_SRC" ] && [ -s "$usb_root/SHA256SUMS" ]; then
+        tr -d '\r' < "$usb_root/SHA256SUMS" 2>/dev/null \
+            | sed "1s/^$BOM//" \
+            | sed -n 's/^\([0-9A-Fa-f]\{64\}\) [ *]\.\{0,1\}\/*ioniqapp\//\1  /p' > "$SUMS_TMP" 2>/dev/null || true
+        if [ -s "$SUMS_TMP" ]; then
+            SUMS_SRC="root SHA256SUMS fallback"
+            log "WARN: ioniqapp/SHA256SUMS empty or unreadable; falling back to root SHA256SUMS"
+        fi
+    fi
+    if [ -z "$SUMS_SRC" ] || [ ! -s "$SUMS_TMP" ]; then
+        if [ -f "$usb_root/ioniqapp/SHA256SUMS" ]; then
+            _sz_iq=$(wc -c < "$usb_root/ioniqapp/SHA256SUMS" 2>/dev/null | tr -d ' ')
+        else
+            _sz_iq=missing
+        fi
+        if [ -f "$usb_root/SHA256SUMS" ]; then
+            _sz_rt=$(wc -c < "$usb_root/SHA256SUMS" 2>/dev/null | tr -d ' ')
+        else
+            _sz_rt=missing
+        fi
+        rm -f "$SUMS_TMP" 2>/dev/null || true
+        deploy_fail "ERROR: ioniqapp/SHA256SUMS has no valid SHA256 lines (ioniqapp/SHA256SUMS=${_sz_iq}B root/SHA256SUMS=${_sz_rt}B; incomplete USB copy or unsafe eject) - unit untouched"
+    fi
+
+    # Completeness gate: every required binary/script and every non-dotfile under bin/, ui/, systemd/, payload.sh must be covered by $SUMS_TMP
+    SUMS_MISSING=$(
+        cd "$usb_root/ioniqapp" && {
+            for _req in bin/ioniqappd bin/ioniqtermd bin/ioniq-qmlpatch bin/ioniqapp-ctl.sh bin/ioniqapp-boot.sh ui/IoniqControlApp.qml; do
+                printf '%s\n' "$_req"
+            done
+            for _f in payload.sh bin/* ui/* systemd/*; do
+                [ -f "$_f" ] || continue
+                case "${_f##*/}" in (.*) continue ;; esac
+                printf '%s\n' "$_f"
+            done
+        } | awk '
+            NR==FNR {
+                p=$0
+                sub(/^[0-9A-Fa-f]+ [ *]/, "", p)
+                sub(/^\.\//, "", p)
+                ok[p]=1
+                next
+            }
+            {
+                q=$0
+                sub(/^\.\//, "", q)
+                if (!(q in ok)) { print q; exit }
+            }
+        ' "$SUMS_TMP" -
+    )
+    if [ -n "$SUMS_MISSING" ]; then
+        rm -f "$SUMS_TMP" 2>/dev/null || true
+        deploy_fail "ERROR: incomplete or unverified bundle entry '$SUMS_MISSING' missing from $SUMS_SRC - unit untouched"
+    fi
+    if ! ( cd "$usb_root/ioniqapp" && $SHA256_BIN -c "$SUMS_TMP" >> "$LOG" 2>&1 ); then
+        rm -f "$SUMS_TMP" 2>/dev/null || true
+        deploy_fail "ERROR: ioniqapp/SHA256SUMS check FAILED ($SUMS_SRC) - unit untouched"
+    fi
+    rm -f "$SUMS_TMP" 2>/dev/null || true
+    rm -f "$usb_root/IONIQAPP-INSTALL-FAILED.txt" 2>/dev/null || true
+    log "ioniqapp/SHA256SUMS verified OK ($SUMS_SRC)"
+    [ "${IONIQ_TEST_SUMS_ONLY:-0}" = "1" ] && exit 0
 
     if [ ! -f "$usb_root/ioniqapp/bin/ioniq-qmlpatch" ]; then
-        log "ERROR: missing ioniqapp/bin/ioniq-qmlpatch on stick - unit untouched"
-        exit 1
+        deploy_fail "ERROR: missing ioniqapp/bin/ioniq-qmlpatch on stick - unit untouched"
     fi
 
     # Stage static ioniq-qmlpatch into /tmp (exFAT mounts have no execute permission)
@@ -453,12 +535,21 @@ if [ "$DO_DEPLOY" = "1" ]; then
     for f in "$usb_root/ioniqapp/bin/"*; do
         [ -f "$f" ] || continue
         bn=${f##*/}
+        case "$bn" in .*) continue ;; esac
         if ! cp -f "$f" "/rw_data/ioniqapp/bin/$bn.new" || ! chmod 755 "/rw_data/ioniqapp/bin/$bn.new" || ! mv -f "/rw_data/ioniqapp/bin/$bn.new" "/rw_data/ioniqapp/bin/$bn"; then
             log "ERROR: failed to install bin/$bn"
             COPY_OK=0
         fi
     done
-    cp -f "$usb_root/ioniqapp/ui/"* /rw_data/ioniqapp/ui/ || COPY_OK=0
+    for f in "$usb_root/ioniqapp/ui/"*; do
+        [ -f "$f" ] || continue
+        bn=${f##*/}
+        case "$bn" in .*) continue ;; esac
+        if ! cp -f "$f" "/rw_data/ioniqapp/ui/$bn"; then
+            log "ERROR: failed to install ui/$bn"
+            COPY_OK=0
+        fi
+    done
     # The patched Home screen: complete on the flash before it replaces the old one. A power cut must not leave
     # a half-copied QML file, which the next boot would show in place of the Home screen.
     if mkdir -p /rw_data/ioniqapp/qml.new && cp -rf "$QML_TMP/"* /rw_data/ioniqapp/qml.new/ && sync; then
