@@ -679,6 +679,7 @@ fast_read_settings_and_vehicle() {
     CUR_BRAND_MODE="auto"
     CUR_DET_BRAND="hyundai"
     CUR_SERVICE_KM="off"
+    CUR_DRIVE_LOG="off"
     if [ -r "$SETTINGS_FILE" ]; then
         while IFS='=' read -r _sk _sv || [ -n "${_sk:-}" ]; do
             strip_ws_var _sk
@@ -698,6 +699,9 @@ fast_read_settings_and_vehicle() {
                     ;;
                 SERVICE_KM)
                     case "$_sv" in 500|1000|2000) CUR_SERVICE_KM="$_sv" ;; esac
+                    ;;
+                DRIVE_LOG)
+                    [ "$_sv" = on ] && CUR_DRIVE_LOG="on"
                     ;;
                 BRAND)
                     case "$_sv" in auto|hyundai|kia) CUR_BRAND_MODE="$_sv" ;; *) CUR_BRAND_MODE="auto" ;; esac
@@ -1189,7 +1193,7 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"starkey":{"mode":"%s","wheel_mode":"%s","watcher":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"starkey":{"mode":"%s","wheel_mode":"%s","watcher":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_el" \
         "$fb_en" "$fb_act" \
@@ -1201,7 +1205,7 @@ build_tier12_status_json() {
         "$rc_seats" "$rc_seats" "$rc_vent" "$rc_vonly" "$rc_vfan" "$rc_recirc" "$rc_minm" "$rc_maxm" "$rc_ext" "$rc_log" "$rc_w" \
         "$sb_en" "$sb_bd" \
         "$ep_en" "$ep_bd" "$ep_sl" \
-        "$fp_sl" "$fp_bd" "$fp_run" "$CUR_SERVICE_KM" "$fp_svc" \
+        "$fp_sl" "$fp_bd" "$fp_run" "$CUR_SERVICE_KM" "$fp_svc" "$CUR_DRIVE_LOG" \
         "$can_run" "$can_file" "$can_lines" "$can_size" \
         "$bl_preset" "$bl_mnt" "$bl_cache" "$bl_usb")
 }
@@ -2461,6 +2465,22 @@ cmd_service_remind() {
 # for its own use and stays out of the list and the export.
 DRIVES_FILE="$BASE/drives.csv"
 
+# The switch for new drives. Off keeps the ones already stored.
+cmd_drives_record() {
+    case "${IQ_EXTRA:-}" in
+        on) require_fuel || return; _m=$(msg drives_record_on) ;;
+        off) _m=$(msg drives_record_off) ;;
+        *)
+            printf '{"ok":false,"error":"invalid_mode","message":"%s"}\n' "$(msg drives_record_invalid)"
+            return
+            ;;
+    esac
+    save_setting DRIVE_LOG "$IQ_EXTRA" || { save_failed; return; }
+    carinfo_update
+    log "drives_record: $IQ_EXTRA"
+    printf '{"ok":true,"drives":"%s","message":"%s"}\n' "$IQ_EXTRA" "$_m"
+}
+
 cmd_drives_list() {
     printf '{"ok":true,"drives":['
     [ ! -f "$DRIVES_FILE" ] || tail -n 200 "$DRIVES_FILE" 2>/dev/null | LC_ALL=C awk -F, '
@@ -3354,6 +3374,7 @@ run_mock() {
         evpanel_slot)      cmd_evpanel_slot ;;
         fuelpanel_slot)    cmd_fuelpanel_slot ;;
         service_remind)    cmd_service_remind ;;
+        drives_record)     cmd_drives_record ;;
         drives_list)       cmd_drives_list ;;
         drives_export)     cmd_drives_export ;;
         drives_clear)      cmd_drives_clear ;;
@@ -4902,6 +4923,7 @@ case "$ACTION" in
     evpanel_slot)          cmd_evpanel_slot ;;
     fuelpanel_slot)        cmd_fuelpanel_slot ;;
     service_remind)        cmd_service_remind ;;
+    drives_record)         cmd_drives_record ;;
     drives_list)           cmd_drives_list ;;
     drives_export)         cmd_drives_export ;;
     drives_clear)          cmd_drives_clear ;;
