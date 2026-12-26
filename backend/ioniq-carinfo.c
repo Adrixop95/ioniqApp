@@ -2,7 +2,8 @@
  * ioniq-carinfo.c - Live car data and service reminder for petrol / diesel / hybrid cars (Gen5W_L).
  *
  * Reads a few broadcast frames from raw SocketCAN (never sends), feeds the split-screen panel
- * (IoniqFuelPanel.qml) through /tmp/ioniq_panel, and counts down the km to the next service.
+ * (IoniqFuelPanel.qml) through /tmp/ioniq_panel, counts down the km to the next service, and
+ * keeps one line per finished drive in drives.csv.
  * Frames only pile up in the kernel queue while this process sleeps; it wakes once per 1-2 s
  * to drain them, and waits on the socket itself while the car's bus is silent.
  */
@@ -56,6 +57,10 @@
 #define DRAIN_SAFE     200        /* frames that fit the socket queue even at ~2 KB truesize each */
 #define DRAIN_MAX      4096
 #define TILES          11
+#define DRIVES_MAX     200
+#define DRIVES_CAP     32768      /* 200 lines need about 16 KB */
+#define DRIVE_MIN_M    500.0
+#define DRIVE_OFF_MS   30000LL    /* a red light with the engine off (start-stop, hybrid) is not worth a write */
 
 static volatile sig_atomic_t g_stop = 0;
 
@@ -114,7 +119,10 @@ static int write_at(int dfd, const char *name, const char *label, const char *da
     int ok = (off == len);
     if (ok && durable && fsync(fd) != 0) ok = 0;
     if (close(fd) != 0) ok = 0;
-    if (ok && renameat(dfd, tmp, dfd, name) == 0) return 0;
+    if (ok && renameat(dfd, tmp, dfd, name) == 0) {
+        if (durable) (void)fsync(dfd);   /* or a power cut can undo the rename */
+        return 0;
+    }
     (void)unlinkat(dfd, tmp, 0);
     return -1;
 }
@@ -200,7 +208,9 @@ typedef struct {
     Ring hr, hc;
 
     int running, trip;
-    int64_t run_start, last_run, trip_ms;
+    int64_t run_start, last_run, trip_ms, trip_start;
+    long rpm_pass, clt_pass;    /* highest value in this pass, LONG_MIN = none */
+    long rpm_max, clt_max;      /* ...and in this trip while the engine ran */
     long trip_odo0;        /* odometer where this trip began, -1 until a frame comes */
     double since_m;        /* metres integrated from speed since the last odometer frame */
     double trip_m;
@@ -248,6 +258,7 @@ static void model_init(Model *m, int64_t now) {
     ring_init(&m->hr, 5000);
     ring_init(&m->hc, 10000);
     m->odo = m->trip_odo0 = m->svc_odo = -1;
+    m->rpm_pass = m->clt_pass = m->rpm_max = m->clt_max = LONG_MIN;
 }
 
 static int fresh(const Model *m, int k, int64_t now) {
@@ -257,6 +268,8 @@ static int fresh(const Model *m, int k, int64_t now) {
 static void put(Model *m, int k, double v, int64_t now) {
     m->val[k].v = v;
     m->val[k].t = now;
+    long *top = k == V_RPM ? &m->rpm_pass : k == V_CLT ? &m->clt_pass : NULL;
+    if (top && lround(v) > *top) *top = lround(v);
 }
 
 static int svc_shown(const Model *m, long *out) {
@@ -376,6 +389,7 @@ static void model_begin(Model *m, int64_t now) {
     ring_advance(&m->hc, now);
     m->spd_sum = 0;
     m->spd_n = 0;
+    m->rpm_pass = m->clt_pass = LONG_MIN;
 }
 
 /* ...and after them. Returns 1 when the engine has just stopped. */
@@ -395,7 +409,9 @@ static int model_end(Model *m, int64_t now) {
         m->run_start = now;
         if (!m->trip || now - m->last_run >= NEW_TRIP_MS) {
             m->trip = 1;
+            m->trip_start = now;
             m->trip_ms = 0;
+            m->rpm_max = m->clt_max = LONG_MIN;
             m->trip_odo0 = -1;
             m->since_m = m->trip_m = 0;
         }
@@ -406,6 +422,8 @@ static int model_end(Model *m, int64_t now) {
         m->since_m += kmh / 3.6 * (double)dt / 1000.0;
         trip_update(m);
     }
+    if (m->rpm_pass > m->rpm_max) m->rpm_max = m->rpm_pass;
+    if (m->clt_pass > m->clt_max) m->clt_max = m->clt_pass;
     m->last_run = now;
     return 0;
 }
@@ -784,6 +802,180 @@ static int nap(int fd, int64_t ms) {
 }
 
 /* ============================================================================
+ * Drive history: drives.csv, newest line last
+ *
+ * The unit can lose power long before a stop counts as the end of a drive, so the line is written soon after
+ * the engine stops and replaced when the drive goes on. The newest line also keeps when the engine stopped:
+ * after a power cut only that tells whether the next start continues it.
+ * ============================================================================ */
+
+#define DRIVES_FILE "drives.csv"
+#define DRIVES_HEAD "start,minutes,km,avg_kmh,max_coolant_c,max_rpm,car_avg_l_100km,odometer_km,end\n"
+
+typedef struct {
+    char start[20];              /* local time, "" = the clock was not set */
+    double ms, m;
+    long clt, rpm, avg10, odo;   /* LONG_MIN = unknown; avg10 is the car's own average, not this drive's */
+    long long end;               /* 0 = unknown */
+} Drive;
+
+typedef struct {
+    int trips;            /* trips of this process so far */
+    int64_t trip;         /* m->trip_start of the current one */
+    int dirty;            /* driven since the last write */
+    int has_base;         /* this trip continues base, a drive from before a restart */
+    Drive base;
+    char row[128];        /* this trip's line in the file, "" = none yet */
+} DriveLog;
+
+/* Takes the next field of a line. Empty is LONG_MIN; anything else must be a number in lo..hi. */
+static int drive_num(const char **p, double lo, double hi, double *out) {
+    char b[24], *end;
+    size_t n = strcspn(*p, ",");
+    if (n >= sizeof(b)) return 0;
+    memcpy(b, *p, n);
+    b[n] = '\0';
+    *p += n + ((*p)[n] == ',');
+    *out = (double)LONG_MIN;
+    if (!n) return 1;
+    if (strspn(b, "-.0123456789") != n) return 0;
+    *out = strtod(b, &end);
+    return !*end && *out >= lo && *out <= hi;
+}
+
+static int drive_parse(const char *line, Drive *d) {
+    double v[8];
+    size_t n = strcspn(line, ",");
+    int commas = 0;
+    for (const char *c = line; *c; c++) commas += *c == ',';
+    if (commas != 8 || (n != 0 && n != 16) || strspn(line, "-: 0123456789") != n) return 0;
+    memcpy(d->start, line, n);
+    d->start[n] = '\0';
+    line += n + 1;
+    if (!drive_num(&line, 0, 1e5, &v[0]) || !drive_num(&line, 0, 1e5, &v[1]) || !drive_num(&line, 0, 1e4, &v[2]) ||
+        !drive_num(&line, -60, 200, &v[3]) || !drive_num(&line, 0, 20000, &v[4]) ||
+        !drive_num(&line, 0, 200, &v[5]) || !drive_num(&line, 0, 2e6, &v[6]) || !drive_num(&line, 1, 1e11, &v[7]) ||
+        v[0] < 0 || v[1] < 0) return 0;
+    d->ms = v[0] * 60000.0;
+    d->m = v[1] * 1000.0;
+    d->clt = (long)v[3];
+    d->rpm = (long)v[4];
+    d->avg10 = v[5] < 0 ? LONG_MIN : lround(v[5] * 10.0);
+    d->odo = (long)v[6];
+    d->end = v[7] < 0 ? 0 : (long long)v[7];
+    return 1;
+}
+
+static void add_num(Out *o, long v) {
+    if (v == LONG_MIN) add(o, ",");
+    else add(o, ",%ld", v);
+}
+
+static void drive_format(const Drive *d, char *buf, size_t cap) {
+    Out o = { buf, cap };
+    add(&o, "%s,%.1f,%.1f", d->start, d->ms / 60000.0, d->m / 1000.0);
+    add_num(&o, d->ms >= 1000 ? lround(d->m * 3600.0 / d->ms) : LONG_MIN);
+    add_num(&o, d->clt);
+    add_num(&o, d->rpm);
+    if (d->avg10 == LONG_MIN) add(&o, ",");
+    else add(&o, ",%ld.%ld", d->avg10 / 10, d->avg10 % 10);
+    add_num(&o, d->odo);
+    if (d->end > 0) add(&o, ",%lld\n", d->end);
+    else add(&o, ",\n");
+}
+
+/* "YYYY-MM-DD HH:MM", or "" for a clock that is not set */
+static void date_str(time_t t, char out[20]) {
+    struct tm tmv;
+    out[0] = '\0';
+    if (localtime_r(&t, &tmv) && tmv.tm_year >= 124 && tmv.tm_year < 1000) strftime(out, 20, "%Y-%m-%d %H:%M", &tmv);
+}
+
+/* The dates are counted back from the clock at the stop: by then it is right even if it was not at the start */
+static void drive_now(const Model *m, int64_t now, time_t wall, Drive *d, long long *began) {
+    char b[20];
+    time_t end = wall - (time_t)((now - m->last_run) / 1000);
+    time_t start = wall - (time_t)((now - m->trip_start) / 1000);
+    date_str(start, d->start);
+    date_str(end, b);
+    *began = d->start[0] ? (long long)start : 0;
+    d->end = b[0] ? (long long)end : 0;
+    d->ms = (double)m->trip_ms;
+    d->m = m->trip_m;
+    d->clt = m->clt_max;
+    d->rpm = m->rpm_max;
+    d->avg10 = m->val[V_AVG].t >= m->trip_start ? lround(m->val[V_AVG].v * 10.0) : LONG_MIN;
+    d->odo = m->odo_live ? m->odo / 10 : LONG_MIN;
+}
+
+static void drive_join(Drive *d, const Drive *old) {
+    memcpy(d->start, old->start, sizeof(d->start));
+    d->ms += old->ms;
+    d->m += old->m;
+    if (old->clt > d->clt) d->clt = old->clt;
+    if (old->rpm > d->rpm) d->rpm = old->rpm;
+    if (d->avg10 == LONG_MIN) d->avg10 = old->avg10;
+    if (d->odo == LONG_MIN) d->odo = old->odo;
+}
+
+/* Writes the current trip as the newest line. Damaged lines are dropped. */
+static void drive_save(DriveLog *l, const Model *m, int64_t now, time_t wall) {
+    static char in[DRIVES_CAP], out[DRIVES_CAP + 256];
+    const char *line[DRIVES_CAP / 9 + 1];
+    char row[sizeof(l->row)];
+    int n = 0;
+    long long began;
+    Drive d, old, last;
+
+    l->dirty = 0;
+    memset(&last, 0, sizeof(last));
+    if (read_base(DRIVES_FILE, in, sizeof(in)) != 0 && errno != ENOENT) return;
+    for (char *p = in, *e; (e = strchr(p, '\n')) != NULL; p = e + 1) {
+        *e = '\0';
+        if (!drive_parse(p, &old)) continue;
+        last = old;
+        line[n++] = p;
+    }
+    drive_now(m, now, wall, &d, &began);
+    size_t rl = strcspn(l->row, "\n");
+    if (rl && n > 0 && strlen(line[n - 1]) == rl && strncmp(line[n - 1], l->row, rl) == 0) {
+        n--;
+    } else if (!rl && l->trips == 1 && n > 0 && began && last.end &&
+               began - last.end >= -60 && (began - last.end) * 1000 < NEW_TRIP_MS) {
+        /* The first trip after a restart began within 10 minutes of the last stop: still the same drive */
+        l->base = last;
+        l->has_base = 1;
+        n--;
+    }
+    if (l->has_base) drive_join(&d, &l->base);
+    if (d.m < DRIVE_MIN_M) return;
+    drive_format(&d, row, sizeof(row));
+
+    Out o = { out, sizeof(out) };
+    add(&o, "%s", DRIVES_HEAD);
+    for (int i = n >= DRIVES_MAX ? n - DRIVES_MAX + 1 : 0; i < n; i++)   /* older lines lose their end time */
+        add(&o, "%.*s,\n", (int)(strrchr(line[i], ',') - line[i]), line[i]);
+    add(&o, "%s", row);
+    if (write_base(DRIVES_FILE, out) == 0) memcpy(l->row, row, sizeof(row));
+}
+
+/* After every pass. Saves once the ignition is off (no more frames) or the engine has been off for a while. */
+static void drive_check(DriveLog *l, const Model *m, int64_t now, time_t wall, int quit) {
+    if (!m->trip) return;
+    if (!l->trips || l->trip != m->trip_start) {
+        int trips = l->trips + 1;
+        memset(l, 0, sizeof(*l));
+        l->trips = trips;
+        l->trip = m->trip_start;
+    }
+    if (m->running) l->dirty = 1;
+    if (!l->dirty) return;
+    if (quit || (!m->running && (now - m->last_run >= DRIVE_OFF_MS ||
+                                 (now - m->val[V_RPM].t > RUN_FRESH_MS && now - m->val[V_SPD].t > RUN_FRESH_MS))))
+        drive_save(l, m, now, wall);
+}
+
+/* ============================================================================
  * Commands
  * ============================================================================ */
 
@@ -857,6 +1049,7 @@ static void state_save(const Model *m, char *saved, size_t cap) {
 
 static int cmd_run(void) {
     static Model m;
+    static DriveLog drives;
     Source src;
     Conf conf;
     char saved[512], buf[2048];
@@ -920,15 +1113,18 @@ static int cmd_run(void) {
             state_save(&m, saved, sizeof(saved));
             saved_t = now;
         }
+        drive_check(&drives, &m, now, time(NULL), 0);
         remind_check(&m, &conf, now, &child);
 
         int64_t ms = visible ? 1000 : n > 0 ? 2000 : 5000;
+        if (drives.dirty && !m.running) ms = 1000;   /* the power may go soon */
         if (fit < ms) ms = fit < 200 ? 200 : fit;
         /* Woken for nothing (socket error): plain sleep this time, so it can never spin */
         int fd = (n == 0 && !woke) ? src.fd : -1;
         woke = nap(fd, ms);
     }
     state_save(&m, saved, sizeof(saved));
+    drive_check(&drives, &m, now_ms(), time(NULL), 1);
     int bfd = box_open();
     if (bfd >= 0) {
         (void)unlinkat(bfd, "line", 0);
@@ -1294,12 +1490,193 @@ static int test_files(const char *dir) {
     return 0;
 }
 
+/* One car trip through the passes, 1 s apart; the wall clock is wall0 + t */
+typedef struct { Model m; DriveLog l; int64_t t; time_t wall0; } Sim;
+
+static void sim_boot(Sim *s, int64_t t) {
+    memset(s, 0, sizeof(*s));
+    s->t = t;
+    s->wall0 = 1798200000;       /* 2026-12-25 12:00:00 UTC */
+    model_init(&s->m, t);
+}
+
+static void sim(Sim *s, int sec, const char *frame) {
+    while (sec-- > 0) {
+        s->t += 1000;
+        pass(&s->m, s->t, frame, END);
+        drive_check(&s->l, &s->m, s->t, s->wall0 + (time_t)(s->t / 1000), 0);
+    }
+}
+
+/* The file must be the header and these lines (older lines without an end time) */
+static int drives_are(const char *want) {
+    static char b[DRIVES_CAP];
+    size_t h = strlen(DRIVES_HEAD);
+    int none = read_base(DRIVES_FILE, b, sizeof(b)) != 0;
+    if (none ? !*want : strncmp(b, DRIVES_HEAD, h) == 0 && strcmp(b + h, want) == 0) return 1;
+    fprintf(stderr, "want:\n%sgot:\n%s", want, b);
+    return 0;
+}
+
+/* Drives 2 km in 100 s, turns the engine off and waits */
+static void sim_drive(Sim *s, int wait) {
+    sim(s, 101, DRIVE);
+    sim(s, 1, OFF);
+    sim(s, wait - 1, "");
+}
+
+static int test_drives(void) {
+    static Sim s;
+    static char b[DRIVES_CAP];
+    char path[PATH_MAX], o[64];
+    snprintf(path, sizeof(path), "%s/%s", base_dir(), DRIVES_FILE);
+    setenv("TZ", "UTC", 1);
+    tzset();
+
+    /* One line per drive, written once the frames stop */
+    sim_boot(&s, 0);
+    odo_text(o, sizeof(o), 391128);
+    sim(&s, 1, o);
+    sim(&s, 1, "can1 316 05 16 80 3e 16 14 48 7f");     /* 4000 rpm */
+    sim(&s, 1, "can1 329 84 bb 7f 8c 31 2b 00 10");     /* 92 C */
+    sim(&s, 1, "can1 50C 48 0f 00 b4 05 50 00 22");
+    sim(&s, 98, DRIVE);
+    CHECK(drives_are(""), "nothing is written while driving");
+    odo_text(o, sizeof(o), 391148);
+    sim(&s, 1, OFF);
+    sim(&s, 1, o);
+    CHECK(drives_are(""), "engine off, frames still coming");
+    sim(&s, 5, "");
+    CHECK(drives_are("2026-12-25 12:00,1.7,2.0,72,92,4000,6.1,39114,1798200102\n"), "drive written after the stop");
+    (void)unlink(path);
+    sim(&s, 900, "");
+    CHECK(drives_are(""), "one write per stop");
+
+    /* Red light: no write in the first 30 s with the engine off */
+    sim_boot(&s, 0);
+    sim(&s, 101, DRIVE);
+    sim(&s, 29, OFF);
+    CHECK(drives_are(""), "red light");
+    sim(&s, 101, DRIVE);
+    sim(&s, 30, OFF);
+    CHECK(drives_are("2026-12-25 12:00,3.3,4.0,72,,1104,,,1798200231\n"), "ignition left on");
+
+    /* A stop under 10 minutes continues the drive, a longer one ends it */
+    (void)unlink(path);
+    sim_boot(&s, 0);
+    sim_drive(&s, 300);
+    CHECK(drives_are("2026-12-25 12:00,1.7,2.0,72,,1104,,,1798200101\n"), "first part");
+    sim_drive(&s, 598);
+    CHECK(drives_are("2026-12-25 12:00,3.3,4.0,72,,1104,,,1798200502\n"), "short stop");
+    sim_drive(&s, 600);
+    CHECK(drives_are("2026-12-25 12:00,5.0,6.0,72,,1104,,,1798201201\n"), "9:59 is still a short stop");
+    sim_drive(&s, 60);
+    CHECK(drives_are("2026-12-25 12:00,5.0,6.0,72,,1104,,,\n"
+                     "2026-12-25 12:30,1.7,2.0,72,,1104,,,1798201902\n"), "10 minutes end the drive");
+
+    /* Power cut 60 s after the stop, on again 4 minutes later. The monotonic clock starts over. */
+    int64_t up = s.t;
+    sim_boot(&s, 0);
+    s.wall0 += up / 1000 + 240;
+    sim_drive(&s, 60);
+    CHECK(drives_are("2026-12-25 12:00,5.0,6.0,72,,1104,,,\n"
+                     "2026-12-25 12:30,3.4,4.0,71,,1104,,,1798202303\n"), "restart within 10 minutes");
+    /* The same process goes on: still one line */
+    sim_drive(&s, 60);
+    CHECK(drives_are("2026-12-25 12:00,5.0,6.0,72,,1104,,,\n"
+                     "2026-12-25 12:30,5.0,6.0,72,,1104,,,1798202464\n"), "stop after the restart");
+    up += 240000 + s.t;
+    sim_boot(&s, 0);
+    s.wall0 += up / 1000 + 539;                         /* 60 s off so far, starts at 600 s */
+    sim_drive(&s, 60);
+    CHECK(read_base(DRIVES_FILE, b, sizeof(b)) == 0 && strstr(b, ",5.0,6.0,72,,1104,,,\n2026-12-25 12:51,1.7,2.0,"),
+          "restart after 10 minutes");
+
+    /* Stopped while driving (update, panel off), started again at once */
+    (void)unlink(path);
+    sim_boot(&s, 0);
+    sim(&s, 101, DRIVE);
+    drive_check(&s.l, &s.m, s.t, s.wall0 + 101, 1);
+    up = s.t;
+    sim_boot(&s, up + 2000);
+    sim_drive(&s, 10);
+    CHECK(drives_are("2026-12-25 12:00,3.4,4.0,71,,1104,,,1798200204\n"), "service restart in the middle");
+
+    /* Clock not set at the start, right at the stop */
+    (void)unlink(path);
+    sim_boot(&s, 0);
+    s.wall0 = 0;
+    sim(&s, 50, DRIVE);
+    s.wall0 = 1798200000;
+    sim_drive(&s, 10);
+    CHECK(drives_are("2026-12-25 12:00,2.5,3.0,72,,1104,,,1798200151\n"), "clock jump during the drive");
+    /* Never set: no date, and a restart cannot know the pause */
+    (void)unlink(path);
+    for (int i = 0; i < 2; i++) {
+        sim_boot(&s, 0);
+        s.wall0 = 1500000000;
+        sim_drive(&s, 10);
+    }
+    CHECK(drives_are(",1.7,2.0,72,,1104,,,\n,1.7,2.0,72,,1104,,,\n"), "date before 2024 left empty");
+    /* The clock went back: not the same drive */
+    (void)unlink(path);
+    sim_boot(&s, 0);
+    sim_drive(&s, 10);
+    sim_boot(&s, 0);
+    s.wall0 -= 3600;
+    sim_drive(&s, 10);
+    CHECK(drives_are("2026-12-25 12:00,1.7,2.0,72,,1104,,,\n2026-12-25 11:00,1.7,2.0,72,,1104,,,1798196501\n"),
+          "clock behind the last stop");
+
+    /* Too short, alone and as the end of a drive from before a restart */
+    (void)unlink(path);
+    sim_boot(&s, 0);
+    sim(&s, 25, DRIVE);
+    sim(&s, 10, OFF);
+    sim(&s, 10, "");
+    CHECK(drives_are(""), "480 m is not stored");
+    CHECK(write_base(DRIVES_FILE, DRIVES_HEAD "2026-12-25 11:30,30,20.0,40,95,3000,6.4,39114,1798199800\n") == 0, "file");
+    sim_boot(&s, 0);
+    sim(&s, 25, DRIVE);
+    sim(&s, 10, OFF);
+    sim(&s, 10, "");
+    CHECK(drives_are("2026-12-25 11:30,30.4,20.5,40,95,3000,6.4,39114,1798200025\n"), "short end of a drive is added");
+
+    /* Cleared by the user: old lines stay gone */
+    (void)unlink(path);
+    sim_drive(&s, 10);
+    CHECK(read_base(DRIVES_FILE, b, sizeof(b)) == 0 && strchr(strchr(b, '\n') + 1, '\n')[1] == '\0', "one line after clear");
+
+    /* Damaged file: good lines survive, the cut-off last one does not */
+    CHECK(write_base(DRIVES_FILE, "junk\n\n,,,,,,,,\n2026-12-24 08:00,10,5.0,30,,,,,\n2026-12-24 09:00,x,5.0,30,,,,,\n"
+                     "2026-12-24 09:00,10,5.0,30,,,,\n$(id),10,5.0,30,,,,,\n2026-12-24 09:00,10,nan,30,,,,,\n"
+                     "2026-12-24 10:00,10,5.0,30,,,,,17982") == 0, "damaged file");
+    sim_boot(&s, 0);
+    sim_drive(&s, 10);
+    CHECK(drives_are("2026-12-24 08:00,10,5.0,30,,,,,\n2026-12-25 12:00,1.7,2.0,72,,1104,,,1798200101\n"), "damaged lines dropped");
+
+    /* 200 lines at most */
+    Out out = { b, sizeof(b) };
+    add(&out, "%s", DRIVES_HEAD);
+    for (int i = 0; i < 230; i++) add(&out, "2026-11-01 08:00,%d,5.0,30,,,,,\n", i + 1);
+    CHECK(write_base(DRIVES_FILE, b) == 0, "long file");
+    sim_boot(&s, 0);
+    sim_drive(&s, 10);
+    CHECK(read_base(DRIVES_FILE, b, sizeof(b)) == 0, "read");
+    int lines = -1;
+    for (const char *c = b; *c; c++) lines += *c == '\n';
+    CHECK(lines == DRIVES_MAX && strncmp(b + strlen(DRIVES_HEAD), "2026-11-01 08:00,32,", 20) == 0, "newest 200 kept");
+    return 0;
+}
+
 static int run_selftest(void) {
     char dir[PATH_MAX], p[PATH_MAX + 16];
     if (test_model() || test_service() || test_choices()) return 1;
     snprintf(dir, sizeof(dir), "%s/carinfo.XXXXXX", env_or("TMPDIR", "/tmp"));
     CHECK(mkdtemp(dir) != NULL, "mkdtemp");
-    int rc = test_files(dir);
+    int rc = test_files(dir) || test_drives();
+    snprintf(p, sizeof(p), "%s/" DRIVES_FILE, dir);
+    (void)unlink(p);
     snprintf(p, sizeof(p), "%s/victim", dir);
     (void)unlink(p);
     snprintf(p, sizeof(p), "%s/box", dir);

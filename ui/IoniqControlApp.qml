@@ -81,6 +81,7 @@ Rectangle {
     property string helpTopic: ""
     onCurrentTabChanged: {
         helpTopic = "";
+        drivesOpen = false;
         if (ahThreshDirty) flushAhThresholds(null);
         if (rcDurDirty) flushRcDuration(null);
     }
@@ -214,6 +215,10 @@ Rectangle {
     property bool fuelPanelBound: false
     property string serviceKm: "off"
     property var serviceLeft: null
+    property bool drivesOpen: false
+    property bool drivesShown: drivesOpen && !evFeatures
+    property var driveRows: []          // from /api/drives/list, newest first
+    property string drivesState: ""     // "loading" | "error" | ""
     property bool canLogRunning: false
     property string canLogFile: ""
     property int canLogLines: 0
@@ -296,6 +301,7 @@ Rectangle {
     property string kbFlow: ""
     property string pendingSsid: ""
     property bool rebootModalVisible: false
+    property bool drivesModalVisible: false
     property bool ultraModalVisible: false
 
     ListModel { id: scanModel }
@@ -1045,6 +1051,43 @@ Rectangle {
                 selectedLogTruncated = false;
             }
         });
+    }
+
+    function openDrives() {
+        helpTopic = "";
+        driveRows = [];
+        drivesOpen = true;
+        fetchDrives();
+    }
+
+    function fetchDrives() {
+        drivesState = "loading";
+        apiRequest("GET", "/api/drives/list", null, function(err, d) {
+            var ok = !err && d && d.ok && d.drives;
+            driveRows = ok ? d.drives : [];
+            drivesState = ok ? "" : "error";
+        });
+    }
+
+    function drivesSum(key) {
+        var sum = 0;
+        for (var i = 0; i < driveRows.length; i++) sum += driveRows[i][key];
+        return sum;
+    }
+
+    function formatDriveTime(min) {
+        var m = Math.round(min);
+        return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
+    }
+
+    function driveDetails(d) {
+        var parts = [];
+        if (d.avg_kmh !== null) parts.push(tr("avg %1", d.avg_kmh + " km/h"));
+        if (d.clt_max !== null) parts.push(tr("peak %1", d.clt_max + " °C"));
+        if (d.rpm_max !== null) parts.push(tr("peak %1", d.rpm_max + " rpm"));
+        if (d.car_avg !== null) parts.push(tr("car average %1", d.car_avg.toFixed(1) + " L/100 km"));
+        if (d.odo !== null) parts.push(tr("Odometer") + " " + d.odo + " km");
+        return parts.join("  ·  ");
     }
 
     function readLogFile(key, name) {
@@ -5197,7 +5240,7 @@ Rectangle {
         // TAB 2: VEHICLE & CONTROLS (Pre-conditioning, Star Buttons, SLI, Status Bar)
         // =====================================================================
         Item {
-            visible: appRoot.currentTab === 2
+            visible: appRoot.currentTab === 2 && !drivesShown
             anchors.fill: parent
 
             Flickable {
@@ -5656,7 +5699,7 @@ Rectangle {
                         }
                     }
 
-                    // Rows 5 and 5b on cars that are not electric: side panel card and service reminder
+                    // Rows 5, 5b and 5c on cars that are not electric: side panel card, service reminder and drive history
                     Rectangle {
                         visible: !evFeatures
                         width: parent.width; height: 112
@@ -5820,6 +5863,69 @@ Rectangle {
                                 }
                             }
                         }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
+                    Rectangle {
+                        visible: !evFeatures
+                        width: parent.width; height: 112
+                        color: drMa.pressed ? cRowPressed : "transparent"
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: drShowBtn.left; anchors.rightMargin: 16
+                            spacing: 4
+
+                            Text {
+                                text: tr("Drive history")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 30
+                                elide: Text.ElideRight
+                                width: parent.width
+                                height: 40; verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                text: tr("Distance, time and engine data of past drives")
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                elide: Text.ElideRight
+                                width: parent.width
+                                height: 32; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                            }
+                        }
+
+                        Rectangle {
+                            id: drShowBtn
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 160; height: 56; radius: 12
+                            color: drMa.pressed ? cBtnPressed : cBtnBg
+                            border.color: cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: tr("Show")
+                                color: cText
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(21)
+                                width: parent.width - 14; height: parent.height
+                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                            }
+                        }
+
+                        MouseArea { id: drMa; anchors.fill: parent; onClicked: { playBeep(); openDrives(); } }
 
                         Rectangle {
                             anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
@@ -6105,6 +6211,229 @@ Rectangle {
                     active: appRoot.helpTopic !== ""
                     visible: active
                     sourceComponent: helpDetailComp
+                }
+            }
+        }
+
+        // =====================================================================
+        // TAB 2b: DRIVE HISTORY (petrol, diesel & hybrid, opened from the Vehicle tab)
+        // =====================================================================
+        Item {
+            visible: appRoot.currentTab === 2 && drivesShown
+            anchors.fill: parent
+
+            ListView {
+                id: drivesListView
+                x: 0; y: 0; width: 950; height: parent.height
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: drivesShown ? driveRows : []
+
+                delegate: Item {
+                    width: drivesListView.width; height: 90
+
+                    Text {
+                        id: drDate
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        y: 10; height: 38; verticalAlignment: Text.AlignVCenter
+                        text: modelData.start || tr("Date unknown")
+                        color: cTextStrong
+                        font.family: "HKMC_FONT_R"
+                        font.pixelSize: 28
+                    }
+                    Text {
+                        anchors.right: parent.right; anchors.rightMargin: 32
+                        y: 10; height: 38; verticalAlignment: Text.AlignVCenter
+                        text: modelData.km.toFixed(1) + " km  ·  " + formatDriveTime(modelData.min)
+                        color: cTextStrong
+                        font.family: "HKMC_FONT_B"
+                        font.pixelSize: 28
+                    }
+                    Text {
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        anchors.right: parent.right; anchors.rightMargin: 32
+                        y: 48; height: 30; verticalAlignment: Text.AlignVCenter
+                        text: driveDetails(modelData)
+                        color: cTextSub
+                        font.family: "HKMC_FONT_R"
+                        font.pixelSize: fs(20)
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 17
+                        elide: Text.ElideRight
+                    }
+                    Rectangle {
+                        anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        height: 1; color: cDivider
+                    }
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    visible: driveRows.length === 0
+                    text: drivesState === "loading" ? tr("Loading...") : drivesState === "error" ? tr("Operation failed") : tr("No drives yet.")
+                    color: cTextSub
+                    font.family: "HKMC_FONT_R"; font.pixelSize: fs(24)
+                    width: parent.width - 72; wrapMode: Text.WordWrap
+                    horizontalAlignment: Text.AlignHCenter
+                }
+            }
+
+            Rectangle {
+                x: 950; y: 0; width: 1; height: parent.height
+                color: cDivider
+            }
+
+            Item {
+                x: 951; y: 0; width: 589; height: parent.height
+
+                Column {
+                    anchors.top: parent.top; anchors.topMargin: 14
+                    anchors.left: parent.left; anchors.leftMargin: 32
+                    anchors.right: parent.right; anchors.rightMargin: 32
+                    spacing: 12
+
+                    Item {
+                        width: parent.width; height: 52
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.right: drBackBtn.left; anchors.rightMargin: 12
+                            height: parent.height; verticalAlignment: Text.AlignVCenter
+                            text: tr("Drive history")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_B"
+                            font.pixelSize: fs(26)
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 20
+                            elide: Text.ElideRight
+                        }
+                        Rectangle {
+                            id: drBackBtn
+                            anchors.right: parent.right
+                            width: 160; height: 52; radius: 12
+                            color: drBackMa.pressed ? cBtnPressed : cBtnBg
+                            border.color: drBackMa.pressed ? cAccent : cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: "‹  " + tr("Back")
+                                color: drBackMa.pressed ? cAccent : cText
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(22)
+                                width: parent.width - 16; height: parent.height
+                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 18
+                            }
+                            MouseArea { id: drBackMa; anchors.fill: parent; onClicked: { playBeep(); drivesOpen = false; } }
+                        }
+                    }
+
+                    Rectangle {
+                        width: parent.width; height: 122; radius: 14
+                        color: cCardBg
+                        border.color: cDividerStrong
+                        border.width: 1
+
+                        Column {
+                            anchors.fill: parent
+                            anchors.leftMargin: 18; anchors.rightMargin: 18
+                            anchors.topMargin: 12; anchors.bottomMargin: 12
+                            spacing: 4
+
+                            Repeater {
+                                model: [
+                                    { k: tr("Drives"), v: "" + driveRows.length },
+                                    { k: tr("Total distance"), v: drivesSum("km").toFixed(1) + " km" },
+                                    { k: tr("Total time"), v: formatDriveTime(drivesSum("min")) }
+                                ]
+                                delegate: Row {
+                                    width: parent ? parent.width : 0
+                                    Text {
+                                        width: parent.width * 0.54
+                                        text: modelData.k
+                                        color: cTextSub
+                                        font.family: "HKMC_FONT_R"; font.pixelSize: fs(21); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; height: 30; verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        width: parent.width * 0.46
+                                        horizontalAlignment: Text.AlignRight
+                                        text: modelData.v
+                                        color: cTextStrong
+                                        font.family: "HKMC_FONT_B"; font.pixelSize: fs(21); height: 30; verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        property bool idle: fuelPanelSlot === "off" && serviceKm === "off"
+                        width: parent.width
+                        text: idle ? tr("Not recording: turn on the side panel or the service reminder.")
+                                   : tr("Stores the newest 200 drives of at least 0.5 km. It records only while the side panel or the service reminder is on.")
+                        color: idle ? cWarn : cText
+                        font.family: "HKMC_FONT_R"
+                        font.pixelSize: fs(19)
+                        wrapMode: Text.WordWrap
+                    }
+                    Text {
+                        width: parent.width
+                        text: tr("\"Car average\" is the car's own fuel use figure at the end of the drive, not measured for that drive alone.")
+                        color: cTextSub
+                        font.family: "HKMC_FONT_R"
+                        font.pixelSize: fs(19)
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                Row {
+                    visible: driveRows.length > 0
+                    anchors.left: parent.left; anchors.leftMargin: 32
+                    anchors.right: parent.right; anchors.rightMargin: 32
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 22
+                    spacing: 14
+
+                    Rectangle {
+                        width: (parent.width - 14) / 2; height: 64; radius: 14
+                        color: drDelMa.pressed ? cBtnPressed : cBtnBg
+                        border.color: cBtnBorder; border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: tr("Delete all")
+                            color: cDanger
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: fs(24)
+                            width: parent.width - 16; height: parent.height
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 18
+                        }
+                        MouseArea { id: drDelMa; anchors.fill: parent; onClicked: { playBeep(); drivesModalVisible = true; } }
+                    }
+
+                    Rectangle {
+                        width: (parent.width - 14) / 2; height: 64; radius: 14
+                        color: drExpMa.pressed ? cAccentPressed : cAccent
+                        Text {
+                            anchors.centerIn: parent
+                            text: tr("Export to USB")
+                            color: "#FFFFFF"
+                            font.family: "HKMC_FONT_B"
+                            font.pixelSize: fs(24)
+                            width: parent.width - 16; height: parent.height
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 18
+                        }
+                        MouseArea {
+                            id: drExpMa; anchors.fill: parent
+                            onClicked: { playBeep(); runAction(tr("Exporting to USB..."), "/api/drives/export", ""); }
+                        }
+                    }
                 }
             }
         }
@@ -8366,6 +8695,79 @@ Rectangle {
                                 playBeep();
                                 rebootModalVisible = false;
                                 runAction(tr("Rebooting..."), "/api/system/reboot", "");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // DELETE ALL DRIVES CONFIRMATION POPUP
+    // =========================================================================
+    Rectangle {
+        visible: drivesModalVisible
+        anchors.fill: parent
+        color: th.scrimModal
+        z: 250
+
+        MouseArea { anchors.fill: parent; onClicked: {} }
+
+        Rectangle {
+            width: 820; height: drivesCol.height + 68; radius: 18
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: 35
+            color: cBg
+            border.color: cDividerStrong
+            border.width: 2
+
+            Column {
+                id: drivesCol
+                anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+                anchors.margins: 34
+                spacing: 18
+
+                Text {
+                    text: tr("Delete all drives?")
+                    color: cTextStrong
+                    font.family: "HKMC_FONT_B"; font.pixelSize: 34
+                    height: 46; verticalAlignment: Text.AlignVCenter
+                }
+                Text {
+                    width: parent.width
+                    text: tr("All stored drives will be removed from the head unit. To keep them, export them to USB first.")
+                    color: cText
+                    font.family: "HKMC_FONT_R"; font.pixelSize: fs(25)
+                    lineHeightMode: Text.FixedHeight; lineHeight: 38
+                    wrapMode: Text.WordWrap
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: 18
+
+                    Rectangle {
+                        width: (parent.width - 18) / 2; height: 74; radius: 14
+                        color: drNoMa.pressed ? cBtnPressed : cBtnBg
+                        border.color: cBtnBorder; border.width: 1
+                        Text { anchors.centerIn: parent; text: tr("Cancel"); color: cText; font.family: "HKMC_FONT_R"; font.pixelSize: 28 }
+                        MouseArea {
+                            id: drNoMa; anchors.fill: parent
+                            onClicked: { playBeep(); drivesModalVisible = false; }
+                        }
+                    }
+
+                    Rectangle {
+                        width: (parent.width - 18) / 2; height: 74; radius: 14
+                        color: drYesMa.pressed ? "#A62E2E" : cDanger
+                        Text { anchors.centerIn: parent; text: tr("Delete all"); color: "#FFFFFF"; font.family: "HKMC_FONT_B"; font.pixelSize: 28 }
+                        MouseArea {
+                            id: drYesMa; anchors.fill: parent
+                            onClicked: {
+                                playBeep();
+                                drivesModalVisible = false;
+                                runAction(tr("Deleting drives..."), "/api/drives/clear", "", fetchDrives);
                             }
                         }
                     }
