@@ -450,7 +450,7 @@ static char *patch_menu_page(char *src, const char *ui_base) {
         "    }\n"
         "    function ioniqTileName(isTerm) {\n"
         "        if (isTerm) return \"Terminal\"\n"
-        "        return ioniqBrand === \"kia\" ? \"Kia Control\" : ioniqModel === \"elantra\" ? \"Elantra Control\" : \"IONIQ Control\"\n"
+        "        return ioniqBrand === \"kia\" ? \"Kia Control\" : ioniqModel === \"elantra\" ? \"Elantra Control\" : ioniqNew2 ? \"Hyundai Control\" : \"IONIQ Control\"\n"
         "    }\n"
         "    property int ioniqControlSlot: -1\n"
         "    property int ioniqTermSlot: -1\n"

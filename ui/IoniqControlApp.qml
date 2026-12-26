@@ -40,8 +40,9 @@ Rectangle {
                                  ? brandMode
                                  : (detectedBrand.length ? detectedBrand : initialBrand)
     property bool isKia: activeBrand === "kia"
-    property string carModel: ""   // "elantra" or empty, written by ioniq-lang.sh
-    property string brandAppName: isKia ? "Kia Control" : carModel === "elantra" ? "Elantra Control" : "IONIQ Control"
+    property string carModel: ""   // "elantra", "hyundai" or empty, written by ioniq-lang.sh
+    property string brandAppName: isKia ? "Kia Control" : carModel === "elantra" ? "Elantra Control"
+                                   : Vehicle.launchArg(Qt.application.arguments, "gui") === "1" ? "Hyundai Control" : "IONIQ Control"
     property string brandName: isKia ? "Kia" : "Hyundai"
     property string brandConnect: isKia ? "Kia Connect" : "Bluelink"
 

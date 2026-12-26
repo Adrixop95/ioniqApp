@@ -282,7 +282,8 @@ detect_brand() {
     echo "hyundai"
 }
 
-# Model with a name and Home icon of its own: "elantra" or nothing (then everything stays as it was).
+# Which name the app has in a Hyundai: "elantra", "hyundai" (any other car with the blue theme new2.0, -gui:1)
+# or nothing (IONIQ and the other eco3.0 cars).
 detect_model() {
     for _vf in ${IONIQ_VERSION_FILE:-/etc/version.txt /app/share/version/*}; do
         [ -f "$_vf" ] || continue
@@ -295,6 +296,16 @@ detect_model() {
             *[Ee]lantra*|*ELANTRA*|*[Aa]vante*|*AVANTE*) echo "elantra"; return 0 ;;
         esac
     done
+    _hsc=${IONIQ_HOMESCREEN_CMDLINE:-}
+    if [ -z "$_hsc" ]; then
+        _hp=$(pidof AppHomeScreen 2>/dev/null | awk '{print $1}')
+        [ -z "$_hp" ] || _hsc=$(tr '\0' ' ' < "/proc/$_hp/cmdline" 2>/dev/null || true)
+    fi
+    case " $_hsc " in
+        *" -gui:1 "*) echo "hyundai" ;;
+        *" -gui:"*) ;;
+        *) [ "$(get_model)" != "hyundai" ] || echo "hyundai" ;;   # Home is not running yet: as last time
+    esac
     return 0
 }
 
@@ -328,6 +339,7 @@ brand_connect_name() { if [ "$(get_brand)" = "kia" ]; then echo "Kia Connect"; e
 brand_app_name() {
     if [ "$(get_brand)" = "kia" ]; then echo "Kia Control"
     elif [ "$(get_model)" = "elantra" ]; then echo "Elantra Control"
+    elif [ "$(get_model)" = "hyundai" ]; then echo "Hyundai Control"
     else echo "IONIQ Control"; fi
 }
 brand_tools_name()   { if [ "$(get_brand)" = "kia" ]; then echo "Kia Tools"; else echo "IONIQ Tools"; fi; }

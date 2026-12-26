@@ -191,7 +191,7 @@ def patch_menu_page(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "    }\n"
             "    function ioniqTileName(isTerm) {\n"
             "        if (isTerm) return \"Terminal\"\n"
-            "        return ioniqBrand === \"kia\" ? \"Kia Control\" : ioniqModel === \"elantra\" ? \"Elantra Control\" : \"IONIQ Control\"\n"
+            "        return ioniqBrand === \"kia\" ? \"Kia Control\" : ioniqModel === \"elantra\" ? \"Elantra Control\" : ioniqNew2 ? \"Hyundai Control\" : \"IONIQ Control\"\n"
             "    }\n"
             "    property int ioniqControlSlot: -1\n"
             "    property int ioniqTermSlot: -1\n"
