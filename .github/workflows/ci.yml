@@ -79,6 +79,7 @@ jobs:
       - name: Build the USB packages
         run: |
           make release
+          ./build/ioniq-avatar --selftest
           ./build/ioniq-autoheat --selftest
           ./build/ioniq-carinfo --selftest
           ./scripts/make-release.sh --zips-dir dist/zips

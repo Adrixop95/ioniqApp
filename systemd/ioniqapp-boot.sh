@@ -255,6 +255,12 @@ do_unbind_confirm() {
     return 0
 }
 
+# Own profile photos (ioniq-avatar.sh) lie on top of the status bar file: off before that one changes, on after
+photo_layer() {
+    [ -d "$BASE/profiles" ] && [ -x "$BASE/bin/ioniq-avatar.sh" ] || return 0
+    /bin/sh "$BASE/bin/ioniq-avatar.sh" "$1" >> "$LOG" 2>&1 || true
+}
+
 do_bind_statusbar() {
     _ev=1; has_ev_features || _ev=0
     for _t in $THEMES; do
@@ -423,8 +429,10 @@ do_unbind_fuelpanel() {
 # Settings -> Vehicle Type changed: swap the status bar, Split-Screen panel and Star button to match
 do_apply_vehicle() {
     if [ ! -f "$BASE/no_statusbar" ]; then
+        photo_layer unhook
         do_unbind_statusbar
         do_bind_statusbar || true
+        photo_layer boot_apply
     fi
     # The petrol panel may be on one of the shared cards; the EV step does not clear it when no_evpanel is set
     [ ! -f "$BASE/fuelpanel_slot" ] || do_unbind_evpanel
@@ -589,6 +597,7 @@ do_start() {
             do_unbind_confirm
         fi
 
+        photo_layer unhook
         # Conditionally bind Statusbar Quick-Action QML (enabled by default unless no_statusbar exists)
         if [ ! -f "$BASE/no_statusbar" ]; then
             do_bind_statusbar || true
@@ -609,6 +618,9 @@ do_start() {
         if [ -x "$BASE/bin/ioniq-bootlogo.sh" ]; then
             /bin/sh "$BASE/bin/ioniq-bootlogo.sh" boot_apply >> "$LOG" 2>&1 || true
         fi
+
+        # Own photos in place of built-in profile pictures, before the home screen and the clock load them
+        photo_layer boot_apply
 
         # Optional Fast Boot ("Navigation later" + temporary Home priority) BEFORE ApplicationLauncher starts
         if [ -f "$BASE/fast_boot" ] && [ -x "$BASE/bin/ioniq-fastboot.sh" ]; then
@@ -682,6 +694,7 @@ do_stop() {
     [ -x "$BASE/bin/ioniq-evpanel.sh" ] && /bin/sh "$BASE/bin/ioniq-evpanel.sh" stop >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-fastboot.sh" ] && /bin/sh "$BASE/bin/ioniq-fastboot.sh" release >/dev/null 2>&1 || true
     unbind_all_home
+    photo_layer unhook
     while is_mounted /app/bin/hyundaiENew.mp4; do umount -l /app/bin/hyundaiENew.mp4 2>/dev/null || break; done
     do_unbind_confirm
     do_unbind_statusbar
@@ -696,8 +709,8 @@ case "${1:-start}" in
     restart)          do_stop; sleep 1; do_start ;;
     bind-confirm)     do_bind_confirm ;;
     unbind-confirm)   do_unbind_confirm ;;
-    bind-statusbar)   do_bind_statusbar ;;
-    unbind-statusbar) do_unbind_statusbar ;;
+    bind-statusbar)   photo_layer unhook; do_bind_statusbar; photo_layer boot_apply ;;
+    unbind-statusbar) photo_layer unhook; do_unbind_statusbar; photo_layer boot_apply ;;
     bind-evpanel)     do_bind_evpanel ;;
     unbind-evpanel)   do_unbind_evpanel ;;
     bind-fuelpanel)   do_bind_fuelpanel ;;

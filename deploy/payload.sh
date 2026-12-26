@@ -155,6 +155,7 @@ if has_marker uninstall-ioniqapp || has_marker uninstall-all || has_marker unins
     [ -x "$BASE/bin/ioniq-ota.sh" ] && /bin/sh "$BASE/bin/ioniq-ota.sh" off >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-fastboot.sh" ] && /bin/sh "$BASE/bin/ioniq-fastboot.sh" release >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-bootlogo.sh" ] && /bin/sh "$BASE/bin/ioniq-bootlogo.sh" restore >/dev/null 2>&1 || true
+    [ -x "$BASE/bin/ioniq-avatar.sh" ] && /bin/sh "$BASE/bin/ioniq-avatar.sh" restore all >/dev/null 2>&1 || true
     for _dpf in "$BASE/ssh/db.pid" /rw_data/lan/db.pid; do
         if [ -f "$_dpf" ]; then
             _dp=$(cat "$_dpf" 2>/dev/null || echo "")
