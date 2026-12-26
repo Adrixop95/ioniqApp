@@ -762,12 +762,29 @@ Rectangle {
     }
 
     function detectQmlLangHint() {
+        var tSetup = "";
+        if (typeof TranslationsModel !== "undefined" && TranslationsModel) {
+            if (TranslationsModel.STR_HOME_SETUP) tSetup += " " + TranslationsModel.STR_HOME_SETUP;
+            if (typeof TranslationsModel.getDefineLocalize === "function") {
+                try { tSetup += " " + TranslationsModel.getDefineLocalize("STR_HOME_SETUP"); } catch (e) {}
+            }
+        }
+        tSetup = tSetup.toLowerCase();
+        if (/inställningar/.test(tSetup)) return "sv";
+        if (/einstellungen/.test(tSetup)) return "de";
+        if (/paramètres/.test(tSetup)) return "fr";
+        if (/impostazioni/.test(tSetup)) return "it";
+        if (/ustawienia/.test(tSetup)) return "pl";
+        if (/ayarlar/.test(tSetup)) return "tr";
+        if (/ajustes|configuración/.test(tSetup)) return "es";
+        if (/settings/.test(tSetup)) return "en";
         if (typeof AppHomeModel !== "undefined" && typeof AppHomeModel.language === "string") {
             var hl = AppHomeModel.language.replace(/^\s+|\s+$/g, "");
             if (/^[a-zA-Z]{2}/.test(hl)) return hl.toLowerCase();
         }
         var loc = (typeof Qt !== "undefined" && Qt.locale) ? ("" + Qt.locale().name).toLowerCase() : "";
         var lp = loc.slice(0, 2);
+        if (lp === "ko" || lp === "en") return "";
         return I18n.isSupported(lp) ? lp : "";
     }
 

@@ -83,8 +83,11 @@ lang_display_name() {
 }
 
 # Detect vehicle display language (called ONLY on install, boot, or manual switch to "auto").
-# Priority: optional QML hint -> $_base/sys_lang cache -> AppHomeScreen/AppSetup env or
-#           /etc/locale.conf -> loaded Qt .qm files (dynamic regex from lang_*.txt) -> "en".
+# Priority: optional QML hint -> $_base/sys_lang cache -> loaded Qt .qm files in AppHomeScreen
+#           (dynamic regex from lang_*.txt, including hyphenated regions like translation_fr-eu.qm
+#           and translation_en-gb.qm) -> non-Korean AppHomeScreen/AppSetup env or /etc/locale.conf -> "en".
+# Note: LG's AppLauncher exports LANG=ko_KR.UTF-8 globally on European Gen5W_L units, so process
+# environment variables come AFTER loaded .qm files and ignore ko/ko_*.
 detect_lang() {
     if [ -n "${1:-}" ]; then
         _h=$(normalize_lang "$1") && { echo "$_h"; return 0; }
@@ -96,26 +99,8 @@ detect_lang() {
         _h=$(normalize_lang "$_sl") && { echo "$_h"; return 0; }
     fi
 
-    for _proc in AppHomeScreen AppSetup; do
-        _pid=$(pidof "$_proc" 2>/dev/null | awk '{print $1}')
-        if [ -n "$_pid" ] && [ -r "/proc/$_pid/environ" ]; then
-            _env=$(tr '\0' '\n' < "/proc/$_pid/environ" 2>/dev/null || true)
-            for _var in LC_ALL LC_MESSAGES LANGUAGE LANG; do
-                _val=$(printf '%s\n' "$_env" | sed -n "s/^${_var}=//p" | sed -n '1p')
-                [ -n "$_val" ] || continue
-                _h=$(normalize_lang "$_val") && { echo "$_h"; return 0; }
-            done
-        fi
-    done
-    if [ -f /etc/locale.conf ]; then
-        for _var in LC_ALL LC_MESSAGES LANG; do
-            _val=$(sed -n "s/^${_var}=//p" /etc/locale.conf 2>/dev/null | tr -d '\r"' | sed -n '1p')
-            [ -n "$_val" ] || continue
-            _h=$(normalize_lang "$_val") && { echo "$_h"; return 0; }
-        done
-    fi
-
-    # 4. Loaded Qt .qm files (handles uppercase/region suffixes like AppHomeScreen_EN_UK.qm, AppHomeScreen_PL.qm)
+    # 3. Loaded Qt .qm files (prefer AppHomeScreen's own .qm over widget fallback .qm;
+    #    handles translation_fr-eu.qm, translation_en-gb.qm, AppHomeScreen_EN_UK.qm, AppHomeScreen_PL.qm)
     _maps=${IONIQ_MAPS_FILE:-}
     if [ -z "$_maps" ]; then
         _hp=$(pidof AppHomeScreen 2>/dev/null | awk '{print $1}')
@@ -124,12 +109,32 @@ detect_lang() {
     if [ -n "$_maps" ] && [ -r "$_maps" ]; then
         _alt=$(available_langs | tr '\n' '|' | sed 's/|$//')
         if [ -n "$_alt" ]; then
-            _qm=$(grep -oiE "_(${_alt})(_[a-z]{2})?\.qm" "$_maps" 2>/dev/null | head -n 1 || true)
+            _qm=$({ grep -i 'AppHomeScreen.*\.qm' "$_maps" 2>/dev/null || true; cat "$_maps" 2>/dev/null || true; } \
+                | grep -oiE "_(${_alt})([-_][a-z]+)?\.qm" | head -n 1 || true)
             if [ -n "$_qm" ]; then
-                _qc=$(printf '%s' "$_qm" | sed 's/^_//; s/_.*//; s/\.qm$//' | tr '[:upper:]' '[:lower:]')
+                _qc=$(printf '%s' "$_qm" | sed 's/^_//; s/[-_].*//; s/\.qm$//' | tr '[:upper:]' '[:lower:]')
                 if is_lang "$_qc"; then echo "$_qc"; return 0; fi
             fi
         fi
+    fi
+
+    for _proc in AppHomeScreen AppSetup; do
+        _pid=$(pidof "$_proc" 2>/dev/null | awk '{print $1}')
+        if [ -n "$_pid" ] && [ -r "/proc/$_pid/environ" ]; then
+            _env=$(tr '\0' '\n' < "/proc/$_pid/environ" 2>/dev/null || true)
+            for _var in LC_ALL LC_MESSAGES LANGUAGE LANG; do
+                _val=$(printf '%s\n' "$_env" | sed -n "s/^${_var}=//p" | sed -n '1p')
+                case "$_val" in ''|ko|ko[-_.]*|KO|KO[-_.]*) continue ;; esac
+                _h=$(normalize_lang "$_val") && { echo "$_h"; return 0; }
+            done
+        fi
+    done
+    if [ -f /etc/locale.conf ]; then
+        for _var in LC_ALL LC_MESSAGES LANG; do
+            _val=$(sed -n "s/^${_var}=//p" /etc/locale.conf 2>/dev/null | tr -d '\r"' | sed -n '1p')
+            case "$_val" in ''|ko|ko[-_.]*|KO|KO[-_.]*) continue ;; esac
+            _h=$(normalize_lang "$_val") && { echo "$_h"; return 0; }
+        done
     fi
 
     echo "en"
@@ -243,14 +248,15 @@ detect_brand() {
     done
 
     # 2. Bluetooth Default Device Name in /Data/bluetooth/vbt.conf and /app/data/vbt/VBTConfig.json
+    #    (LG firmware writes bare "Soul" as an early-boot uninitialized placeholder on Hyundai units; skip it)
     for _cf in "${IONIQ_VBT_CONF:-/Data/bluetooth/vbt.conf}" "${IONIQ_VBT_JSON:-/app/data/vbt/VBTConfig.json}"; do
         [ -f "$_cf" ] || continue
         _vbt=$(tr -d '\r' < "$_cf" 2>/dev/null | tr '\n' ' ' | sed -n 's/.*"Default Device Name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
         if [ -z "$_vbt" ]; then
             _vbt=$(sed -n 's/^[[:space:]]*Default Device Name[[:space:]]*=[[:space:]]*//p' "$_cf" 2>/dev/null | tr -d '\r"' | sed -n '1p')
         fi
-        [ -n "$_vbt" ] || continue
-        _vbt_lc=$(printf '%s' "$_vbt" | tr '[:upper:]' '[:lower:]')
+        _vbt_lc=$(printf '%s' "$_vbt" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+        case "$_vbt_lc" in ''|soul) continue ;; esac
         case "$_vbt_lc" in
             *kia*|*ev6*|*ev9*|*ev3*|*ev4*|*ev5*|*niro*|*sportage*|*xceed*|*proceed*|*ceed*|*sorento*|*soul*|*seltos*|*stinger*|*carnival*|*picanto*|*stonic*|*rio*|*k5*|*k8*|*optima*|*forte*|*telluride*)
                 echo "kia"; return 0 ;;
@@ -259,7 +265,20 @@ detect_brand() {
         esac
     done
 
-    # 3. Default fallback when no signature matches
+    # 3. Unified 5W.XXX firmware AppHomeScreen buyer flag (-by:1 = E_BUYER_KMC Kia, -by:0/-by:2 = Hyundai/Genesis)
+    _hsc=${IONIQ_HOMESCREEN_CMDLINE:-}
+    if [ -z "$_hsc" ]; then
+        _hp=$(pidof AppHomeScreen 2>/dev/null | awk '{print $1}')
+        if [ -n "$_hp" ] && [ -r "/proc/$_hp/cmdline" ]; then
+            _hsc=$(tr '\0' ' ' < "/proc/$_hp/cmdline" 2>/dev/null || true)
+        fi
+    fi
+    case " $_hsc " in
+        *" -by:1 "*) echo "kia"; return 0 ;;
+        *" -by:0 "*|*" -by:2 "*) echo "hyundai"; return 0 ;;
+    esac
+
+    # 4. Default fallback when no signature matches
     echo "hyundai"
 }
 

@@ -465,7 +465,7 @@ static char *patch_menu_page(char *src, const char *ui_base) {
     );
     if (!src) return NULL;
 
-    char tile_repl[4096];
+    char tile_repl[8192];
     int n = snprintf(
         tile_repl, sizeof(tile_repl),
         "        property bool atPressState: true\n"
@@ -575,16 +575,33 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "        }\n"
         "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/brand\", true); xhr.send(null) } catch (e) {}\n"
         "    }\n"
-        /* One-shot boot vehicle language sync: prefers live AppHomeModel.language, then Qt.locale(), then stock Home tile labels */
+        /* Boot & live vehicle language sync: prefers TranslationsModel.STR_HOME_SETUP (immune to AppLauncher LANG=ko_KR.UTF-8) */
         "    property bool ioniqLangSynced: false\n"
+        "    property bool ioniqLangSyncBusy: false\n"
         "    function ioniqDetectCarLang() {\n"
+        "        var tSetup = \"\"\n"
+        "        if (typeof TranslationsModel !== \"undefined\" && TranslationsModel) {\n"
+        "            if (TranslationsModel.STR_HOME_SETUP) tSetup += \" \" + TranslationsModel.STR_HOME_SETUP\n"
+        "            if (typeof TranslationsModel.getDefineLocalize === \"function\") {\n"
+        "                try { tSetup += \" \" + TranslationsModel.getDefineLocalize(\"STR_HOME_SETUP\") } catch (e) {}\n"
+        "            }\n"
+        "        }\n"
+        "        tSetup = tSetup.toLowerCase()\n"
+        "        if (/inställningar/.test(tSetup)) return \"sv\"\n"
+        "        if (/einstellungen/.test(tSetup)) return \"de\"\n"
+        "        if (/paramètres/.test(tSetup)) return \"fr\"\n"
+        "        if (/impostazioni/.test(tSetup)) return \"it\"\n"
+        "        if (/ustawienia/.test(tSetup)) return \"pl\"\n"
+        "        if (/ayarlar/.test(tSetup)) return \"tr\"\n"
+        "        if (/ajustes|configuración/.test(tSetup)) return \"es\"\n"
+        "        if (/settings/.test(tSetup)) return \"en\"\n"
         "        if (typeof AppHomeModel !== \"undefined\" && typeof AppHomeModel.language === \"string\") {\n"
         "            var hl = AppHomeModel.language.replace(/^\\s+|\\s+$/g, \"\")\n"
         "            if (/^[a-zA-Z]{2}/.test(hl)) return hl.toLowerCase()\n"
         "        }\n"
         "        var loc = (typeof Qt !== \"undefined\" && Qt.locale) ? (\"\" + Qt.locale().name).toLowerCase() : \"\"\n"
         "        var lp = loc.slice(0, 2)\n"
-        "        if (/^[a-z]{2}$/.test(lp) && lp !== \"en\") return lp\n"
+        "        if (/^[a-z]{2}$/.test(lp) && lp !== \"en\" && lp !== \"ko\") return lp\n"
         "        var blob = \"\"\n"
         "        for (var p = 0; p < 2; p++) {\n"
         "            var m = null\n"
@@ -612,16 +629,21 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "        return \"\"\n"
         "    }\n"
         "    function ioniqSyncCarLangOnce() {\n"
-        "        if (ioniqLangSynced) return\n"
+        "        if (ioniqLangSynced || ioniqLangSyncBusy) return\n"
         "        var det = ioniqDetectCarLang()\n"
         "        if (!det.length) return\n"
-        "        ioniqLangSynced = true\n"
+        "        ioniqLangSyncBusy = true\n"
         "        var xhr = new XMLHttpRequest()\n"
+        "        xhr.onreadystatechange = function() {\n"
+        "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
+        "            ioniqLangSyncBusy = false\n"
+        "            if (xhr.status === 200) ioniqLangSynced = true\n"
+        "        }\n"
         "        try {\n"
         "            xhr.open(\"POST\", \"http://127.0.0.1:8787/api/settings/syslang\", true)\n"
         "            xhr.setRequestHeader(\"Content-Type\", \"application/x-www-form-urlencoded\")\n"
         "            xhr.send(\"extra=\" + encodeURIComponent(det))\n"
-        "        } catch (e) {}\n"
+        "        } catch (e) { ioniqLangSyncBusy = false }\n"
         "    }\n"
         /* Re-read brand and re-check Star-key armed state once when Control closes */
         "    onIoniqControlOpenChanged: { if (!ioniqControlOpen) { ioniqRefreshBrand(); ioniqStarArmed = true } }\n"
@@ -701,7 +723,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
     );
     if (!src) return NULL;
 
-    char loader_block[4096];
+    char loader_block[8192];
     int n = snprintf(
         loader_block, sizeof(loader_block),
         "\n"
@@ -735,6 +757,8 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "        target: typeof AppHomeModel !== \"undefined\" ? AppHomeModel : null\n"
         "        ignoreUnknownSignals: true\n"
         "        onIsAtOtherAppChanged: ioniqBgTransitionTs = Date.now()\n"
+        "        onLanguageChanged: { ioniqLangSynced = false; ioniqSyncCarLangOnce() }\n"
+        "        onTextUpdateChanged: { ioniqLangSynced = false; ioniqSyncCarLangOnce() }\n"
         "    }\n"
         "\n"
         "    Connections {\n"
@@ -781,7 +805,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "        repeat: true\n"
         "        triggeredOnStart: true\n"
         "        running: ioniqStarArmed && !ioniqControlOpen && !ioniqTerminalOpen && !(typeof AppHomeModel !== \"undefined\" && AppHomeModel.isAtOtherApp)\n"
-        "        onTriggered: ioniqCheckStarKey()\n"
+        "        onTriggered: { if (!ioniqLangSynced) ioniqSyncCarLangOnce(); ioniqCheckStarKey() }\n"
         "        Component.onCompleted: { ioniqRefreshBrand(); ioniqSyncCarLangOnce() }\n"
         "    }\n"
         "\n"

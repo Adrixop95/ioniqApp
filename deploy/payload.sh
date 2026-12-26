@@ -310,11 +310,31 @@ fi
 if [ "$DO_DEPLOY" = "1" ]; then
     log "=== $MARKER start usb_root=$usb_root ==="
 
+    resolve_preinstall_tools_name() {
+        _pt_name="IONIQ Tools"
+        for _pt_ls in "$BASE/bin/ioniq-lang.sh" "$usb_root/ioniqapp/bin/ioniq-lang.sh"; do
+            if [ -f "$_pt_ls" ]; then
+                SETTINGS_FILE="$BASE/settings.conf"
+                LANG_DIR="${_pt_ls%/*}"
+                # shellcheck disable=SC1090
+                . "$_pt_ls"
+                if [ -f "$SETTINGS_FILE" ]; then
+                    _pt_name=$(brand_tools_name)
+                elif [ "$(detect_brand)" = "kia" ]; then
+                    _pt_name="Kia Tools"
+                fi
+                break
+            fi
+        done
+        printf '%s\n' "$_pt_name"
+    }
+
     deploy_fail() {
         _df_msg=$1
         log "$_df_msg"
+        _df_tools=$(resolve_preinstall_tools_name)
         {
-            echo "IONIQ Tools USB installation stopped safely (head unit untouched) at $(date 2>/dev/null || echo 0)."
+            echo "$_df_tools USB installation stopped safely (head unit untouched) at $(date 2>/dev/null || echo 0)."
             echo "Reason: $_df_msg"
             echo ""
             echo "How to fix:"
@@ -323,7 +343,7 @@ if [ "$DO_DEPLOY" = "1" ]; then
             echo "3. See IONIQAPP-INSTALL.log on this stick for full details."
         } > "$usb_root/IONIQAPP-INSTALL-FAILED.txt" 2>/dev/null || true
         usb_fsync "$LOG" "$usb_root/IONIQAPP-INSTALL-FAILED.txt" "$usb_root"
-        notify_popup "IONIQ Tools - USB Copy Incomplete" "USB stick files failed verification (unit untouched). Re-extract ZIP and Safely Eject USB."
+        notify_popup "$_df_tools - USB Copy Incomplete" "USB stick files failed verification (unit untouched). Re-extract ZIP and Safely Eject USB."
         exit 1
     }
 
@@ -510,7 +530,8 @@ if [ "$DO_DEPLOY" = "1" ]; then
         rm -rf "$QML_TMP" 2>/dev/null || true
         log "REFUSED: stock QML anchor verification failed on this firmware (0 themes matched) - unit untouched"
         [ "$WAS_INSTALLED" = "1" ] && /bin/sh /rw_data/ioniqapp/bin/ioniqapp-boot.sh start 2>/dev/null || true
-        notify_popup "IONIQ Tools - Unsupported Firmware" "Stock QML anchors did not match. No changes were made (see IONIQAPP-INSTALL.log)."
+        _uf_tools=$(resolve_preinstall_tools_name)
+        notify_popup "$_uf_tools - Unsupported Firmware" "Stock QML anchors did not match. No changes were made (see IONIQAPP-INSTALL.log)."
         printf '1\n' > "$usb_root/collect-ioniqapp" 2>/dev/null || true
         if { has_marker deploy || has_marker deploy-all; } && { [ "${IONIQAIO_NO_CHAIN:-0}" = "1" ] || has_carplay_payload; }; then
             consume_marker deploy-ioniqapp

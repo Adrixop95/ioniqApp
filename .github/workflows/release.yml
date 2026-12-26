@@ -41,6 +41,7 @@ jobs:
           sh tests/autoproj.sh
           sh tests/fastboot.sh
           sh tests/boot-guard.sh
+          sh tests/brand-lang.sh
           make release
           ./build/ioniq-autoheat --selftest
           ./scripts/make-release.sh --zips-dir dist/zips

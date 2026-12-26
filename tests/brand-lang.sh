@@ -1,0 +1,77 @@
+#!/bin/sh
+# tests/brand-lang.sh - Regression tests for Hyundai/Kia brand & language detection
+# across real Gen5W_L firmware layouts (unified 5W.XXX + -by:1/-by:0, hyphenated .qm
+# names like translation_fr-eu.qm / translation_en-gb.qm, LG "Soul" VBT placeholder,
+# and atomic save_setting VEHICLE= preservation).
+set -eu
+
+REPO=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+LANG_DIR="$REPO/backend"
+SETTINGS_FILE="$TMP/settings.conf"
+export LANG_DIR SETTINGS_FILE
+
+# shellcheck disable=SC1091
+. "$REPO/backend/ioniq-lang.sh"
+
+assert_eq() {
+    if [ "$1" != "$2" ]; then
+        echo "FAIL ($3): expected '$2', got '$1'" >&2
+        exit 1
+    fi
+}
+
+# 1. Kia EV6 via regional /etc/version.txt chassis prefix (no literal "kia" in string)
+printf 'CV_E.EUR.S5W_L.001.001.260128\n' > "$TMP/ver_ev6.txt"
+printf '{}' > "$TMP/empty_vbt.json"
+res=$(IONIQ_VERSION_FILE="$TMP/ver_ev6.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/empty_vbt.json" IONIQ_HOMESCREEN_CMDLINE="" detect_brand)
+assert_eq "$res" "kia" "CV_E regional version prefix"
+
+# 2. Unified 5W.XXX firmware + LG "Soul" early-boot placeholder must NOT misdetect Hyundai (-by:0) as Kia
+printf '5W.XXX.S5W_L.001.001.260128\n' > "$TMP/ver_5w.txt"
+printf '{"VBT":{"GAP":{"Default Device Name":"Soul"}}}\n' > "$TMP/vbt_soul.json"
+res=$(IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/vbt_soul.json" \
+    IONIQ_HOMESCREEN_CMDLINE="/app/bin/AppHomeScreen -l:3 -by:0 -gui:3" detect_brand)
+assert_eq "$res" "hyundai" "LG Soul placeholder ignored on Hyundai -by:0"
+
+# 3. Unified 5W.XXX firmware without Default Device Name on Kia (-by:1) detects "kia"
+res=$(IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/empty_vbt.json" \
+    IONIQ_HOMESCREEN_CMDLINE="/app/bin/AppHomeScreen -l:3 -by:1 -gui:3" detect_brand)
+assert_eq "$res" "kia" "Unified 5W.XXX with AppHomeScreen -by:1"
+
+# 4. Real Kia Soul EV ("Kia Soul" / "Soul EV") in VBTConfig.json still detects "kia"
+printf '{"VBT":{"GAP":{"Default Device Name":"Soul EV"}}}\n' > "$TMP/vbt_soulev.json"
+res=$(IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/vbt_soulev.json" \
+    IONIQ_HOMESCREEN_CMDLINE="" detect_brand)
+assert_eq "$res" "kia" "Real Soul EV VBT device name"
+
+# 5. Hyphenated AppHomeScreen .qm filenames (translation_fr-eu.qm, translation_en-gb.qm)
+#    must win even when an earlier widget fallback maps translation_en_GB.qm!
+cat > "$TMP/maps_fr.txt" <<'EOF'
+7fc104001000-7fc104002000 r--p 00000000 fd:03 132550 /app/plugins/WeatherWidget/localization/qm/translation_en_GB.qm
+7fc107697000-7fc1076ca000 r--p 00000000 fd:03 136688 /app/share/AppHomeScreen/localization/qm/translation_fr-eu.qm
+EOF
+rm -f "$TMP/sys_lang"
+res=$(IONIQ_MAPS_FILE="$TMP/maps_fr.txt" detect_lang)
+assert_eq "$res" "fr" "Hyphenated translation_fr-eu.qm prioritized over widget en_GB fallback"
+
+cat > "$TMP/maps_engb.txt" <<'EOF'
+7fc107697000-7fc1076ca000 r--p 00000000 fd:03 136688 /app/share/AppHomeScreen/localization/qm/translation_en-gb.qm
+EOF
+res=$(IONIQ_MAPS_FILE="$TMP/maps_engb.txt" detect_lang)
+assert_eq "$res" "en" "Hyphenated translation_en-gb.qm"
+
+# 6. run_detect_and_sync preserves existing VEHICLE= and expands @BRAND@ / @TOOLS@ / @CONNECT@ tokens
+printf 'VEHICLE=ev\n' > "$SETTINGS_FILE"
+IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/empty_vbt.json" \
+    IONIQ_HOMESCREEN_CMDLINE="/app/bin/AppHomeScreen -by:1 -gui:3" IONIQ_MAPS_FILE="$TMP/maps_fr.txt" \
+    run_detect_and_sync
+assert_eq "$(sed -n 's/^VEHICLE=//p' "$SETTINGS_FILE")" "ev" "VEHICLE= preserved across run_detect_and_sync"
+assert_eq "$(get_brand)" "kia" "get_brand cached kia"
+assert_eq "$(get_lang)" "fr" "get_lang cached fr"
+assert_eq "$(brand_tools_name)" "Kia Tools" "brand_tools_name Kia Tools"
+assert_eq "$(brand_connect_name)" "Kia Connect" "brand_connect_name Kia Connect"
+
+echo "brand-lang.sh: ALL PASS"

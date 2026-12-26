@@ -4,6 +4,27 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.33] — 2026-12-26 — Automatic Kia & Hyundai Neon Dark Themes, Automatic Vehicle Language Sync & Tab-Aware Polling (`#41`)
+
+- **Automatic Kia (`Kia Control`) & Hyundai (`IONIQ Control`) branding and Kia Neon Dark theme (`#41`, contributed by `@Gust3n`, reviewed by `@Adrixop95`):**
+  - Automatically detects whether your head unit is in a **Kia** (such as EV6, Niro, Sportage, EV9) or **Hyundai** (such as IONIQ 5, IONIQ 6, Inster, Kona, Tucson) and adapts the app name (**Kia Control** / **Kia Tools** vs **IONIQ Control** / **IONIQ Tools**), connected-service labels (**Kia Connect** vs **Bluelink**), Home Screen tile labels and neon purple/magenta line-art icons, split-screen widgets, Terminal header, and system pop-up notifications across all 8 languages.
+  - Includes a manual **Vehicle Brand & Theme** selector (**Auto (Detect)**, **Hyundai**, **Kia (Neon Dark)**) in **Settings** that switches the entire UI and Home Screen tiles live without restarting the head unit.
+- **Automatic vehicle language detection (`Auto (Car)`) across all 8 languages (`#41`, contributed by `@Gust3n` + live Gen5W_L firmware hardening):**
+  - Automatically matches your car's active infotainment language (**Deutsch**, **English**, **Español**, **Français**, **Italiano**, **Polski**, **Svenska**, **Türkçe**) on install, at boot, and whenever you change the car's system language in Hyundai/Kia Settings — while still letting you pick any manual language override in **Settings → Language**.
+- **Lighter background polling & atomic flash-friendly settings (`#41`, contributed by `@Gust3n`):**
+  - Pauses the Home Screen's 650 ms Star-key poll automatically whenever neither custom Star/Wheel shortcut is armed, skips live CAN preview refreshes unless you are viewing the **CAN Logger** tab, and writes `settings.conf` atomically only when values actually change (preserving `VEHICLE=` and avoiding unnecessary `/rw_data` flash writes).
+
+<details>
+<summary>Technical details</summary>
+
+- `ui/Theme.js`, `ui/IoniqControlApp.qml`, `ui/IoniqTerminalApp.qml`, `ui/IoniqSplitPanel.qml`, `ui/gen_icon.py`, `ui/gen_term_icon.py`, `ui/I18n.js`, `ui/lang_*.js`, `backend/lang_*.txt` (`#41`):
+  - Adds shared `Theme.palette(brand)` (`kia` purple/magenta `#C758FF` / `#9E2BFF` Neon Dark palette vs `hyundai` cyan/blue Night palette), `@BRAND@` / `@BRAND_S@` / `@CONNECT@` / `@APP@` / `@TOOLS@` token expansion in `I18n.trBrand()` and `ioniq-lang.sh:msg()`, dual brand Home tile PNG generation (`--brand hyundai|kia`), and live `/rw_data/ioniqapp/brand` + `/api/starkey/poll` tile refresh in `AppHomeScreen` without restarting `AppHomeScreen`.
+- `backend/ioniq-lang.sh`, `backend/ioniq-qmlpatch.c`, `patch/patch_qml.py`, `deploy/payload.sh`, `tests/brand-lang.sh` (`#41`):
+  - Real-firmware `260128`/`260820` VM hardening: reads `TranslationsModel.STR_HOME_SETUP` / `TranslationsModel.getDefineLocalize("STR_HOME_SETUP")` first in QML (`ioniqDetectCarLang()` and `detectQmlLangHint()`, plus live `AppHomeModel` `onLanguageChanged` / `onTextUpdateChanged` hooks and HTTP-200 retry guard) so LG `AppLauncher`'s global `LANG=ko_KR.UTF-8` never shadows European car languages; updates `detect_lang()` to prioritize `AppHomeScreen`'s hyphenated `.qm` maps (`translation_fr-eu.qm`, `translation_en-gb.qm`) over widget `en_GB` fallbacks and ignore `ko*` process locales; updates `detect_brand()` to ignore LG's early-boot bare `"Soul"` `VBTConfig.json` placeholder on Hyundai units and read `AppHomeScreen`'s `-by:1` (`E_BUYER_KMC`) / `-by:0` (`E_BUYER_HMC`) flag on unified `5W.XXX` builds; widens `ioniq-qmlpatch.c` `tile_repl`/`loader_block` buffers to `8192` B (`0` truncation warnings); and makes pre-install `deploy_fail` / `Unsupported Firmware` pop-ups brand-aware (`Kia Tools` vs `IONIQ Tools`).
+</details>
+
+---
+
 ## [v2.8.32] — 2026-12-26 — Continuous 30-Second Vent-Only `A/C OFF` & `HEAT OFF` Watchdog (`BETA`) and Resilient USB Update Verification (`#24`, `#40`)
 
 - **Continuous Vent-Only `A/C OFF` & `HEAT OFF` CAN watchdog + `BETA` badge (`#24`, feedback by `@MMMZZZZ`):**
