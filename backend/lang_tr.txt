@@ -132,3 +132,4 @@ cp_style_ultra_outdated=CarPlay Ultra'yı etkinleştirmeden önce lütfen addioC
 cp_style_ultra_split=CarPlay Ultra etkinleştirildi. Not: Bölünmüş Ekran AÇIK olduğundan, Bölünmüş Ekran kapatılana kadar CarPlay 1280x720 Uygulamalar düzenini kullanır. İlk seferde: iPhone'da Bu Arabayı Unut yapıp Bluetooth'u yeniden eşleştirin.
 brand_set=Marka temasi %s olarak ayarlandi.
 brand_invalid=Desteklenmeyen marka modu.
+lang_set_auto=Dil Otomatik (%s) olarak ayarlandı.

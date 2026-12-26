@@ -132,3 +132,4 @@ cp_style_ultra_outdated=Uppdatera addioCable till v1.2.48+ först innan du aktiv
 cp_style_ultra_split=CarPlay Ultra aktiverat. Obs: Delad skärm är PÅ, så CarPlay använder 1280x720 Appar-layouten tills Använd delad skärm avmarkeras. Första gången: Glöm denna bil på iPhone och parkoppla Bluetooth igen.
 brand_set=Märkestema inställt på %s.
 brand_invalid=Märkesläget stöds inte.
+lang_set_auto=Språk inställt på Auto (%s).

@@ -4,8 +4,8 @@
 # Callers set SETTINGS_FILE (usually /rw_data/ioniqapp/settings.conf) and optionally LANG_DIR.
 #
 # Detection policy:
-#   - detect_brand() runs ONLY on USB install, on boot, and when the user manually
-#     switches Brand back to "auto".
+#   - detect_brand() and detect_lang() run ONLY on USB install, on boot, and when the
+#     user manually switches Brand or Language back to "auto".
 #   - Resolved results are cached via save_setting() (atomic rename, preserves VEHICLE=
 #     and all other keys, skips disk writes when the value is unchanged).
 #
@@ -23,9 +23,147 @@ is_lang() {
     [ -f "$LANG_DIR/lang_$1.txt" ]
 }
 
-get_lang() {
+# List all installed language codes dynamically from $LANG_DIR/lang_*.txt
+# (automatically covers de, en, es, fr, it, pl, sv, tr and any future language pack).
+available_langs() {
+    for _lf in "$LANG_DIR"/lang_*.txt; do
+        [ -f "$_lf" ] || continue
+        _lc=${_lf##*/lang_}
+        _lc=${_lc%.txt}
+        case "$_lc" in ''|*[!a-z]*) continue ;; esac
+        printf '%s\n' "$_lc"
+    done
+}
+
+# Valid LANG_MODE= values: "auto" (match vehicle language) or any installed language code
+is_lang_mode() {
+    [ "$1" = "auto" ] && return 0
+    is_lang "$1"
+}
+
+# Map locale/language strings (e.g. "EN_UK", "pl_PL.UTF-8", "Polski", "POL", "tr-TR", "Español")
+# to an installed code. Any future language with lang_<code>.txt is accepted automatically via its ISO prefix.
+normalize_lang() {
+    _nl=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    _out=""
+    case "$_nl" in
+        sv|sv[-_.]*|swe|swedish|svenska)                  _out="sv" ;;
+        de|de[-_.]*|deu|ger|german|deutsch)               _out="de" ;;
+        fr|fr[-_.]*|fra|fre|french|fran*)                 _out="fr" ;;
+        it|it[-_.]*|ita|italian|italiano)                 _out="it" ;;
+        pl|pl[-_.]*|pol|polish|polski)                    _out="pl" ;;
+        tr|tr[-_.]*|tur|turkish|turkce|türkçe|tuerkisch)  _out="tr" ;;
+        es|es[-_.]*|esp|spa|spanish|espanol|español|castell*) _out="es" ;;
+        en|en[-_.]*|eng|enu|english|inglese)              _out="en" ;;
+        *)
+            _pfx=${_nl%%[-_.]*}
+            is_lang "$_pfx" && _out="$_pfx"
+            ;;
+    esac
+    if [ -n "$_out" ] && is_lang "$_out"; then
+        echo "$_out"
+        return 0
+    fi
+    return 1
+}
+
+# Human-readable native name for backend toast messages
+lang_display_name() {
+    case "$1" in
+        sv) echo "Svenska" ;;
+        de) echo "Deutsch" ;;
+        fr) echo "Français" ;;
+        it) echo "Italiano" ;;
+        pl) echo "Polski" ;;
+        tr) echo "Türkçe" ;;
+        es) echo "Español" ;;
+        en) echo "English" ;;
+        *)  printf '%s' "$1" | tr '[:lower:]' '[:upper:]' ;;
+    esac
+}
+
+# Detect vehicle display language (called ONLY on install, boot, or manual switch to "auto").
+# Priority: optional QML hint -> $_base/sys_lang cache -> AppHomeScreen/AppSetup env or
+#           /etc/locale.conf -> loaded Qt .qm files (dynamic regex from lang_*.txt) -> "en".
+detect_lang() {
+    if [ -n "${1:-}" ]; then
+        _h=$(normalize_lang "$1") && { echo "$_h"; return 0; }
+    fi
+
+    _base=${SETTINGS_FILE%/*}
+    if [ -f "$_base/sys_lang" ]; then
+        _sl=$(sed -n '1p' "$_base/sys_lang" 2>/dev/null | tr -d '\r\n')
+        _h=$(normalize_lang "$_sl") && { echo "$_h"; return 0; }
+    fi
+
+    for _proc in AppHomeScreen AppSetup; do
+        _pid=$(pidof "$_proc" 2>/dev/null | awk '{print $1}')
+        if [ -n "$_pid" ] && [ -r "/proc/$_pid/environ" ]; then
+            _env=$(tr '\0' '\n' < "/proc/$_pid/environ" 2>/dev/null || true)
+            for _var in LC_ALL LC_MESSAGES LANGUAGE LANG; do
+                _val=$(printf '%s\n' "$_env" | sed -n "s/^${_var}=//p" | sed -n '1p')
+                [ -n "$_val" ] || continue
+                _h=$(normalize_lang "$_val") && { echo "$_h"; return 0; }
+            done
+        fi
+    done
+    if [ -f /etc/locale.conf ]; then
+        for _var in LC_ALL LC_MESSAGES LANG; do
+            _val=$(sed -n "s/^${_var}=//p" /etc/locale.conf 2>/dev/null | tr -d '\r"' | sed -n '1p')
+            [ -n "$_val" ] || continue
+            _h=$(normalize_lang "$_val") && { echo "$_h"; return 0; }
+        done
+    fi
+
+    # 4. Loaded Qt .qm files (handles uppercase/region suffixes like AppHomeScreen_EN_UK.qm, AppHomeScreen_PL.qm)
+    _maps=${IONIQ_MAPS_FILE:-}
+    if [ -z "$_maps" ]; then
+        _hp=$(pidof AppHomeScreen 2>/dev/null | awk '{print $1}')
+        [ -n "$_hp" ] && _maps="/proc/$_hp/maps"
+    fi
+    if [ -n "$_maps" ] && [ -r "$_maps" ]; then
+        _alt=$(available_langs | tr '\n' '|' | sed 's/|$//')
+        if [ -n "$_alt" ]; then
+            _qm=$(grep -oiE "_(${_alt})(_[a-z]{2})?\.qm" "$_maps" 2>/dev/null | head -n 1 || true)
+            if [ -n "$_qm" ]; then
+                _qc=$(printf '%s' "$_qm" | sed 's/^_//; s/_.*//; s/\.qm$//' | tr '[:upper:]' '[:lower:]')
+                if is_lang "$_qc"; then echo "$_qc"; return 0; fi
+            fi
+        fi
+    fi
+
+    echo "en"
+}
+
+# Read persisted LANG_MODE= ("auto" or explicit language code).
+# Backwards-compatible: if LANG_MODE= is absent but LANG= is set, treat that as manual.
+get_lang_mode() {
+    _m=$(sed -n 's/^LANG_MODE=//p' "$SETTINGS_FILE" 2>/dev/null | tr -d '\r' | sed -n '1p')
+    if is_lang_mode "$_m"; then echo "$_m"; return 0; fi
     _v=$(sed -n 's/^LANG=//p' "$SETTINGS_FILE" 2>/dev/null | tr -d '\r' | sed -n '1p')
-    if is_lang "$_v"; then echo "$_v"; else echo "en"; fi
+    if is_lang "$_v"; then echo "$_v"; return 0; fi
+    echo "auto"
+}
+
+# Read cached DETECTED_LANG= from settings.conf (never probes the system)
+get_detected_lang() {
+    _dl=$(sed -n 's/^DETECTED_LANG=//p' "$SETTINGS_FILE" 2>/dev/null | tr -d '\r' | sed -n '1p')
+    if is_lang "$_dl"; then echo "$_dl"; else echo "en"; fi
+}
+
+# Effective active language (cached lookup only; NEVER calls detect_lang())
+get_lang() {
+    _m=$(get_lang_mode)
+    if is_lang "$_m"; then echo "$_m"; return 0; fi
+    _v=$(sed -n 's/^LANG=//p' "$SETTINGS_FILE" 2>/dev/null | tr -d '\r' | sed -n '1p')
+    if is_lang "$_v"; then echo "$_v"; return 0; fi
+    get_detected_lang
+}
+
+# Mirror effective language to /rw_data/om/iap2/lang.conf atomically only when changed.
+sync_lang_mirror() {
+    [ -d /rw_data/om/iap2 ] || return 0
+    write_if_changed /rw_data/om/iap2/lang.conf "$1"
 }
 
 # Atomically update one KEY=VALUE in $SETTINGS_FILE while preserving all other keys
@@ -173,17 +311,25 @@ sync_brand_assets() {
     done
 }
 
-# Run brand detection once (install/boot), preserving VEHICLE=, LANG=, and manual BRAND=.
-sync_brand_once() {
+# Run brand & language detection once (install/boot), preserving VEHICLE= and manual
+# BRAND=/LANG_MODE= overrides. Each key/file is written atomically only if changed.
+run_detect_and_sync() {
     _db=$(detect_brand)
+    _dl=$(detect_lang)
     _bm=$(get_brand_mode)
+    _lm=$(get_lang_mode)
+    if is_lang "$_lm"; then _al="$_lm"; else _al="$_dl"; fi
     save_setting DETECTED_BRAND "$_db"
     save_setting BRAND "$_bm"
+    save_setting DETECTED_LANG "$_dl"
+    save_setting LANG_MODE "$_lm"
+    save_setting LANG "$_al"
     case "$_bm" in
         kia|hyundai) _ab="$_bm" ;;
         *) _ab="$_db" ;;
     esac
     sync_brand_assets "$_ab"
+    sync_lang_mirror "$_al"
 }
 
 # msg <key> [printf args...]: look up message in current language (fallback: English),

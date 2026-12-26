@@ -483,17 +483,18 @@ if [ "$DO_DEPLOY" = "1" ]; then
     chmod 755 /rw_data/ioniqapp/bin/* /rw_data/ioniqapp/qml/* 2>/dev/null || true
     chmod 644 /rw_data/ioniqapp/ui/* /rw_data/ioniqapp/qml/*/* 2>/dev/null || true
 
-    # Auto-detect Hyundai vs Kia ONCE on install while preserving VEHICLE=, LANG=, and manual BRAND=.
+    # Auto-detect Hyundai vs Kia and vehicle language ONCE on install, preserving VEHICLE=
+    # and any existing manual BRAND=/LANG_MODE= overrides (writes only when changed).
     _INST_TOOLS="IONIQ Tools"
     _INST_APP="IONIQ Control"
     if [ -f /rw_data/ioniqapp/bin/ioniq-lang.sh ]; then
         SETTINGS_FILE=/rw_data/ioniqapp/settings.conf
         LANG_DIR=/rw_data/ioniqapp/bin
         . /rw_data/ioniqapp/bin/ioniq-lang.sh
-        sync_brand_once
+        run_detect_and_sync
         _INST_TOOLS=$(brand_tools_name)
         _INST_APP=$(brand_app_name)
-        log "brand detected=$(get_detected_brand) mode=$(get_brand_mode) active=$(get_brand)"
+        log "brand detected=$(get_detected_brand) mode=$(get_brand_mode) active=$(get_brand) | lang detected=$(get_detected_lang) mode=$(get_lang_mode) active=$(get_lang)"
     fi
 
     printf '0\n' > /rw_data/ioniqapp/boot_attempts 2>/dev/null || true

@@ -132,3 +132,4 @@ cp_style_ultra_outdated=Bitte zuerst addioCable auf v1.2.48+ aktualisieren, bevo
 cp_style_ultra_split=CarPlay Ultra aktiviert. Hinweis: Split-Screen ist AN, daher nutzt CarPlay das 1280x720-Apps-Layout, bis Split-Screen in den CarPlay-Einstellungen deaktiviert wird. Beim ersten Mal: Dieses Auto ignorieren und Bluetooth einmal neu koppeln.
 brand_set=Marken-Design auf %s gesetzt.
 brand_invalid=Nicht unterstuetzter Markenmodus.
+lang_set_auto=Sprache auf Auto (%s) gesetzt.

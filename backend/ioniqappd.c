@@ -789,6 +789,9 @@ static void handle_client(int cfd) {
     } else if (strcmp(path, "/api/settings/brand") == 0) {
         /* Manual vehicle brand/theme override: "auto" | "hyundai" | "kia" */
         action = "set_brand";
+    } else if (strcmp(path, "/api/settings/syslang") == 0) {
+        /* One-shot boot report of detected vehicle display language from AppHomeScreen QML */
+        action = "sync_syslang";
     } else if (strcmp(path, "/api/confirm/enable") == 0) {
         action = "confirm_enable";
     } else if (strcmp(path, "/api/confirm/disable") == 0) {

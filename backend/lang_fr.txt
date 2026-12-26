@@ -132,3 +132,4 @@ cp_style_ultra_outdated=Veuillez d'abord mettre à jour addioCable vers v1.2.48+
 cp_style_ultra_split=CarPlay Ultra activé. Remarque : l'écran partagé @BRAND@ est ACTIVÉ, CarPlay utilisera donc le mode Apps 1280x720 tant que l'écran partagé n'est pas décoché. Première fois : Oublier cette voiture sur l'iPhone et réappairer le Bluetooth.
 brand_set=Theme de marque regle sur %s.
 brand_invalid=Mode de marque non pris en charge.
+lang_set_auto=Langue réglée sur Auto (%s).

@@ -132,3 +132,4 @@ cp_style_ultra_outdated=Aggiorna prima addioCable alla v1.2.48+ prima di attivar
 cp_style_ultra_split=CarPlay Ultra attivato. Nota: lo Split Screen @BRAND@ e ATTIVO, quindi CarPlay usera il layout App 1280x720 finche non disattivi Usa schermo diviso. Prima volta: Ignora questa auto su iPhone e riassocia il Bluetooth.
 brand_set=Tema marchio impostato su %s.
 brand_invalid=Modalita marchio non supportata.
+lang_set_auto=Lingua impostata su Auto (%s).

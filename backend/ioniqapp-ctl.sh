@@ -268,20 +268,54 @@ emit_saved_json() {
 
 # save_setting() is provided by backend/ioniq-lang.sh (atomic rename, skips unchanged writes, preserves VEHICLE=).
 
+# Handle POST /api/settings/lang (IQ_LANG = "auto" or installed code; optional IQ_EXTRA QML hint).
+# Runs detect_lang() ONLY when manually switching back to "auto"; preserves VEHICLE= and BRAND=.
 cmd_set_lang() {
-    l=${IQ_LANG:-en}
-    is_lang "$l" || {
+    l=${IQ_LANG:-auto}
+    is_lang_mode "$l" || {
         printf '{"ok":false,"error":"invalid_lang","message":"Unsupported language."}\n'
         return
     }
-    save_setting LANG "$l"
-    if [ -d /rw_data/om/iap2 ]; then
-        printf '%s\n' "$l" > /rw_data/om/iap2/lang.conf 2>/dev/null || true
-        chmod 644 /rw_data/om/iap2/lang.conf 2>/dev/null || true
-        chsmack -a '_' /rw_data/om/iap2/lang.conf 2>/dev/null || true
+    if [ "$l" = "auto" ]; then
+        _dl=$(detect_lang "${IQ_EXTRA:-}")
+        save_setting DETECTED_LANG "$_dl"
+        save_setting LANG_MODE "auto"
+        save_setting LANG "$_dl"
+        sync_lang_mirror "$_dl"
+        sync 2>/dev/null || true
+        _lname=$(lang_display_name "$_dl")
+        printf '{"ok":true,"lang_mode":"auto","detected_lang":"%s","lang":"%s","message":"%s"}\n' \
+            "$_dl" "$_dl" "$(msg lang_set_auto "$_lname")"
+    else
+        _dl=$(get_detected_lang)
+        save_setting LANG_MODE "$l"
+        save_setting LANG "$l"
+        sync_lang_mirror "$l"
+        sync 2>/dev/null || true
+        printf '{"ok":true,"lang_mode":"%s","detected_lang":"%s","lang":"%s","message":"%s"}\n' \
+            "$l" "$_dl" "$l" "$(msg lang_set)"
+    fi
+}
+
+# Handle POST /api/settings/syslang (one-shot boot language report from AppHomeScreen QML).
+# Updates $BASE/sys_lang & DETECTED_LANG (only if changed); updates LANG only if LANG_MODE=auto.
+cmd_sync_syslang() {
+    _nl=$(normalize_lang "${IQ_EXTRA:-}") || {
+        printf '{"ok":false,"error":"invalid_lang"}\n'
+        return
+    }
+    write_if_changed "$BASE/sys_lang" "$_nl"
+    save_setting DETECTED_LANG "$_nl"
+    _lm=$(get_lang_mode)
+    if [ "$_lm" = "auto" ]; then
+        _eff="$_nl"
+        save_setting LANG "$_eff"
+        sync_lang_mirror "$_eff"
+    else
+        _eff=$(get_lang)
     fi
     sync 2>/dev/null || true
-    printf '{"ok":true,"lang":"%s","message":"%s"}\n' "$l" "$(msg lang_set)"
+    printf '{"ok":true,"lang_mode":"%s","detected_lang":"%s","lang":"%s"}\n' "$_lm" "$_nl" "$_eff"
 }
 
 # Settings -> Vehicle Type: auto (detect), ev or other
@@ -590,7 +624,9 @@ evpanel_is_bound() {
 
 # Single-pass settings.conf + cached AppHomeScreen args reader (0 forks in steady state)
 fast_read_settings_and_vehicle() {
-    CUR_LANG="en"
+    CUR_LANG=""
+    CUR_LANG_MODE=""
+    CUR_DET_LANG="en"
     VEHICLE_SETTING="auto"
     CUR_BRAND_MODE="auto"
     CUR_DET_BRAND="hyundai"
@@ -599,6 +635,12 @@ fast_read_settings_and_vehicle() {
             strip_ws_var _sk
             strip_ws_var _sv
             case "$_sk" in
+                LANG_MODE)
+                    is_lang_mode "$_sv" && CUR_LANG_MODE="$_sv"
+                    ;;
+                DETECTED_LANG)
+                    is_lang "$_sv" && CUR_DET_LANG="$_sv"
+                    ;;
                 LANG)
                     is_lang "$_sv" && CUR_LANG="$_sv"
                     ;;
@@ -613,6 +655,14 @@ fast_read_settings_and_vehicle() {
                     ;;
             esac
         done < "$SETTINGS_FILE"
+    fi
+    if [ -z "$CUR_LANG_MODE" ]; then
+        if [ -n "$CUR_LANG" ]; then CUR_LANG_MODE="$CUR_LANG"; else CUR_LANG_MODE="auto"; fi
+    fi
+    if is_lang "$CUR_LANG_MODE"; then
+        CUR_LANG="$CUR_LANG_MODE"
+    elif [ -z "$CUR_LANG" ]; then
+        CUR_LANG="$CUR_DET_LANG"
     fi
     case "$CUR_BRAND_MODE" in
         kia|hyundai) CUR_ACT_BRAND="$CUR_BRAND_MODE" ;;
@@ -2908,8 +2958,8 @@ run_mock() {
             jesc_var CP_ULTRA; jesc_var CP_USTYLE; jesc_var CP_DOCK; jesc_var CP_CORNERS
             jesc_var _m_ip; jesc_var ssh_cmd_m; jesc_var _m_mode; jesc_var _m_ssid
             jesc_var _m_bssid; jesc_var _m_sec; jesc_var _m_gw; jesc_var hn
-            printf '{"ok":true,"mock":true,"settings":{"lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":true,"autostart":%s,"service_enabled":true,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":false,"wiredboot":false,"hudshim_loaded":true,"hudshim_active":%s,"hudshim_enabled":true,"ap_ssid":"IONIQ6-CarPlay","reboot_pending":%s,"ev_soc":"","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":true,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":true,"iface":"wlan0","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"fe80::292:a5ff:fe5d:5b5e","mac":"00:92:a5:5d:5b:5e","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":1843200,"tx_bytes":4920110},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"CE_E.EUR.S5W_L.001.001.260128","car_type":"55","lcd_type":"4"}}\n' \
-                "$CUR_LANG" "$CUR_BRAND_MODE" "$CUR_DET_BRAND" "$CUR_ACT_BRAND" "$cf_en" "$cf_bd" "$T12_JSON" \
+            printf '{"ok":true,"mock":true,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":true,"autostart":%s,"service_enabled":true,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":false,"wiredboot":false,"hudshim_loaded":true,"hudshim_active":%s,"hudshim_enabled":true,"ap_ssid":"IONIQ6-CarPlay","reboot_pending":%s,"ev_soc":"","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":true,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":true,"iface":"wlan0","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"fe80::292:a5ff:fe5d:5b5e","mac":"00:92:a5:5d:5b:5e","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":1843200,"tx_bytes":4920110},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"CE_E.EUR.S5W_L.001.001.260128","car_type":"55","lcd_type":"4"}}\n' \
+                "$CUR_LANG" "$CUR_LANG_MODE" "$CUR_DET_LANG" "$CUR_BRAND_MODE" "$CUR_DET_BRAND" "$CUR_ACT_BRAND" "$cf_en" "$cf_bd" "$T12_JSON" \
                 "$cp_auto_b" "$cp_shim_b" "$cp_ap_b" "$cp_ap_b" "$cp_ap_b" "$cp_rb_b" "$CP_WMODE" "$CP_EVPACK" "$CP_EVPLUG" "$CP_ULTRA" "$CP_USTYLE" "$CP_ULTRA_READY" "$CP_SPLIT" "$CP_DOCK" "$CP_CORNERS" \
                 "$ssh_b" "$SSH_PORT" "$_m_ip" "$ssh_cmd_m" \
                 "$_m_mode" "$conn" "$_m_ssid" "$_m_bssid" \
@@ -3046,6 +3096,9 @@ run_mock() {
             ;;
         set_brand)
             cmd_set_brand
+            ;;
+        sync_syslang)
+            cmd_sync_syslang
             ;;
         confirm_enable)
             cmd_confirm_enable
@@ -3676,8 +3729,8 @@ cmd_status() {
     jesc_var wifi_state; jesc_var wifi_sec; jesc_var wifi_gw
     jesc_var hn; jesc_var fw_ver; jesc_var car_type; jesc_var lcd_type
 
-    printf '{"ok":true,"mock":false,"settings":{"lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":%s,"autostart":%s,"service_enabled":%s,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":%s,"wiredboot":%s,"hudshim_loaded":%s,"hudshim_active":%s,"hudshim_enabled":%s,"ap_ssid":"%s","reboot_pending":%s,"ev_soc":"%s","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":%s,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":%s,"iface":"%s","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"%s","mac":"%s","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":%s,"tx_bytes":%s},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"%s","car_type":"%s","lcd_type":"%s"}}\n' \
-        "$CUR_LANG" "$CUR_BRAND_MODE" "$CUR_DET_BRAND" "$CUR_ACT_BRAND" "$cf_en" "$cf_bd" "$T12_JSON" \
+    printf '{"ok":true,"mock":false,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":%s,"autostart":%s,"service_enabled":%s,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":%s,"wiredboot":%s,"hudshim_loaded":%s,"hudshim_active":%s,"hudshim_enabled":%s,"ap_ssid":"%s","reboot_pending":%s,"ev_soc":"%s","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":%s,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":%s,"iface":"%s","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"%s","mac":"%s","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":%s,"tx_bytes":%s},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"%s","car_type":"%s","lcd_type":"%s"}}\n' \
+        "$CUR_LANG" "$CUR_LANG_MODE" "$CUR_DET_LANG" "$CUR_BRAND_MODE" "$CUR_DET_BRAND" "$CUR_ACT_BRAND" "$cf_en" "$cf_bd" "$T12_JSON" \
         "$cp_installed" "$cp_autostart" "$cp_svc" "$cp_shim" "$cp_iap2bt" "$ap_active" "$cp_starting" "$cp_wiredboot" \
         "$cp_hud_loaded" "$cp_hud_active" "$cp_hud_enabled" "$ap_ssid" "$cp_reboot_pending" "$ev_soc" "$CP_WMODE" "$CP_EVPACK" "$CP_EVPLUG" "$CP_ULTRA" "$CP_USTYLE" "$CP_ULTRA_READY" "$CP_SPLIT" "$CP_DOCK" "$CP_CORNERS" \
         "$ssh_run" "$SSH_PORT" "$ssh_bin" "$ssh_ip" "$ssh_cmd" \
@@ -4560,6 +4613,7 @@ case "$ACTION" in
     set_lang)              cmd_set_lang ;;
     set_vehicle)           cmd_set_vehicle ;;
     set_brand)             cmd_set_brand ;;
+    sync_syslang)          cmd_sync_syslang ;;
     confirm_enable)        cmd_confirm_enable ;;
     confirm_disable)       cmd_confirm_disable ;;
     fastboot_enable)       cmd_fastboot_enable ;;

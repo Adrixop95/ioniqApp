@@ -132,3 +132,4 @@ cp_style_ultra_outdated=Przed włączeniem CarPlay Ultra zaktualizuj addioCable 
 cp_style_ultra_split=CarPlay Ultra włączone. Uwaga: podzielony ekran @BRAND@ jest WŁ., więc CarPlay użyje układu Aplikacje 1280x720, dopóki go nie wyłączysz. Za pierwszym razem: na iPhonie Zapomnij ten samochód i sparuj Bluetooth raz ponownie.
 brand_set=Motyw marki: %s.
 brand_invalid=Nieobsługiwana marka.
+lang_set_auto=Język: automatyczny (%s).

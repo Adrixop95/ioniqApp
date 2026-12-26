@@ -23,6 +23,8 @@ Rectangle {
 
     // UI language code, persisted in /rw_data/ioniqapp/settings.conf (English default).
     // Translations live in lang_<code>.js; see I18n.js.
+    property string langMode: "auto"
+    property string detectedLang: "en"
     property string appLang: "en"
     // tr("English text with %1", value): English is the lookup key and the fallback
     function tr(text) {
@@ -484,6 +486,12 @@ Rectangle {
                 if (d.settings.lang) {
                     appLang = I18n.isSupported(d.settings.lang) ? d.settings.lang : "en";
                 }
+                if (d.settings.lang_mode === "auto" || I18n.isSupported(d.settings.lang_mode)) {
+                    langMode = d.settings.lang_mode;
+                }
+                if (d.settings.detected_lang && I18n.isSupported(d.settings.detected_lang)) {
+                    detectedLang = d.settings.detected_lang;
+                }
                 if (d.settings.brand_mode === "auto" || d.settings.brand_mode === "hyundai" || d.settings.brand_mode === "kia") {
                     brandMode = d.settings.brand_mode;
                 }
@@ -712,8 +720,43 @@ Rectangle {
         }, "action", tmo);
     }
 
+    function langDisplayName(code) {
+        for (var i = 0; i < I18n.languages.length; i++) {
+            if (I18n.languages[i].code === code) return I18n.languages[i].name;
+        }
+        return "English";
+    }
+
+    function detectQmlLangHint() {
+        if (typeof AppHomeModel !== "undefined" && typeof AppHomeModel.language === "string") {
+            var hl = AppHomeModel.language.replace(/^\s+|\s+$/g, "");
+            if (/^[a-zA-Z]{2}/.test(hl)) return hl.toLowerCase();
+        }
+        var loc = (typeof Qt !== "undefined" && Qt.locale) ? ("" + Qt.locale().name).toLowerCase() : "";
+        var lp = loc.slice(0, 2);
+        return I18n.isSupported(lp) ? lp : "";
+    }
+
     function setLanguage(langCode) {
-        if (busy || !I18n.isSupported(langCode)) return;
+        if (busy) return;
+        if (langCode === "auto") {
+            langMode = "auto";
+            runAction(
+                tr("Saving language..."),
+                "/api/settings/lang",
+                "lang=auto&extra=" + encodeURIComponent(detectQmlLangHint()),
+                function(err, d) {
+                    if (!err && d && d.ok) {
+                        langMode = "auto";
+                        if (d.detected_lang && I18n.isSupported(d.detected_lang)) detectedLang = d.detected_lang;
+                        if (d.lang && I18n.isSupported(d.lang)) appLang = d.lang;
+                    }
+                }
+            );
+            return;
+        }
+        if (!I18n.isSupported(langCode)) return;
+        langMode = langCode;
         appLang = langCode;
         runAction(
             tr("Saving language..."),
@@ -7311,19 +7354,20 @@ Rectangle {
                 // Languages (I18n.languages) in two columns, or three for more than 6; fits 9 entries, scrolls beyond
                 GridView {
                     id: langGrid
-                    property int columns: I18n.languages.length > 6 ? 3 : 2
+                    // 1 Auto (Vehicle) + 8 languages = 9 entries -> fills the 3x3 grid with zero scrolling
+                    property int columns: (I18n.languages.length + 1) > 6 ? 3 : 2
                     width: parent.width; height: 216
                     cellWidth: Math.floor(width / columns); cellHeight: 72
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     interactive: contentHeight > height
-                    model: I18n.languages
+                    model: [{ code: "auto", name: tr("Auto (Vehicle)"), hint: tr("Auto-detected: %1", langDisplayName(detectedLang || appLang)) }].concat(I18n.languages)
                     delegate: Rectangle {
                         id: langRow
                         width: GridView.view.cellWidth; height: 72
                         property bool leftColumn: index % langGrid.columns === 0
                         property bool rightColumn: index % langGrid.columns === langGrid.columns - 1
-                        property bool selected: appLang === modelData.code
+                        property bool selected: langMode === modelData.code
                         color: langMa.pressed ? cRowPressed : "transparent"
 
                         // Hyundai OEM Radio Button

@@ -619,5 +619,6 @@ var strings = {
     "Manual override: Hyundai (Day / Night)": "Forcé : Hyundai (Jour / Nuit)",
     "Manual override: Kia (Neon Dark)": "Forcé : Kia (Néon sombre)",
     "Updating brand theme...": "Mise à jour du thème de marque...",
-    "Auto|brand": "Auto"
+    "Auto|brand": "Auto",
+    "Auto (Vehicle)": "Auto (Véhicule)"
 };

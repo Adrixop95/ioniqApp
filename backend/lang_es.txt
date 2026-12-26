@@ -132,3 +132,4 @@ cp_style_ultra_outdated=Actualiza addioCable a la versión 1.2.48 o posterior an
 cp_style_ultra_split=CarPlay Ultra activado. Con la pantalla dividida de @BRAND@ activada, CarPlay usa el diseño Apps de 1280×720. Desmarca Usar pantalla dividida para usar Ultra a pantalla completa. La primera vez, omite el coche en el iPhone y vuelve a enlazarlo por Bluetooth.
 brand_set=Tema de marca establecido en %s.
 brand_invalid=Modo de marca no compatible.
+lang_set_auto=Idioma establecido en Auto (%s).

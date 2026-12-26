@@ -132,3 +132,4 @@ cp_style_ultra_outdated=Please update addioCable to v1.2.48+ first before enabli
 cp_style_ultra_split=CarPlay Ultra enabled. Note: @BRAND@ Use Split Screen is ON, so CarPlay will adapt to the 1280x720 Apps layout until Use Split Screen is unchecked. First time: Forget This Car on iPhone and re-pair Bluetooth once.
 brand_set=Brand theme set to %s.
 brand_invalid=Unsupported brand mode.
+lang_set_auto=Language set to Auto (%s).
