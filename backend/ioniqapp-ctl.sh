@@ -2457,6 +2457,57 @@ cmd_service_remind() {
     fi
 }
 
+# Drive history: ioniq-carinfo writes one line per drive to drives.csv, newest last. The last column (end) is only
+# for its own use and stays out of the list and the export.
+DRIVES_FILE="$BASE/drives.csv"
+
+cmd_drives_list() {
+    printf '{"ok":true,"drives":['
+    [ ! -f "$DRIVES_FILE" ] || tail -n 200 "$DRIVES_FILE" 2>/dev/null | LC_ALL=C awk -F, '
+        function num(v) { return v == "" ? "null" : v + 0 }
+        NF == 9 && $1 ~ /^[-0-9: ]*$/ && $2 != "" && $3 != "" && ($2 $3 $4 $5 $6 $7 $8) ~ /^[-.0-9]+$/ {
+            row[++n] = sprintf("{\"start\":\"%s\",\"min\":%s,\"km\":%s,\"avg_kmh\":%s,\"clt_max\":%s,\"rpm_max\":%s,\"car_avg\":%s,\"odo\":%s}",
+                $1, num($2), num($3), num($4), num($5), num($6), num($7), num($8))
+        }
+        END { for (i = n; i > 0; i--) printf "%s%s", row[i], (i > 1 ? "," : "") }'
+    printf ']}\n'
+}
+
+cmd_drives_export() {
+    if [ -z "$(sed -n '2p' "$DRIVES_FILE" 2>/dev/null)" ]; then
+        printf '{"ok":false,"error":"no_drives","message":"%s"}\n' "$(msg drives_none)"
+        return
+    fi
+    _usb=$(find_writable_usb 2>/dev/null || echo "")
+    if [ -z "$_usb" ]; then
+        printf '{"ok":false,"error":"no_usb","message":"%s"}\n' "$(msg export_no_usb)"
+        return
+    fi
+    _dn="ioniq-drives-$(date '+%Y%m%d-%H%M%S' 2>/dev/null || echo 0)"
+    _df="$_dn.csv"; _i=1
+    while [ -e "$_usb/$_df" ]; do _i=$((_i + 1)); _df="$_dn-$_i.csv"; done
+    if {
+        echo "Start,Minutes,Distance (km),Average speed (km/h),Highest coolant temperature (C),Highest engine speed (rpm),Car's own average use (L/100 km),Odometer at the end (km)" &&
+        sed -e '1d' -e 's/,[^,]*$//' "$DRIVES_FILE"
+    } > "$_usb/.$_df.tmp" 2>/dev/null && mv -f "$_usb/.$_df.tmp" "$_usb/$_df" 2>/dev/null; then
+        sync 2>/dev/null || true
+        log "drives_export: $_usb/$_df"
+        printf '{"ok":true,"file":"%s","message":"%s"}\n' "$_df" "$(msg drives_exported "$_df")"
+    else
+        rm -f "$_usb/.$_df.tmp" 2>/dev/null || true
+        log "drives_export: could not write to $_usb"
+        printf '{"ok":false,"error":"export_failed","message":"%s"}\n' "$(msg drives_export_failed)"
+    fi
+}
+
+cmd_drives_clear() {
+    rm -f "$DRIVES_FILE" 2>/dev/null || true
+    [ ! -e "$DRIVES_FILE" ] || { save_failed; return; }
+    sync 2>/dev/null || true
+    log "drives_clear"
+    printf '{"ok":true,"message":"%s"}\n' "$(msg drives_cleared)"
+}
+
 cmd_popup_test() {
     _pop=$(helper_path ioniq-popup.sh)
     run_bg /bin/sh "$_pop" "IONIQ Control" "$(msg popup_test_body)" 5000
@@ -3269,6 +3320,9 @@ run_mock() {
         evpanel_slot)      cmd_evpanel_slot ;;
         fuelpanel_slot)    cmd_fuelpanel_slot ;;
         service_remind)    cmd_service_remind ;;
+        drives_list)       cmd_drives_list ;;
+        drives_export)     cmd_drives_export ;;
+        drives_clear)      cmd_drives_clear ;;
         popup_test)        cmd_popup_test ;;
         canlog_start)      cmd_canlog_start ;;
         canlog_stop)       cmd_canlog_stop ;;
@@ -4810,6 +4864,9 @@ case "$ACTION" in
     evpanel_slot)          cmd_evpanel_slot ;;
     fuelpanel_slot)        cmd_fuelpanel_slot ;;
     service_remind)        cmd_service_remind ;;
+    drives_list)           cmd_drives_list ;;
+    drives_export)         cmd_drives_export ;;
+    drives_clear)          cmd_drives_clear ;;
     popup_test)            cmd_popup_test ;;
     canlog_start)          cmd_canlog_start ;;
     canlog_stop)           cmd_canlog_stop ;;

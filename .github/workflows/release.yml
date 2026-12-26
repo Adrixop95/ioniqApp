@@ -43,6 +43,7 @@ jobs:
           sh tests/boot-guard.sh
           sh tests/brand-lang.sh
           sh tests/carinfo.sh
+          sh tests/drives.sh
           make release
           ./build/ioniq-autoheat --selftest
           ./build/ioniq-carinfo --selftest

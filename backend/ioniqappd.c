@@ -877,6 +877,12 @@ static void handle_client(int cfd) {
         action = "fuelpanel_slot";
     } else if (strcmp(path, "/api/service/remind") == 0) {
         action = "service_remind";
+    } else if (strcmp(path, "/api/drives/list") == 0) {
+        action = "drives_list"; requires_post = 0;
+    } else if (strcmp(path, "/api/drives/export") == 0) {
+        action = "drives_export";
+    } else if (strcmp(path, "/api/drives/clear") == 0) {
+        action = "drives_clear";
     } else if (strcmp(path, "/api/popup/test") == 0) {
         action = "popup_test";
     } else if (strcmp(path, "/api/canlog/start") == 0) {
