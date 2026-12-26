@@ -1,0 +1,140 @@
+#!/bin/sh
+# tests/qmlpatch-addons.sh - Regression test for QML patcher C/Python byte-for-byte parity
+# both without add-ons and with add-ons (catching add_addons_menu() anchor mismatches),
+# and verifying brand-based tile naming + Elantra silhouette icon selection.
+set -eu
+
+REPO=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+# Build a minimal stock AppHomeScreen fixture containing every anchor used by patch_menu_page/patch_home_main
+mkdir -p "$TMP/stock/component" "$TMP/stock/HomeScreen" "$TMP/empty_addons" "$TMP/addons/sample"
+
+cat > "$TMP/stock/component/QMenuPageNoDrag.qml" <<'EOF'
+import QtQuick 2.0
+
+Item {
+    id: root
+    property var pageModel
+    property string imageP: ""
+    signal itemClicked(int _itemID, bool _isLong)
+
+    Component {
+        id: itemContent
+        property bool atPressState: true
+    }
+}
+EOF
+
+cat > "$TMP/stock/HomeScreen/QHMI_HomeScreenMain_Advanced.qml" <<'EOF'
+import QtQuick 2.0
+
+QRootScreen {
+    id: mainScreen
+    property int totalPagesNormalMode: 2
+    function updateDisplayList(index) {
+        // Checking condition to prevent reload list.
+        return index
+    }
+    Connections {
+        target: homeModel
+        onMenuListUpdated: {
+        }
+        onRequestUpdatePageIndexChanged: {
+        }
+    }
+    Loader {
+        sourceComponent: Component {
+            Item {
+                property int allMenuIndex: 0
+                Item {
+                    pageIndex: allMenuIndex
+                    onItemClicked: {
+                        QML_Handler.qmlSendEvtKey(HMIEVENTS.EVT_MAIN_LIST_ITEMCLICKED, _itemID)
+                    }
+                }
+                Item {
+                    pageIndex: allMenuIndex
+                    onItemClicked: {
+                        QML_Handler.qmlSendEvtKey(HMIEVENTS.EVT_MAIN_LIST_ITEMCLICKED, _itemID)
+                    }
+                }
+                Item {
+                    pageIndex: allMenuIndex
+                    onItemClicked: {
+                        QML_Handler.qmlSendEvtKey(HMIEVENTS.EVT_MAIN_LIST_ITEMCLICKED, _itemID)
+                    }
+                }
+            }
+        }
+    }
+}
+EOF
+
+cat > "$TMP/addons/sample/addon.conf" <<'EOF'
+NAME=Sample App
+PAGE=Main.qml
+ICON=icon.png
+EOF
+printf 'import QtQuick 2.0\nItem {}\n' > "$TMP/addons/sample/Main.qml"
+printf 'PNG' > "$TMP/addons/sample/icon.png"
+
+# Resolve host C compiler to test backend/ioniq-qmlpatch.c directly on macOS and Linux CI
+CC_BIN=""
+for _c in cc gcc clang; do
+    if command -v "$_c" >/dev/null 2>&1; then
+        CC_BIN="$_c"
+        break
+    fi
+done
+if [ -z "$CC_BIN" ] && command -v zig >/dev/null 2>&1; then
+    CC_BIN="zig cc"
+fi
+[ -n "$CC_BIN" ] || fail "no host C compiler found to build ioniq-qmlpatch"
+
+# shellcheck disable=SC2086
+$CC_BIN -O2 -Wall -Wextra "$REPO/backend/ioniq-qmlpatch.c" -o "$TMP/ioniq-qmlpatch"
+
+UI_BASE="file:///rw_data/ioniqapp/ui"
+
+# Mode A: Without add-ons (Python + C must succeed and match byte-for-byte)
+python3 "$REPO/patch/patch_qml.py" "$TMP/stock" "$TMP/out_py_plain" "" "" "" "$TMP/empty_addons" >/dev/null
+"$TMP/ioniq-qmlpatch" "$TMP/stock" "$TMP/out_c_plain" "" "" "" "$TMP/empty_addons" >/dev/null
+
+for f in QMenuPageNoDrag.qml QHMI_HomeScreenMain_Advanced.qml qml_stock.sha256; do
+    cmp -s "$TMP/out_py_plain/$f" "$TMP/out_c_plain/$f" || {
+        diff -u "$TMP/out_py_plain/$f" "$TMP/out_c_plain/$f" >&2 || true
+        fail "plain mode C/Python mismatch in $f"
+    }
+done
+
+# Brand naming & Elantra silhouette icon checks
+grep -q 'skin = "new2_elantra"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "missing Elantra silhouette icon rule"
+grep -q 'ioniqBrand === "kia" ? "Kia Control" : ioniqNew2 ? "Hyundai Control" : "IONIQ Control"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "unexpected ioniqTileName logic"
+if grep -q 'Elantra Control' "$TMP/out_c_plain/QMenuPageNoDrag.qml"; then
+    fail "unexpected Elantra Control rename in QMenuPageNoDrag.qml"
+fi
+if grep -q 'ioniqAddons' "$TMP/out_c_plain/QMenuPageNoDrag.qml"; then
+    fail "add-on code injected when no add-ons are present"
+fi
+
+# Mode B: With add-on present (Python + C must succeed and match byte-for-byte)
+python3 "$REPO/patch/patch_qml.py" "$TMP/stock" "$TMP/out_py_addon" "" "" "$UI_BASE" "$TMP/addons" >/dev/null
+"$TMP/ioniq-qmlpatch" "$TMP/stock" "$TMP/out_c_addon" "" "" "$UI_BASE" "$TMP/addons" >/dev/null
+
+for f in QMenuPageNoDrag.qml QHMI_HomeScreenMain_Advanced.qml qml_stock.sha256; do
+    cmp -s "$TMP/out_py_addon/$f" "$TMP/out_c_addon/$f" || {
+        diff -u "$TMP/out_py_addon/$f" "$TMP/out_c_addon/$f" >&2 || true
+        fail "add-on mode C/Python mismatch in $f"
+    }
+done
+
+grep -q 'source: itemContent.addon ? itemContent.addon.icon : "file:///rw_data/ioniqapp/ui/" + root.ioniqIconFile(itemContent.isTermTile)' "$TMP/out_c_addon/QMenuPageNoDrag.qml" || fail "missing add-on tile icon expression"
+grep -q 'text: itemContent.addon ? itemContent.addon.name : root.ioniqTileName(itemContent.isTermTile)' "$TMP/out_c_addon/QMenuPageNoDrag.qml" || fail "missing add-on tile text expression"
+grep -q 'root.itemClicked(itemContent.addon ? 99010 + itemContent.addonIndex : itemContent.isTermTile ? 99002 : 99001, false)' "$TMP/out_c_addon/QMenuPageNoDrag.qml" || fail "missing add-on tile click handler"
+grep -q 'id: ioniqAddonLoader' "$TMP/out_c_addon/QHMI_HomeScreenMain_Advanced.qml" || fail "missing ioniqAddonLoader in HomeScreen"
+
+echo "qmlpatch-addons.sh: ALL PASS"

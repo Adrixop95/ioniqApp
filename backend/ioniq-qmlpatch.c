@@ -346,8 +346,9 @@ static void load_addons(const char *dir) {
 }
 
 /* Both functions below work on the output of patch_menu_page() and patch_home_main() */
-static char *add_addons_menu(char *src) {
+static char *add_addons_menu(char *src, const char *ui_base) {
     char props[sizeof(g_addon_list) + 1024];
+    char icon_old[512], icon_new[512];
     snprintf(props, sizeof(props),
         "    property int ioniqTermSlot: -1\n"
         "    property var ioniqAddons: %s\n"
@@ -377,10 +378,11 @@ static char *add_addons_menu(char *src) {
         1, "add-ons: menu delegate");
     src = replace_exact(src, "itemContent.isCustomTile || itemContent.isTermTile\n",
                         "itemContent.isCustomTile || itemContent.isTermTile || itemContent.addon !== null\n", 2, "add-ons: tile visible");
-    src = replace_exact(src, "source: itemContent.isTermTile ? ",
-                        "source: itemContent.addon ? itemContent.addon.icon : itemContent.isTermTile ? ", 1, "add-ons: tile icon");
-    src = replace_exact(src, "text: itemContent.isTermTile ? ",
-                        "text: itemContent.addon ? itemContent.addon.name : itemContent.isTermTile ? ", 1, "add-ons: tile text");
+    snprintf(icon_old, sizeof(icon_old), "source: \"%s/\" + root.ioniqIconFile(itemContent.isTermTile)\n", ui_base);
+    snprintf(icon_new, sizeof(icon_new), "source: itemContent.addon ? itemContent.addon.icon : \"%s/\" + root.ioniqIconFile(itemContent.isTermTile)\n", ui_base);
+    src = replace_exact(src, icon_old, icon_new, 1, "add-ons: tile icon");
+    src = replace_exact(src, "text: root.ioniqTileName(itemContent.isTermTile)\n",
+                        "text: itemContent.addon ? itemContent.addon.name : root.ioniqTileName(itemContent.isTermTile)\n", 1, "add-ons: tile text");
     return replace_exact(src, "root.itemClicked(itemContent.isTermTile ? ",
                          "root.itemClicked(itemContent.addon ? 99010 + itemContent.addonIndex : itemContent.isTermTile ? ", 1, "add-ons: tile click");
 }
@@ -450,7 +452,7 @@ static char *patch_menu_page(char *src, const char *ui_base) {
         "    }\n"
         "    function ioniqTileName(isTerm) {\n"
         "        if (isTerm) return \"Terminal\"\n"
-        "        return ioniqBrand === \"kia\" ? \"Kia Control\" : ioniqModel === \"elantra\" ? \"Elantra Control\" : ioniqNew2 ? \"Hyundai Control\" : \"IONIQ Control\"\n"
+        "        return ioniqBrand === \"kia\" ? \"Kia Control\" : ioniqNew2 ? \"Hyundai Control\" : \"IONIQ Control\"\n"
         "    }\n"
         "    property int ioniqControlSlot: -1\n"
         "    property int ioniqTermSlot: -1\n"
@@ -1597,7 +1599,7 @@ int main(int argc, char **argv) {
     sha256_bytes((const uint8_t *)home_raw, home_len, home_sha);
 
     char *menu_patched = patch_menu_page(menu_raw, ui_base);
-    if (menu_patched && g_addons) menu_patched = add_addons_menu(menu_patched);
+    if (menu_patched && g_addons) menu_patched = add_addons_menu(menu_patched, ui_base);
     if (!menu_patched) { free(home_raw); return 1; }
     char *home_patched = patch_home_main(home_raw, ui_base);
     if (home_patched && g_addons) home_patched = add_addons_home(home_patched);

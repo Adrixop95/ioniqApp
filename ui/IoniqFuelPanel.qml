@@ -260,7 +260,7 @@ Item {
                 : root.hd === 1 ? tr("Last 10 minutes") : tr("Last 5 minutes")
         }
         Text {
-            anchors.right: graph.right; y: 300; width: Math.min(implicitWidth, 190); elide: Text.ElideLeft
+            anchors.right: graph.right; y: 300; width: 190; elide: Text.ElideLeft
             horizontalAlignment: Text.AlignRight
             font.family: root.fontR; font.pixelSize: 20; color: root.soft
             text: {

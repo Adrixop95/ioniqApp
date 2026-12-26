@@ -69,7 +69,7 @@ def load_addons(addons_dir):
     return "[" + ", ".join(entries) + "]", len(entries)
 
 
-def add_addons_menu(src, addons):
+def add_addons_menu(src, addons, ui_base="file:///rw_data/ioniqapp/ui"):
     """Works on the output of patch_menu_page()."""
     src = replace_exact(
         src,
@@ -106,12 +106,12 @@ def add_addons_menu(src, addons):
         "itemContent.isCustomTile || itemContent.isTermTile || itemContent.addon !== null\n", 2, "add-ons: tile visible",
     )
     src = replace_exact(
-        src, "source: itemContent.isTermTile ? ",
-        "source: itemContent.addon ? itemContent.addon.icon : itemContent.isTermTile ? ", 1, "add-ons: tile icon",
+        src, f'source: "{ui_base}/" + root.ioniqIconFile(itemContent.isTermTile)\n',
+        f'source: itemContent.addon ? itemContent.addon.icon : "{ui_base}/" + root.ioniqIconFile(itemContent.isTermTile)\n', 1, "add-ons: tile icon",
     )
     src = replace_exact(
-        src, "text: itemContent.isTermTile ? ",
-        "text: itemContent.addon ? itemContent.addon.name : itemContent.isTermTile ? ", 1, "add-ons: tile text",
+        src, "text: root.ioniqTileName(itemContent.isTermTile)\n",
+        "text: itemContent.addon ? itemContent.addon.name : root.ioniqTileName(itemContent.isTermTile)\n", 1, "add-ons: tile text",
     )
     return replace_exact(
         src, "root.itemClicked(itemContent.isTermTile ? ",
@@ -191,7 +191,7 @@ def patch_menu_page(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "    }\n"
             "    function ioniqTileName(isTerm) {\n"
             "        if (isTerm) return \"Terminal\"\n"
-            "        return ioniqBrand === \"kia\" ? \"Kia Control\" : ioniqModel === \"elantra\" ? \"Elantra Control\" : ioniqNew2 ? \"Hyundai Control\" : \"IONIQ Control\"\n"
+            "        return ioniqBrand === \"kia\" ? \"Kia Control\" : ioniqNew2 ? \"Hyundai Control\" : \"IONIQ Control\"\n"
             "    }\n"
             "    property int ioniqControlSlot: -1\n"
             "    property int ioniqTermSlot: -1\n"
@@ -1253,7 +1253,7 @@ def main():
     out_dir = sys.argv[2]
     standby_dir = sys.argv[3] if len(sys.argv) >= 4 and sys.argv[3] else ""
     statusbar_dir = sys.argv[4] if len(sys.argv) >= 5 and sys.argv[4] else ""
-    ui_base = sys.argv[5] if len(sys.argv) >= 6 else "file:///rw_data/ioniqapp/ui"
+    ui_base = sys.argv[5] if len(sys.argv) >= 6 and sys.argv[5] else "file:///rw_data/ioniqapp/ui"
     addons, addon_count = load_addons(sys.argv[6] if len(sys.argv) >= 7 and sys.argv[6] else "/rw_data/ioniqapp/addons")
 
     f_menu = os.path.join(qml_dir, "component", "QMenuPageNoDrag.qml")
@@ -1271,7 +1271,7 @@ def main():
     with open(f_home, "r", encoding="utf-8") as f:
         home_patched = patch_home_main(f.read(), ui_base=ui_base)
     if addon_count:
-        menu_patched = add_addons_menu(menu_patched, addons)
+        menu_patched = add_addons_menu(menu_patched, addons, ui_base=ui_base)
         home_patched = add_addons_home(home_patched, addons, addon_count)
 
     os.makedirs(out_dir, exist_ok=True)

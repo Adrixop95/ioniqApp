@@ -194,7 +194,7 @@ typedef struct {
     int64_t start, last_tick;
     Val val[V_N];
     int64_t rpm_main_t;    /* last 0x316, so 0x15F stays a fallback */
-    int can1_seen;
+    int can1_seen, can0_seen;
     double spd_sum;
     int spd_n;
     Ring hr, hc;
@@ -346,15 +346,26 @@ static void model_frame(Model *m, int bus, uint32_t id, int dlc, const uint8_t *
     } else if (bus == 0) {
         if (id == 0x15F && dlc >= 3) {
             unsigned r = (unsigned)d[1] << 8 | d[2];
-            if (r != 0xFFFF && now - m->rpm_main_t > STALE_MS) {
-                put(m, V_RPM, r * 0.25, now);
-                ring_add(&m->hr, r * 0.25);
+            if (r != 0xFFFF) {
+                m->can0_seen = 1;
+                if (now - m->rpm_main_t > STALE_MS) {
+                    put(m, V_RPM, r * 0.25, now);
+                    ring_add(&m->hr, r * 0.25);
+                }
             }
         } else if (id == 0x56E && dlc >= 4) {
             long raw = (long)d[1] << 16 | (long)d[2] << 8 | d[3];
-            if (raw != 0xFFFFFF) odo_frame(m, raw);
+            if (raw > 0 && raw != 0xFFFFFF) {
+                m->can0_seen = 1;
+                odo_frame(m, raw);
+            }
         } else if (id == 0x1D5 && dlc >= 8) {
-            svc_frame(m, (long)d[2] << 8 | d[3], (long)d[6] << 8 | d[7]);
+            long interval = (long)d[2] << 8 | d[3];
+            long raw = (long)d[6] << 8 | d[7];
+            if (interval != 0 && raw <= interval) {
+                m->can0_seen = 1;
+                svc_frame(m, interval, raw);
+            }
         }
     }
 }
@@ -544,7 +555,7 @@ static void line_format(const Model *m, const Conf *c, long seq, int live, int64
     long svc;
     add(&o, "n=%ld lang=%s hd=%d tl=%d.%d.%d.%d.%d.%d", seq, c->lang, c->hd,
         c->tl[0], c->tl[1], c->tl[2], c->tl[3], c->tl[4], c->tl[5]);
-    if (!m->can1_seen && now - m->start >= STALE_MS) add(&o, " err=no-can");
+    if (!m->can1_seen && !m->can0_seen && now - m->start >= STALE_MS) add(&o, " err=no-can");
     for (size_t i = 0; live && i < sizeof(F) / sizeof(F[0]); i++) {
         if (!fresh(m, F[i].k, now)) continue;
         if (F[i].dec) add(&o, " %s=%.1f", F[i].name, m->val[F[i].k].v);
@@ -1060,14 +1071,28 @@ static int test_model(void) {
 
     /* err=no-can */
     model_init(&m, 0);
-    pass(&m, 5000, "can0 15F 00 11 58 00 00 00 00 00", END);
+    pass(&m, 5000, "can0 329 00 01 00 00 00 00 00 00", "can0 1D5 00 00 00 00 00 00 00 00", END);
     line_format(&m, &c, 1, 1, 5000, b, sizeof(b));
     CHECK(!strstr(b, "err="), "no error in the first 10 s");
     line_format(&m, &c, 1, 1, 11000, b, sizeof(b));
-    CHECK(has(b, "err=no-can"), "no-can without can1");
+    CHECK(has(b, "err=no-can"), "no-can without valid can0/can1 petrol frames");
     pass(&m, 12000, IDLE, END);
     line_format(&m, &c, 1, 1, 12000, b, sizeof(b));
     CHECK(!strstr(b, "err="), "can1 clears no-can");
+    model_init(&m, 0);
+    line_format(&m, &c, 1, 1, 11000, b, sizeof(b));
+    CHECK(has(b, "err=no-can"), "no-can before any frame");
+    pass(&m, 12000, "can0 15F 00 11 58 00 00 00 00 00", END);
+    line_format(&m, &c, 1, 1, 12000, b, sizeof(b));
+    CHECK(!strstr(b, "err="), "valid can0 0x15F clears no-can");
+    model_init(&m, 0);
+    pass(&m, 12000, "can0 56E 00 05 f7 ec 00 02 00 00", END);
+    line_format(&m, &c, 1, 1, 12000, b, sizeof(b));
+    CHECK(!strstr(b, "err="), "valid can0 0x56E clears no-can");
+    model_init(&m, 0);
+    pass(&m, 12000, "can0 1D5 00 00 75 30 00 00 03 e8", END);
+    line_format(&m, &c, 1, 1, 12000, b, sizeof(b));
+    CHECK(!strstr(b, "err="), "valid can0 0x1D5 clears no-can");
 
     /* Histories */
     model_init(&m, 0);

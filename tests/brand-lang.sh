@@ -97,7 +97,8 @@ assert_eq "$(model "$TMP/ver_5w.txt" "$TMP/vbt_i30.json")" "" "i30 is not an Ela
 assert_eq "$(model "$TMP/ver_5w.txt" "$TMP/vbt_soul.json")" "" "placeholder name"
 IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/vbt_elantra.json" \
     IONIQ_HOMESCREEN_CMDLINE="/app/bin/AppHomeScreen -by:0 -gui:1" IONIQ_MAPS_FILE="$TMP/maps_fr.txt" run_detect_and_sync
-assert_eq "$(brand_app_name)" "Elantra Control" "app name in an Elantra"
+assert_eq "$(get_model)" "elantra" "Elantra model kept for silhouette icon"
+assert_eq "$(brand_app_name)" "Hyundai Control" "brand app name in an Elantra"
 detect_i30() { IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/vbt_i30.json" \
     IONIQ_HOMESCREEN_CMDLINE="$1" IONIQ_MAPS_FILE="$TMP/maps_fr.txt" run_detect_and_sync; }
 detect_i30 "/app/bin/AppHomeScreen -by:0 -gui:1 -sc:1"

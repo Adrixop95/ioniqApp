@@ -13,7 +13,7 @@
 #   @BRAND@    -> "Hyundai" or "Kia"
 #   @BRAND_S@  -> "Hyundais" or "Kias"   (Swedish possessive form)
 #   @CONNECT@  -> "Bluelink" or "Kia Connect"
-#   @APP@      -> "IONIQ Control" or "Kia Control"
+#   @APP@      -> "IONIQ Control", "Hyundai Control" or "Kia Control"
 #   @TOOLS@    -> "IONIQ Tools" or "Kia Tools"
 LANG_DIR=${LANG_DIR:-${0%/*}}
 
@@ -284,8 +284,8 @@ detect_brand() {
     echo "hyundai"
 }
 
-# Which name the app has in a Hyundai: "elantra", "hyundai" (any other car with the blue theme new2.0, -gui:1)
-# or nothing (IONIQ and the other eco3.0 cars).
+# Model/theme hint for a Hyundai: "elantra" (CN7 / Elantra silhouette on new2.0, -gui:1),
+# "hyundai" (other cars with the blue theme new2.0, -gui:1), or nothing (IONIQ and other eco3.0 cars).
 detect_model() {
     for _vf in ${IONIQ_VERSION_FILE:-/etc/version.txt /app/share/version/*}; do
         [ -f "$_vf" ] || continue
@@ -340,8 +340,7 @@ brand_name_s()       { if [ "$(get_brand)" = "kia" ]; then echo "Kias"; else ech
 brand_connect_name() { if [ "$(get_brand)" = "kia" ]; then echo "Kia Connect"; else echo "Bluelink"; fi; }
 brand_app_name() {
     if [ "$(get_brand)" = "kia" ]; then echo "Kia Control"
-    elif [ "$(get_model)" = "elantra" ]; then echo "Elantra Control"
-    elif [ "$(get_model)" = "hyundai" ]; then echo "Hyundai Control"
+    elif [ "$(get_model)" = "elantra" ] || [ "$(get_model)" = "hyundai" ]; then echo "Hyundai Control"
     else echo "IONIQ Control"; fi
 }
 brand_tools_name()   { if [ "$(get_brand)" = "kia" ]; then echo "Kia Tools"; else echo "IONIQ Tools"; fi; }
