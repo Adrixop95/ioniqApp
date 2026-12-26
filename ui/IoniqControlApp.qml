@@ -775,6 +775,7 @@ Rectangle {
         if (/paramètres/.test(tSetup)) return "fr";
         if (/impostazioni/.test(tSetup)) return "it";
         if (/ustawienia/.test(tSetup)) return "pl";
+        if (/nastavenia/.test(tSetup)) return "sk";
         if (/ayarlar/.test(tSetup)) return "tr";
         if (/ajustes|configuración/.test(tSetup)) return "es";
         if (/settings/.test(tSetup)) return "en";
@@ -7448,20 +7449,21 @@ Rectangle {
                     MouseArea { id: langHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("lang") }
                 }
 
-                // Languages (I18n.languages) in two columns, or three for more than 6; fits 9 entries, scrolls beyond
+                // Languages (I18n.languages) in two columns, or three for more than 6; fits 12 entries, scrolls beyond
                 GridView {
                     id: langGrid
-                    // 1 Auto (Vehicle) + 8 languages = 9 entries -> fills the 3x3 grid with zero scrolling
+                    // With Auto (Vehicle) in front. More than 9 entries make a 4th row, so the rows get lower to fit
                     property int columns: (I18n.languages.length + 1) > 6 ? 3 : 2
+                    property bool compact: I18n.languages.length + 1 > 9
                     width: parent.width; height: 216
-                    cellWidth: Math.floor(width / columns); cellHeight: 72
+                    cellWidth: Math.floor(width / columns); cellHeight: compact ? 54 : 72
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     interactive: contentHeight > height
                     model: [{ code: "auto", name: tr("Auto (Vehicle)"), hint: tr("Auto-detected: %1", langDisplayName(detectedLang || appLang)) }].concat(I18n.languages)
                     delegate: Rectangle {
                         id: langRow
-                        width: GridView.view.cellWidth; height: 72
+                        width: GridView.view.cellWidth; height: langGrid.cellHeight
                         property bool leftColumn: index % langGrid.columns === 0
                         property bool rightColumn: index % langGrid.columns === langGrid.columns - 1
                         property bool selected: langMode === modelData.code
@@ -7494,14 +7496,14 @@ Rectangle {
                                 color: langRow.selected ? cAccent : cTextStrong
                                 font.family: langRow.selected ? "HKMC_FONT_B" : "HKMC_FONT_R"
                                 font.pixelSize: fs(27)
-                                height: 36; verticalAlignment: Text.AlignVCenter
+                                height: langGrid.compact ? 30 : 36; verticalAlignment: Text.AlignVCenter
                             }
                             Text {
                                 text: modelData.hint
                                 color: cTextSub
                                 font.family: "HKMC_FONT_R"
                                 font.pixelSize: fs(18)
-                                height: 28; verticalAlignment: Text.AlignVCenter
+                                height: langGrid.compact ? 20 : 28; verticalAlignment: Text.AlignVCenter
                             }
                         }
 

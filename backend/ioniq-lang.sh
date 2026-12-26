@@ -24,7 +24,7 @@ is_lang() {
 }
 
 # List all installed language codes dynamically from $LANG_DIR/lang_*.txt
-# (automatically covers de, en, es, fr, it, pl, sv, tr and any future language pack).
+# (automatically covers de, en, es, fr, it, pl, sk, sv, tr and any future language pack).
 available_langs() {
     for _lf in "$LANG_DIR"/lang_*.txt; do
         [ -f "$_lf" ] || continue
@@ -54,6 +54,7 @@ normalize_lang() {
         pl|pl[-_.]*|pol|polish|polski)                    _out="pl" ;;
         tr|tr[-_.]*|tur|turkish|turkce|türkçe|tuerkisch)  _out="tr" ;;
         es|es[-_.]*|esp|spa|spanish|espanol|español|castell*) _out="es" ;;
+        sk|sk[-_.]*|slk|slo|svk|slovak|slovencina|slovenčina|slovenČina) _out="sk" ;;
         en|en[-_.]*|eng|enu|english|inglese)              _out="en" ;;
         *)
             _pfx=${_nl%%[-_.]*}
@@ -77,6 +78,7 @@ lang_display_name() {
         pl) echo "Polski" ;;
         tr) echo "Türkçe" ;;
         es) echo "Español" ;;
+        sk) echo "Slovenčina" ;;
         en) echo "English" ;;
         *)  printf '%s' "$1" | tr '[:lower:]' '[:upper:]' ;;
     esac

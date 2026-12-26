@@ -63,6 +63,15 @@ EOF
 res=$(IONIQ_MAPS_FILE="$TMP/maps_engb.txt" detect_lang)
 assert_eq "$res" "en" "Hyphenated translation_en-gb.qm"
 
+# Slovak: from the .qm file, from names and locales, and not mixed up with Slovenian
+printf '%s\n' '7fc107697000-7fc1076ca000 r--p 00000000 fd:03 136688 /app/share/AppHomeScreen/localization/qm/translation_sk.qm' > "$TMP/maps_sk.txt"
+assert_eq "$(IONIQ_MAPS_FILE="$TMP/maps_sk.txt" detect_lang)" "sk" "translation_sk.qm"
+for l in sk sk_SK.UTF-8 SK-sk SVK Slovak slovenčina Slovenčina; do
+    assert_eq "$(normalize_lang "$l")" "sk" "normalize_lang $l"
+done
+assert_eq "$(normalize_lang slovenian || echo none)" "none" "Slovenian is not Slovak"
+assert_eq "$(lang_display_name sk)" "Slovenčina" "lang_display_name sk"
+
 # 6. run_detect_and_sync preserves existing VEHICLE= and expands @BRAND@ / @TOOLS@ / @CONNECT@ tokens
 printf 'VEHICLE=ev\n' > "$SETTINGS_FILE"
 IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/empty_vbt.json" \
