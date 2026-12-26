@@ -60,6 +60,9 @@ if kill -0 "$p" 2>/dev/null; then fail "stop did not wait for the reader"; fi
 [ ! -e "$TMP/box" ] || fail "stop left the box"
 rm "$BASE/fuelpanel_slot"; car other 1000; ci start; eq "$(ci state)" running "reminder only"; wait_count 2 "reader for the reminder"
 car ev 1000; ci start; eq "$(ci state)" stopped "start stops a reader that is no longer needed"
+car other; echo DRIVE_LOG=on >> "$BASE/settings.conf"; ci start; eq "$(ci state)" running "drive history only"; wait_count 3 "reader for the history"
+car other; echo DRIVE_LOG=yes >> "$BASE/settings.conf"; ci start; eq "$(ci state)" stopped "bad DRIVE_LOG"
+car ev; echo DRIVE_LOG=on >> "$BASE/settings.conf"; ci start; eq "$(ci state)" stopped "history on an electric car"
 mkdir "$TMP/box"; ci stop; [ -d "$TMP/box" ] || fail "stop without a reader removed the EV panel's box"
 
 # 2. API and status
@@ -75,18 +78,24 @@ car other
 for bad in "" ev electricity 'clock;id' ../x; do has "$(api fuelpanel_slot "$bad")" '"error":"invalid_slot"' "slot '$bad'"; done
 for bad in "" 0 750 -500 '500;id' 05; do has "$(api service_remind "$bad")" '"error":"invalid_km"' "km '$bad'"; done
 [ ! -e "$BASE/fuelpanel_slot" ] || fail "a bad slot was stored"
-eq "$(panel)" '{"slot":"off","bound":false,"running":false,"service_km":"off","svc":null}' "status, all off"
+eq "$(panel)" '{"slot":"off","bound":false,"running":false,"service_km":"off","svc":null,"drives":"off"}' "status, all off"
 has "$(api fuelpanel_slot compass)" '"ok":true,"enabled":true,"slot":"compass"' "slot"
 eq "$(cat "$BASE/fuelpanel_slot") $(cat "$TMP/boot") $(ci state)" "compass bind-fuelpanel running" "slot applied"
 has "$(api service_remind 2000)" '"ok":true' "reminder"
 grep -q '^VEHICLE=other$' "$BASE/settings.conf" || fail "the reminder lost VEHICLE"
 printf 'odo=39114.8\nsvc=1500\nsvc_odo=39014.2\n' > "$BASE/carinfo.state"
-eq "$(panel)" '{"slot":"compass","bound":true,"running":true,"service_km":"2000","svc":1400}' "status"
-echo 'odo=41000 svc=1500 svc_odo=39000' > "$BASE/carinfo.state"; has "$(panel)" '"svc":-500}' "overdue"
-echo 'odo=x svc=$(id) svc_odo=' > "$BASE/carinfo.state"; has "$(panel)" '"svc":null}' "damaged state"
+eq "$(panel)" '{"slot":"compass","bound":true,"running":true,"service_km":"2000","svc":1400,"drives":"off"}' "status"
+echo 'odo=41000 svc=1500 svc_odo=39000' > "$BASE/carinfo.state"; has "$(panel)" '"svc":-500,' "overdue"
+echo 'odo=x svc=$(id) svc_odo=' > "$BASE/carinfo.state"; has "$(panel)" '"svc":null,' "damaged state"
 has "$(api fuelpanel_slot off)" '"slot":"off"' "slot off"
 eq "$(tail -n 1 "$TMP/boot") $(ci state)" "unbind-fuelpanel running" "panel off, reminder still on"
 has "$(api service_remind off)" '"ok":true' "reminder off"; eq "$(ci state)" stopped "all off"
+for bad in "" 1 ON 'on;id'; do has "$(api drives_record "$bad")" '"error":"invalid_mode"' "history '$bad'"; done
+has "$(api drives_record on)" '"ok":true,"drives":"on"' "history on"; eq "$(ci state)" running "history on starts the reader"
+has "$(panel)" '"drives":"on"}' "status, history on"
+has "$(api drives_record off)" '"ok":true,"drives":"off"' "history off"; eq "$(ci state)" stopped "history off"
+grep -q '^VEHICLE=other$' "$BASE/settings.conf" || fail "the history switch lost VEHICLE"
+car ev; has "$(api drives_record on)" '"error":"electric"' "history on an electric car"; car other
 
 # 3. Reminder numbers
 for bad in "" abc 1.5 '5 0' '5;id' 1234567 - --5; do

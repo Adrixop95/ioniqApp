@@ -879,6 +879,8 @@ static void handle_client(int cfd) {
         action = "service_remind";
     } else if (strcmp(path, "/api/drives/list") == 0) {
         action = "drives_list"; requires_post = 0;
+    } else if (strcmp(path, "/api/drives/record") == 0) {
+        action = "drives_record";
     } else if (strcmp(path, "/api/drives/export") == 0) {
         action = "drives_export";
     } else if (strcmp(path, "/api/drives/clear") == 0) {

@@ -3,7 +3,7 @@
 # and the service reminder on petrol, diesel and hybrid cars.
 #
 # It runs only on cars without EV features, and only while the panel is on ($BASE/fuelpanel_slot = compass | clock)
-# or a service reminder is set (SERVICE_KM in settings.conf). Electric cars use ioniq-evpanel.sh instead; both
+# or a service reminder is set or the drive history is on (SERVICE_KM, DRIVE_LOG in settings.conf). Electric cars use ioniq-evpanel.sh instead; both
 # serve /tmp/ioniq_panel, so only one of them may run.
 #
 # Usage: ioniq-carinfo.sh {start|stop|restart|state|remind <km>}
@@ -41,8 +41,9 @@ log() {
 needed() {
     _slot=$(tr -d '\r\n ' 2>/dev/null < "$BASE/fuelpanel_slot" || echo "")
     _km=$(sed -n 's/^SERVICE_KM=//p' "$SETTINGS_FILE" 2>/dev/null | tr -d '\r ' | sed -n '1p')
-    case "$_slot:$_km" in
-        compass:*|clock:*|*:500|*:1000|*:2000) ;;
+    _dl=$(sed -n 's/^DRIVE_LOG=//p' "$SETTINGS_FILE" 2>/dev/null | tr -d '\r ' | sed -n '1p')
+    case "$_slot:$_km:$_dl" in
+        compass:*|clock:*|*:500:*|*:1000:*|*:2000:*|*:on) ;;
         *) return 1 ;;
     esac
     ! has_ev_features
@@ -125,7 +126,7 @@ do_start() {
         sleep 0.1 2>/dev/null || sleep 1
         _i=$((_i + 1))
     done
-    log "started pid=$_p slot=${_slot:-off} service_km=${_km:-off}"
+    log "started pid=$_p slot=${_slot:-off} service_km=${_km:-off} drives=${_dl:-off}"
     return 0
 }
 

@@ -461,6 +461,7 @@ static int remind_due(const Model *m, int service_km, const char *today, int64_t
 typedef struct {
     char lang[8];
     int service_km;
+    int drives;            /* keep the drive history (DRIVE_LOG=on) */
     int hd, tl[6];
 } Conf;
 
@@ -523,6 +524,7 @@ static void settings_parse(Conf *c, const char *text) {
     c->service_km = 0;
     if (get_key(text, "SERVICE_KM", 1, b, sizeof(b)) &&
         (!strcmp(b, "500") || !strcmp(b, "1000") || !strcmp(b, "2000"))) c->service_km = atoi(b);
+    c->drives = get_key(text, "DRIVE_LOG", 1, b, sizeof(b)) && !strcmp(b, "on");
 }
 
 static void settings_reload(Conf *c) {
@@ -959,6 +961,12 @@ static void drive_save(DriveLog *l, const Model *m, int64_t now, time_t wall) {
     if (write_base(DRIVES_FILE, out) == 0) memcpy(l->row, row, sizeof(row));
 }
 
+/* While the history is off: what was driven until now is not written later either, unless the drive goes on
+ * after it is turned on again */
+static void drive_skip(DriveLog *l) {
+    l->dirty = 0;
+}
+
 /* After every pass. Saves once the ignition is off (no more frames) or the engine has been off for a while. */
 static void drive_check(DriveLog *l, const Model *m, int64_t now, time_t wall, int quit) {
     if (!m->trip) return;
@@ -1113,7 +1121,8 @@ static int cmd_run(void) {
             state_save(&m, saved, sizeof(saved));
             saved_t = now;
         }
-        drive_check(&drives, &m, now, time(NULL), 0);
+        if (conf.drives) drive_check(&drives, &m, now, time(NULL), 0);
+        else drive_skip(&drives);
         remind_check(&m, &conf, now, &child);
 
         int64_t ms = visible ? 1000 : n > 0 ? 2000 : 5000;
@@ -1124,7 +1133,8 @@ static int cmd_run(void) {
         woke = nap(fd, ms);
     }
     state_save(&m, saved, sizeof(saved));
-    drive_check(&drives, &m, now_ms(), time(NULL), 1);
+    settings_reload(&conf);   /* it may be stopped because the history was just turned off */
+    if (conf.drives) drive_check(&drives, &m, now_ms(), time(NULL), 1);
     int bfd = box_open();
     if (bfd >= 0) {
         (void)unlinkat(bfd, "line", 0);
@@ -1442,7 +1452,11 @@ static int test_choices(void) {
     CHECK(c.hd == 1 && c.tl[0] == 6, "bad saved choices ignored");
 
     settings_parse(&c, "X=1\nLANG=pl\nSERVICE_KM=1000\n");
-    CHECK(!strcmp(c.lang, "pl") && c.service_km == 1000, "settings");
+    CHECK(!strcmp(c.lang, "pl") && c.service_km == 1000 && !c.drives, "settings");
+    settings_parse(&c, "DRIVE_LOG=on\n");
+    CHECK(c.drives, "drive history on");
+    settings_parse(&c, "DRIVE_LOG=1\n");
+    CHECK(!c.drives, "bad DRIVE_LOG");
     settings_parse(&c, "LANG_MODE=auto\nDETECTED_LANG=de\r\nSERVICE_KM=off");
     CHECK(!strcmp(c.lang, "de") && c.service_km == 0, "detected language, CR");
     settings_parse(&c, "LANG=../x\nSERVICE_KM=9999\n");

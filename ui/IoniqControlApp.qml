@@ -214,6 +214,7 @@ Rectangle {
     property string fuelPanelSlot: "off"
     property bool fuelPanelBound: false
     property string serviceKm: "off"
+    property bool drivesRecord: false
     property var serviceLeft: null
     property bool drivesOpen: false
     property bool drivesShown: drivesOpen && !evFeatures
@@ -650,6 +651,7 @@ Rectangle {
                 fuelPanelSlot = d.fuelpanel.slot || "off";
                 fuelPanelBound = !!d.fuelpanel.bound;
                 serviceKm = d.fuelpanel.service_km || "off";
+                drivesRecord = d.fuelpanel.drives === "on";
                 serviceLeft = (typeof d.fuelpanel.svc === "number") ? d.fuelpanel.svc : null;
             }
             if (d.canlog) {
@@ -6372,12 +6374,52 @@ Rectangle {
                         }
                     }
 
+                    Rectangle {
+                        width: parent.width; height: 64; radius: 14
+                        color: drRecMa.pressed ? cBtnPressed : cCardBg
+                        border.color: cDividerStrong
+                        border.width: 1
+
+                        Text {
+                            anchors.left: parent.left; anchors.leftMargin: 18
+                            anchors.right: drRecSwitch.left; anchors.rightMargin: 12
+                            height: parent.height; verticalAlignment: Text.AlignVCenter
+                            text: tr("Record drives")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: fs(24)
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 18
+                            elide: Text.ElideRight
+                        }
+                        Rectangle {
+                            id: drRecSwitch
+                            anchors.right: parent.right; anchors.rightMargin: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 92; height: 44; radius: 22
+                            color: drivesRecord ? cAccent : cSwitchOff
+                            Rectangle {
+                                width: 34; height: 34; radius: 17
+                                y: 5
+                                x: drivesRecord ? 53 : 5
+                                color: "#FFFFFF"
+                                Behavior on x { NumberAnimation { duration: 150 } }
+                            }
+                        }
+                        MouseArea {
+                            id: drRecMa; anchors.fill: parent
+                            onClicked: {
+                                playBeep();
+                                runAction(tr("Drive history") + "...", "/api/drives/record", "extra=" + (drivesRecord ? "off" : "on"));
+                            }
+                        }
+                    }
+
                     Text {
-                        property bool idle: fuelPanelSlot === "off" && serviceKm === "off"
                         width: parent.width
-                        text: idle ? tr("Not recording: turn on the side panel or the service reminder.")
-                                   : tr("Stores the newest 200 drives of at least 0.5 km. It records only while the side panel or the service reminder is on.")
-                        color: idle ? cWarn : cText
+                        text: drivesRecord ? tr("Stores the newest 200 drives of at least 0.5 km.")
+                                           : tr("Not recording. Drives already stored stay here.")
+                        color: drivesRecord ? cText : cWarn
                         font.family: "HKMC_FONT_R"
                         font.pixelSize: fs(19)
                         wrapMode: Text.WordWrap

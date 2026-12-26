@@ -74,5 +74,5 @@ has "$(api drives_clear)" '"ok":true' "clear twice"
 grep -q VEHICLE=other "$BASE/settings.conf" || fail "clear touched the settings"
 
 # 6. Routes in the daemon
-for r in list export clear; do grep -q "\"/api/drives/$r\"" "$ROOT/backend/ioniqappd.c" || fail "no route $r"; done
+for r in list record export clear; do grep -q "\"/api/drives/$r\"" "$ROOT/backend/ioniqappd.c" || fail "no route $r"; done
 echo "drives: ok"
