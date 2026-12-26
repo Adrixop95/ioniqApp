@@ -195,12 +195,7 @@ case "${1:-state}" in
                 [ "$rc" -eq 2 ] && hold=5
             fi
             MSG=""
-            # Poll every 30s when healthy; tighten to 10s only while retrying after an error/hold
-            if [ "$bad" -eq 0 ] && [ "$hold" -eq 0 ]; then
-                sleep 30
-            else
-                sleep 10
-            fi
+            sleep 10
         done
         rm -f "$PGF" 2>/dev/null || true
         log_o "watcher ended (OTA guard disabled)"

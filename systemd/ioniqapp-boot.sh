@@ -415,15 +415,6 @@ do_start() {
     label_floor "$BASE" "$BASE/ui" "$BASE/qml" "$BASE/bin" "$BASE/home" "$BASE/logs" "$BASE/logs/can" /run/ioniqapp \
         "$BASE/ui"/* "$BASE/bin"/* || true
 
-    # Detect Hyundai vs Kia and vehicle language ONCE on boot (preserves VEHICLE= & manual overrides;
-    # atomic write skipped when nothing changed).
-    if [ -f "$BASE/bin/ioniq-lang.sh" ]; then
-        LANG_DIR="$BASE/bin"
-        . "$BASE/bin/ioniq-lang.sh"
-        run_detect_and_sync
-        log "boot detect: brand=$(get_brand) (det=$(get_detected_brand) mode=$(get_brand_mode)) lang=$(get_lang) (det=$(get_detected_lang) mode=$(get_lang_mode))"
-    fi
-
     # Start ioniqappd (:8787) and ioniqtermd (:8788) early so the backend is already listening
     # and pre-warming its status snapshot in parallel while QML bind-mounts & AppHomeScreen start.
     if [ ! -f "$PIDFILE" ] || ! kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
@@ -449,6 +440,15 @@ do_start() {
             echo $! > "$TERMPID"
             log "started ioniqtermd pid=$!"
         fi
+    fi
+
+    # Detect Hyundai vs Kia and vehicle language ONCE on boot (preserves VEHICLE= & manual overrides;
+    # atomic write skipped when nothing changed). Runs after :8787/:8788 start to avoid delaying cold boot.
+    if [ -f "$BASE/bin/ioniq-lang.sh" ]; then
+        LANG_DIR="$BASE/bin"
+        . "$BASE/bin/ioniq-lang.sh"
+        run_detect_and_sync
+        log "boot detect: brand=$(get_brand) (det=$(get_detected_brand) mode=$(get_brand_mode)) lang=$(get_lang) (det=$(get_detected_lang) mode=$(get_lang_mode))"
     fi
 
     has_ev_features && log "vehicle: electric features on" || log "vehicle: electric features off"

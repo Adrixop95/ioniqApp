@@ -1296,8 +1296,8 @@ Rectangle {
         id: pollTimer
         interval: backendOnline ? 5000 : 600
         repeat: true
-        // Pause periodic status polling on Settings (Tab 6) where actions trigger immediate refresh
-        running: appRoot.visible && currentTab !== 6 && !(typeof AppHomeModel !== "undefined" && AppHomeModel.isAtOtherApp)
+        // Pause periodic status polling on Settings (Tab 6) while online; keep polling offline to auto-reconnect
+        running: appRoot.visible && (currentTab !== 6 || !backendOnline) && !(typeof AppHomeModel !== "undefined" && AppHomeModel.isAtOtherApp)
         onTriggered: {
             if (!busy && !kbVisible) fetchStatus(false);
         }
