@@ -283,6 +283,7 @@ Rectangle {
     property int sysUptime: 0
     property string sysHostname: "Gen5W"
     property string sysFwVersion: ""
+    property string sysAppVersion: ""
     // Electric-only rows show when true; the backend adds the owner's choice from Settings -> Vehicle Type
     property bool evFeatures: Vehicle.isElectric(Qt.application.arguments)
     property bool smallScreen: Vehicle.isSmallScreen(Qt.application.arguments)
@@ -720,6 +721,7 @@ Rectangle {
                 sysUptime = d.system.uptime_s || 0;
                 sysHostname = d.system.hostname || "Gen5W";
                 sysFwVersion = d.system.fw_version || "";
+                sysAppVersion = d.system.app_version || "";
                 sysCarType = d.system.car_type || "";
                 sysLcdType = d.system.lcd_type || "";
             }
@@ -8324,7 +8326,7 @@ Rectangle {
                             height: 32; verticalAlignment: Text.AlignVCenter
                         }
                         Text {
-                            text: brandAppName + " v2.8  ·  " + (sysFwVersion ? sysFwVersion : "Gen5W_L") + "  ·  Host: " + sysHostname
+                            text: brandAppName + " " + (sysAppVersion ? sysAppVersion : "v2.8") + "  ·  " + (sysFwVersion ? sysFwVersion : "Gen5W_L") + "  ·  Host: " + sysHostname
                             color: cTextSub
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: fs(23)

@@ -3175,7 +3175,7 @@ run_mock() {
             jesc_var CP_ULTRA; jesc_var CP_USTYLE; jesc_var CP_DOCK; jesc_var CP_CORNERS
             jesc_var _m_ip; jesc_var ssh_cmd_m; jesc_var _m_mode; jesc_var _m_ssid
             jesc_var _m_bssid; jesc_var _m_sec; jesc_var _m_gw; jesc_var hn
-            printf '{"ok":true,"mock":true,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":true,"autostart":%s,"service_enabled":true,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":false,"wiredboot":false,"hudshim_loaded":true,"hudshim_active":%s,"hudshim_enabled":true,"ap_ssid":"IONIQ6-CarPlay","reboot_pending":%s,"ev_soc":"","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":true,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":true,"has_hw":true,"iface":"wlan0","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"fe80::292:a5ff:fe5d:5b5e","mac":"00:92:a5:5d:5b:5e","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":1843200,"tx_bytes":4920110},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"CE_E.EUR.S5W_L.001.001.260128","car_type":"55","lcd_type":"4"}}\n' \
+            printf '{"ok":true,"mock":true,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":true,"autostart":%s,"service_enabled":true,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":false,"wiredboot":false,"hudshim_loaded":true,"hudshim_active":%s,"hudshim_enabled":true,"ap_ssid":"IONIQ6-CarPlay","reboot_pending":%s,"ev_soc":"","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":true,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":true,"has_hw":true,"iface":"wlan0","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"fe80::292:a5ff:fe5d:5b5e","mac":"00:92:a5:5d:5b:5e","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":1843200,"tx_bytes":4920110},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"CE_E.EUR.S5W_L.001.001.260128","car_type":"55","lcd_type":"4","app_version":"v2.8"}}\n' \
                 "$CUR_LANG" "$CUR_LANG_MODE" "$CUR_DET_LANG" "$CUR_BRAND_MODE" "$CUR_DET_BRAND" "$CUR_ACT_BRAND" "$cf_en" "$cf_bd" "$T12_JSON" \
                 "$cp_auto_b" "$cp_shim_b" "$cp_ap_b" "$cp_ap_b" "$cp_ap_b" "$cp_rb_b" "$CP_WMODE" "$CP_EVPACK" "$CP_EVPLUG" "$CP_ULTRA" "$CP_USTYLE" "$CP_ULTRA_READY" "$CP_SPLIT" "$CP_DOCK" "$CP_CORNERS" \
                 "$ssh_b" "$SSH_PORT" "$_m_ip" "$ssh_cmd_m" \
@@ -3970,6 +3970,7 @@ cmd_status() {
     fi
     fw_ver=""
     [ -r /etc/version.txt ] && read_first_line /etc/version.txt fw_ver
+    read_token "$BIN_DIR/version.txt" app_ver
     car_type=""
     [ -r /sys/module/micom/parameters/car_type ] && read_token /sys/module/micom/parameters/car_type car_type
     lcd_type=""
@@ -3985,9 +3986,9 @@ cmd_status() {
     jesc_var ssh_ip; jesc_var ssh_cmd; jesc_var _w_if; jesc_var wifi_mode
     jesc_var wifi_ssid; jesc_var wifi_bssid; jesc_var wifi_ip; jesc_var wifi_ip6; jesc_var wifi_mac
     jesc_var wifi_state; jesc_var wifi_sec; jesc_var wifi_gw
-    jesc_var hn; jesc_var fw_ver; jesc_var car_type; jesc_var lcd_type
+    jesc_var hn; jesc_var fw_ver; jesc_var app_ver; jesc_var car_type; jesc_var lcd_type
 
-    printf '{"ok":true,"mock":false,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":%s,"autostart":%s,"service_enabled":%s,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":%s,"wiredboot":%s,"hudshim_loaded":%s,"hudshim_active":%s,"hudshim_enabled":%s,"ap_ssid":"%s","reboot_pending":%s,"ev_soc":"%s","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":%s,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":%s,"has_hw":%s,"iface":"%s","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"%s","mac":"%s","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":%s,"tx_bytes":%s},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"%s","car_type":"%s","lcd_type":"%s"}}\n' \
+    printf '{"ok":true,"mock":false,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":%s,"autostart":%s,"service_enabled":%s,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":%s,"wiredboot":%s,"hudshim_loaded":%s,"hudshim_active":%s,"hudshim_enabled":%s,"ap_ssid":"%s","reboot_pending":%s,"ev_soc":"%s","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":%s,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":%s,"has_hw":%s,"iface":"%s","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"%s","mac":"%s","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":%s,"tx_bytes":%s},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"%s","car_type":"%s","lcd_type":"%s","app_version":"%s"}}\n' \
         "$CUR_LANG" "$CUR_LANG_MODE" "$CUR_DET_LANG" "$CUR_BRAND_MODE" "$CUR_DET_BRAND" "$CUR_ACT_BRAND" "$cf_en" "$cf_bd" "$T12_JSON" \
         "$cp_installed" "$cp_autostart" "$cp_svc" "$cp_shim" "$cp_iap2bt" "$ap_active" "$cp_starting" "$cp_wiredboot" \
         "$cp_hud_loaded" "$cp_hud_active" "$cp_hud_enabled" "$ap_ssid" "$cp_reboot_pending" "$ev_soc" "$CP_WMODE" "$CP_EVPACK" "$CP_EVPLUG" "$CP_ULTRA" "$CP_USTYLE" "$CP_ULTRA_READY" "$CP_SPLIT" "$CP_DOCK" "$CP_CORNERS" \
@@ -3996,7 +3997,7 @@ cmd_status() {
         "$wifi_ssid" "$wifi_bssid" "$wifi_ip" "$wifi_ip6" "$wifi_mac" \
         "${wifi_freq:-0}" "${wifi_chan:-0}" "${wifi_sig:-0}" "${wifi_bars:-0}" \
         "$wifi_state" "$wifi_sec" "$wifi_gw" "${ap_clients:-0}" \
-        "${wifi_rx:-0}" "${wifi_tx:-0}" "${up:-0}" "$hn" "$fw_ver" "$car_type" "$lcd_type"
+        "${wifi_rx:-0}" "${wifi_tx:-0}" "${up:-0}" "$hn" "$fw_ver" "$car_type" "$lcd_type" "$app_ver"
 }
 
 ensure_carplay_service_enabled() {

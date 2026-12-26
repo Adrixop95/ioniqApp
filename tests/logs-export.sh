@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/bin" "$tmp/usb" "$tmp/iq/logs" "$tmp/run" "$tmp/log" "$tmp/etc"
+mkdir -p "$tmp/bin" "$tmp/usb" "$tmp/iq/logs" "$tmp/iq/bin" "$tmp/run" "$tmp/log" "$tmp/etc"
 echo "keepalive 1 to port 5020: sent" > "$tmp/run/cpaac-ultra.log"
 
 # dmesg is the last slow step; hold it there so the signal arrives in the middle of a collection.
@@ -24,8 +24,11 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 no_temp_files() { [ -z "$(find "$tmp/usb" -name '.ioniqApp-*')" ] || fail "temporary files left on the stick"; }
 
 # 1. A normal run writes all three files.
+echo v1.2.3-4-gabc1234 > "$tmp/iq/bin/version.txt"
 sh "$tmp/collect_logs.sh" "$tmp/usb" > /dev/null 2>&1 || fail "normal run"
 grep -q '=== IONIQ Tools (ioniqApp) Diagnostic Summary ===' "$tmp/usb/ioniqApp-bugreport.txt" || fail "no summary"
+grep -qx 'Version: v1.2.3-4-gabc1234' "$tmp/usb/ioniqApp-bugreport.txt" || fail "no version in the report"
+grep -qx 'Version:   v1.2.3-4-gabc1234' "$tmp/usb/IONIQAPP-LOGS-READY.txt" || fail "no version in the READY file"
 grep -q 'keepalive 1 to port 5020' "$tmp/usb/ioniqApp-bugreport.txt" || fail "no cpaac-ultra.log"
 tar -tzf "$tmp/usb/ioniqApp-logs.tar.gz" | grep -q '01-summary.txt' || fail "archive has no summary"
 [ -s "$tmp/usb/IONIQAPP-LOGS-READY.txt" ] || fail "no READY file"
