@@ -13,7 +13,7 @@
 [![Releases](https://img.shields.io/badge/USB%20Packages-Ready--to--Unzip%20(No%20Reboot)-F59E0B?style=flat-square)](https://github.com/LocalPaperAI/ioniqApp/releases/latest)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Development-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/iannedev)
 
-[Highlights](#highlights) · [Screenshots](#screenshots) · [3-Step USB Install](#installation) · [How to Report a Bug](#troubleshooting--reporting-an-issue) · [Architecture](#architecture) · [Build From Source](#building-from-source) · [Support](#support-the-project)
+[Will It Work on My Car?](#will-it-work-on-my-car) · [Highlights](#highlights) · [Screenshots](#screenshots) · [3-Step USB Install](#installation) · [How to Report a Bug](#troubleshooting--reporting-an-issue) · [Architecture](#architecture) · [Build From Source](#building-from-source) · [Support](#support-the-project)
 
 <br>
 
@@ -23,12 +23,37 @@
 
 ---
 
+## Will It Work on My Car?
+
+Check **3 things** in your car (takes 30 seconds):
+
+1. **Linux Gen5W_L infotainment (`1920×720`, 10.25" or 12.3" widescreen — *not* ccNC or Android Gen5W)**
+2. **Software version ends in `260128` or `260820`** (**Settings → General → Version Info**, e.g. `...S5W_L.001.001.260128` or `...260820`)
+3. **Head unit is rooted/jailbroken** (able to run `payload.sh` from a FAT32/exFAT USB stick, e.g. `SINON` or `ERIS`)
+
+> [!TIP]
+> **Built-in safety check:** Before bind-mounting anything, `ioniq-qmlpatch` verifies your car's exact stock QML anchors and SHA-256 hashes. If your firmware differs, it stops cleanly, writes why to the USB stick, and **leaves your car 100% stock**.
+
+### Tested & Supported Cars
+
+| Car | Powertrain & UI Theme | Software Version | Tested Highlights | Status |
+|---|---|---|---|---|
+| **Hyundai IONIQ 6** | Electric · `eco3.0` (*IONIQ Control*) | `260128` / `260820` | 29-bit CAN-FD Split-Screen EV Dashboard (Bluelink & non-Bluelink trims), Auto-Heated/Cooled Seats, Bluelink Smart Vent-Only & 24h Climate, Battery Pre-conditioning, EU SLI Mute, Auto-Confirm, Fast Boot, Wireless CarPlay/AA controls | **Verified** |
+| **Hyundai IONIQ 5** | Electric · `eco3.0` (*IONIQ Control*) | `260128` / `260820` | Split-Screen EV Dashboard, Ignition Auto-Heated/Cooled Seats & Wheel, Bluelink Smart Vent-Only & 24h Climate, Battery Pre-conditioning, EU SLI Mute, Auto-Confirm, Fast Boot, Wireless CarPlay/AA controls | **Verified** |
+| **Hyundai Inster** | Electric · `eco3.0` (*IONIQ Control*) | `260128` / `260820` | Home Grid apps, Auto-Confirm, Fast Boot, Star (`★`) & Status Bar shortcuts, Wireless CarPlay/AA controls, USB diagnostics | **Verified** |
+| **Kia EV6** | Electric · Kia `new2.0` (*Kia Control*) | `260128` / `260820` | Automatic Kia branding & dark Neon theme, built-in Wi-Fi & non-Wi-Fi USB adapter trims, Split-Screen EV Dashboard, Auto-Confirm, Fast Boot, Wireless CarPlay/AA controls | **Verified** |
+| **Hyundai Elantra / i30 Sedan / i30 Sedan N (`CN7_PE` / `CN7N_PE`)** | Petrol / Hybrid · Hyundai `new2.0` (*Hyundai Control*) | `260128` / `260820` | Blue 3D `new2.0` Home icons & automatic Petrol/Hybrid UI profile, Petrol Split-Screen Side Panel, Service Reminder & Drive History (`CAN`), Auto-Confirm, Fast Boot, Wireless CarPlay/AA controls | **Verified** |
+| **Other Linux Gen5W_L Hyundai, Kia & Genesis cars** *(e.g. Kia Niro EV, Sportage, Ceed, Sorento; Hyundai Kona, Tucson, i30, Santa Fe; Genesis)* | Auto-detected (`eco3.0` / `new2.0` / `genesis`, 10.25" & 12.3") | `260128` / `260820` | Automatic brand, theme, screen-size, language & powertrain detection *(vehicle-specific CAN features depend on model bus signals)* | **Supported** *(guarded by safety check)* |
+| **Android-based Gen5W** or **ccNC** head units | — | Any | — | **Not supported** *(different OS/hardware)* |
+
+---
+
 ## Highlights
 
 Two native Home Grid applications styled with genuine Hyundai `eco3.0` tokens, official `HKMC_FONT_R` / `HKMC_FONT_B` typography, automatic **Day / Night** theme switching (`AppHomeModel.dayLightSuffix`), and OEM haptic beep feedback:
 
 ### 1. IONIQ Control (`v2.8`)
-- **Live EV Power & Efficiency Split-Screen Dashboard** — Non-destructive `tmpfs` QML upgrade for the right-hand Split Screen card (**Energy**, **Compass**, **Clock**, or **EV**) across all host apps (`Home`, `Navigation`, `CarPlay / Android Auto`, `Media`, `Radio`) with a 1-tap toggle in **Vehicle & Controls** (`POST /api/evpanel/{enable,disable,slot}`). Top half displays live battery power (`kW` drawn / regenerated / charging) with a 5-minute 5 s bar graph, or efficiency (`kWh/100 km`, `km/kWh`, `Wh/km`, `mi/kWh`) with a 30-km per-km bar graph and average line (tap graph, unit, or period pill to cycle). Bottom half shows **6 customizable telemetry tiles** cycling through **15 live EV metrics** (Charge %, Range, Efficiency, Battery min/max temp, Outside temp, Climate kW, Energy left kWh, Climate-off range gain, Trip km, Trip kWh, Regen kWh, Electronics kW, Time left / Fast charge to target %, Range at target %, and 12V battery V/%), localized in **English**, **Italiano**, **Français**, **Deutsch**, **Svenska**, **Türkçe**, **Polski**, and **Español** using local file dropbox IPC (`/tmp/ioniq_panel`, zero HTTP/`libssl` conflict inside `AppNavi`, 0% CPU when hidden).
+- **Live EV Power & Efficiency Split-Screen Dashboard** — Non-destructive `tmpfs` QML upgrade for the right-hand Split Screen card (**Energy**, **Compass**, **Clock**, or **EV**) across all host apps (`Home`, `Navigation`, `CarPlay / Android Auto`, `Media`, `Radio`) with a 1-tap toggle in **Vehicle & Controls** (`POST /api/evpanel/{enable,disable,slot}`). Top half displays live battery power (`kW` drawn / regenerated / charging) with a 5-minute 5 s bar graph, or efficiency (`kWh/100 km`, `km/kWh`, `Wh/km`, `mi/kWh`) with a 30-km per-km bar graph and average line (tap graph, unit, or period pill to cycle). Bottom half shows **6 customizable telemetry tiles** cycling through **15 live EV metrics** (Charge %, Range, Efficiency, Battery min/max temp, Outside temp, Climate kW, Energy left kWh, Climate-off range gain, Trip km, Trip kWh, Regen kWh, Electronics kW, Time left / Fast charge to target %, Range at target %, and 12V battery V/%), localized in **9 languages** (**English**, **Italiano**, **Français**, **Deutsch**, **Svenska**, **Türkçe**, **Polski**, **Español**, and **Slovenčina**) using local file dropbox IPC (`/tmp/ioniq_panel`, zero HTTP/`libssl` conflict inside `AppNavi`, 0% CPU when hidden).
 - **Side Panel & Service Reminder for Petrol, Diesel & Hybrid Cars** — Off by default, under **Vehicle & Controls**. **Side panel** (`Off` | `Compass` | `Clock`, `POST /api/fuelpanel/slot`) shows live engine speed or engine temperature with a graph and 6 tiles (range, average use, outside and gearbox temperature, 12V battery, km to service, trip and more) on that Split Screen card. **Service reminder** (`Off` | `500` | `1000` | `2000 km`, `POST /api/service/remind`) shows a pop-up once a day after an engine start when the service is near. Both only read the CAN bus and never send on it; frame meanings are confirmed on one car so far (2024 Elantra).
 - **Drive History for Petrol, Diesel & Hybrid Cars** — **Vehicle & Controls → Drive history** lists the newest 200 drives of at least 0.5 km: start, distance, time, average speed, highest coolant temperature and engine speed, odometer, and the car's own average fuel use at the end (not measured per drive). A stop under 10 minutes continues the drive. Off until you turn on **Record drives** there; it needs neither the side panel nor the service reminder. Kept in `/rw_data/ioniqapp/drives.csv` (no positions; updates keep it, uninstalling removes it), and exported to USB as CSV.
 - **Electric, Petrol & Hybrid Cars** — Reads the car's powertrain from Hyundai's own launch arguments (`-et:8` = electric, the same signal `addioCable` uses) and leaves out battery pre-conditioning, EV routing and the EV dashboard on cars that are not electric. **Settings → Vehicle Type** (`Auto` | `Electric` | `Petrol / Hybrid`) overrides it; a car that cannot be identified keeps every feature.
@@ -135,7 +160,7 @@ Two native Home Grid applications styled with genuine Hyundai `eco3.0` tokens, o
     </td>
     <td width="50%">
       <img src="docs/screenshots/settings.jpg" alt="Settings Tab" width="100%">
-      <p align="center"><sub><b>Settings</b> — Instant 6-language switch (EN / IT / FR / DE / SV / TR), Vehicle Type & system info</sub></p>
+      <p align="center"><sub><b>Settings</b> — Instant 9-language switch (EN / IT / FR / DE / SV / TR / PL / ES / SK), Vehicle Type & system info</sub></p>
     </td>
   </tr>
 </table>
