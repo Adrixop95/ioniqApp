@@ -210,6 +210,11 @@ Rectangle {
     property bool evPanelEnabled: true
     property bool evPanelBound: false
     property string evPanelSlot: "electricity"
+    // The same for cars that are not electric, and km to the next service (null = not known yet)
+    property string fuelPanelSlot: "off"
+    property bool fuelPanelBound: false
+    property string serviceKm: "off"
+    property var serviceLeft: null
     property bool canLogRunning: false
     property string canLogFile: ""
     property int canLogLines: 0
@@ -630,6 +635,12 @@ Rectangle {
                 evPanelEnabled = (d.evpanel.enabled !== false);
                 evPanelBound = !!d.evpanel.bound;
                 evPanelSlot = d.evpanel.slot || "electricity";
+            }
+            if (d.fuelpanel) {
+                fuelPanelSlot = d.fuelpanel.slot || "off";
+                fuelPanelBound = !!d.fuelpanel.bound;
+                serviceKm = d.fuelpanel.service_km || "off";
+                serviceLeft = (typeof d.fuelpanel.svc === "number") ? d.fuelpanel.svc : null;
             }
             if (d.canlog) {
                 canLogRunning = !!d.canlog.running;
@@ -1800,6 +1811,28 @@ Rectangle {
                     { name: tr("Energy / Compass / Clock / EV"), desc: tr("Chooses which host Split-Screen card displays the live EV telemetry panel (reboot once after changing host slot).") }
                 ],
                 note: ""
+            };
+        }
+        if (key === "fuelpanel") {
+            return {
+                title: tr("Side panel"),
+                summary: tr("Shows live engine speed, engine temperature, fuel use and trip data on one of the Split-Screen cards. It only reads what the car already sends."),
+                options: [
+                    { name: tr("Off"), desc: tr("Keeps all factory Hyundai Split-Screen cards.") },
+                    { name: tr("Compass") + " / " + tr("Clock"), desc: tr("Chooses the card that shows the panel. Turn that card on in the car's Split Screen settings and reboot once after switching.") }
+                ],
+                note: ""
+            };
+        }
+        if (key === "service") {
+            return {
+                title: tr("Service reminder"),
+                summary: tr("Shows a pop-up after you start the engine when the next service is close. The distance comes from the car's own service interval."),
+                options: [
+                    { name: tr("Off"), desc: tr("No reminder.") },
+                    { name: "500 / 1000 / 2000 km", desc: tr("Reminds you once a day when fewer km than this are left.") }
+                ],
+                note: tr("The car sends this distance only when it starts, so it can take one drive to appear.")
             };
         }
         if (key === "sli") {
@@ -5613,6 +5646,178 @@ Rectangle {
                         }
                     }
 
+                    // Rows 5 and 5b on cars that are not electric: side panel card and service reminder
+                    Rectangle {
+                        visible: !evFeatures
+                        width: parent.width; height: 112
+                        color: appRoot.helpTopic === "fuelpanel" ? cRailActiveBg : (fpHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "fuelpanel"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: fpHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("fuelpanel") }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: fpSegRow.left; anchors.rightMargin: 16
+                            spacing: 4
+
+                            Text {
+                                text: tr("Side panel")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 30
+                                elide: Text.ElideRight
+                                width: parent.width
+                                height: 40; verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                text: fuelPanelSlot === "off"
+                                      ? tr("Off — stock Split-Screen cards")
+                                      : (fuelPanelBound
+                                         ? tr("Active on %1 card — swipe Split Screen to view (reboot after switching)", evPanelSlotLabel(fuelPanelSlot))
+                                         : tr("Enabled on %1 card — active on next Split Screen reload or reboot", evPanelSlotLabel(fuelPanelSlot)))
+                                color: fuelPanelSlot !== "off" ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                elide: Text.ElideRight
+                                width: parent.width
+                                height: 32; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                            }
+                        }
+
+                        Row {
+                            id: fpSegRow
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+
+                            Repeater {
+                                model: [
+                                    { val: "off",     label: tr("Off"),     w: 110 },
+                                    { val: "compass", label: tr("Compass"), w: 120 },
+                                    { val: "clock",   label: tr("Clock"),   w: 110 }
+                                ]
+                                delegate: Rectangle {
+                                    width: modelData.w; height: 56; radius: 12
+                                    property bool sel: appRoot.fuelPanelSlot === modelData.val
+                                    color: sel ? cAccent : (fpMa.pressed ? cBtnPressed : cBtnBg)
+                                    border.color: sel ? cAccent : cBtnBorder
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: parent.sel ? "#FFFFFF" : cText
+                                        font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                        font.pixelSize: fs(21)
+                                        width: parent.width - 14; height: parent.height
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        fontSizeMode: Text.HorizontalFit
+                                        minimumPixelSize: 17
+                                    }
+                                    MouseArea {
+                                        id: fpMa; anchors.fill: parent
+                                        onClicked: {
+                                            playBeep();
+                                            runAction(tr("Switching side panel..."), "/api/fuelpanel/slot", "extra=" + modelData.val);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
+                    Rectangle {
+                        visible: !evFeatures
+                        width: parent.width; height: 112
+                        color: appRoot.helpTopic === "service" ? cRailActiveBg : (svcHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "service"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: svcHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("service") }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: svcSegRow.left; anchors.rightMargin: 16
+                            spacing: 4
+
+                            Text {
+                                text: tr("Service reminder")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 30
+                                elide: Text.ElideRight
+                                width: parent.width
+                                height: 40; verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                text: (serviceLeft !== null && serviceLeft < 0)
+                                      ? tr("Service overdue by %1 km", -serviceLeft)
+                                      : tr("Next service in %1 km", serviceLeft === null ? "--" : serviceLeft)
+                                color: serviceKm !== "off" ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                elide: Text.ElideRight
+                                width: parent.width
+                                height: 32; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                            }
+                        }
+
+                        Row {
+                            id: svcSegRow
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+
+                            Repeater {
+                                model: [
+                                    { val: "off",  label: tr("Off"), w: 110 },
+                                    { val: "500",  label: "500 km",  w: 106 },
+                                    { val: "1000", label: "1000 km", w: 112 },
+                                    { val: "2000", label: "2000 km", w: 112 }
+                                ]
+                                delegate: Rectangle {
+                                    width: modelData.w; height: 56; radius: 12
+                                    property bool sel: appRoot.serviceKm === modelData.val
+                                    color: sel ? cAccent : (svcMa.pressed ? cBtnPressed : cBtnBg)
+                                    border.color: sel ? cAccent : cBtnBorder
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: parent.sel ? "#FFFFFF" : cText
+                                        font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                        font.pixelSize: fs(21)
+                                        width: parent.width - 14; height: parent.height
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        fontSizeMode: Text.HorizontalFit
+                                        minimumPixelSize: 17
+                                    }
+                                    MouseArea {
+                                        id: svcMa; anchors.fill: parent
+                                        onClicked: {
+                                            playBeep();
+                                            runAction(tr("Saving service reminder..."), "/api/service/remind", "extra=" + modelData.val);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
                     // Row 6: EU UNECE Speed Limit Info on Ignition (SLI)
                     Rectangle {
                         width: parent.width; height: 112
@@ -5752,7 +5957,7 @@ Rectangle {
                     }
 
                     Rectangle {
-                        width: parent.width; height: evFeatures ? 272 : 208; radius: 14
+                        width: parent.width; height: 272; radius: 14
                         color: cCardBg
                         border.color: cDividerStrong
                         border.width: 1
@@ -5772,8 +5977,10 @@ Rectangle {
                                     { k: tr("Speed Limit Info"), v: sliModeLabel(sliMode), hi: sliMode !== "off" },
                                     { k: tr("Status bar icons"), v: statusBarBound ? tr("Bound (tmpfs)") : (statusBarEnabled ? tr("Armed") : tr("Off")), hi: statusBarBound },
                                     { ev: true, k: tr("Split-screen EV"), v: evPanelBound ? (tr("Bound (tmpfs)") + " · " + evPanelSlotLabel(evPanelSlot)) : (evPanelEnabled ? (tr("Armed") + " · " + evPanelSlotLabel(evPanelSlot)) : tr("Off")), hi: evPanelBound },
+                                    { fuel: true, k: tr("Side panel"), v: fuelPanelSlot === "off" ? tr("Off") : (fuelPanelBound ? tr("Bound (tmpfs)") : tr("Armed")) + " · " + evPanelSlotLabel(fuelPanelSlot), hi: fuelPanelBound },
+                                    { fuel: true, k: tr("Service"), v: serviceLeft === null ? "--" : (serviceLeft < 0 ? tr("Overdue") : serviceLeft + " km"), hi: serviceKm !== "off" },
                                     { k: tr("OTA guard"), v: otaEnabled ? (tr("ON (%1)", otaClientState)) : tr("Off"), hi: otaEnabled }
-                                ].filter(function(o) { return evFeatures || !o.ev; })
+                                ].filter(function(o) { return evFeatures ? !o.fuel : !o.ev; })
                                 delegate: Row {
                                     width: parent ? parent.width : 0
                                     Text {

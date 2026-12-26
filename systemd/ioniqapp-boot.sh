@@ -376,17 +376,67 @@ do_unbind_evpanel() {
     return 0
 }
 
+get_fuelpanel_slot() {
+    _fsl=off
+    if [ -s "$BASE/fuelpanel_slot" ]; then
+        _rd=$(tr -d '\r\n ' < "$BASE/fuelpanel_slot" 2>/dev/null)
+        case "$_rd" in compass|clock) _fsl="$_rd" ;; esac
+    fi
+    printf '%s' "$_fsl"
+}
+
+# Side panel for petrol, diesel and hybrid cars (off unless $BASE/fuelpanel_slot names a card). It uses the same
+# cards and host patch as the EV panel, so on an electric car both functions must leave the mounts alone.
+do_bind_fuelpanel() {
+    has_ev_features && return 0
+    _slot=$(get_fuelpanel_slot)
+    case "$_slot" in
+        compass) _dst="$DST_COMPASS_AW" ;;
+        clock)   _dst="$DST_CLOCK_AW" ;;
+        *)       return 0 ;;
+    esac
+    if [ ! -f "$BASE/ui/IoniqFuelPanel.qml" ] || [ ! -f "$_dst" ]; then
+        log "side panel: IoniqFuelPanel.qml or the $_slot card is missing - keeping stock cards"
+        return 0
+    fi
+    ensure_split_qml_patched || { log "side panel: Split-Screen patch not possible - keeping stock cards"; return 0; }
+    [ -f "$SPLIT_META" ] || return 0
+    STOCK_RINGLIST_SHA=""
+    STOCK_RINGLIST4G_SHA=""
+    . "$SPLIT_META"
+    META="$SPLIT_META"
+    for _d in "$DST_SAW" "$DST_MAW" "$DST_COMPASS_AW" "$DST_CLOCK_AW" "$DST_PHEV_AW"; do
+        while is_mounted "$_d"; do umount -l "$_d" 2>/dev/null || break; done
+    done
+    label_floor "$BASE/qml" "$SPLIT_QML_DIR" "$SPLIT_META" "$SPLIT_QML_DIR"/* "$BASE/ui/IoniqFuelPanel.qml" || true
+    safe_bind_qml "split" "$SPLIT_QML_DIR/QHMI_RingList.qml" "$DST_RL" "$STOCK_RINGLIST_SHA" "QHMI_RingList.qml" || { do_unbind_fuelpanel; return 1; }
+    safe_bind_qml "split" "$SPLIT_QML_DIR/QHMI_RingList4G.qml" "$DST_RL4" "$STOCK_RINGLIST4G_SHA" "QHMI_RingList4G.qml" || { do_unbind_fuelpanel; return 1; }
+    SKIP_SHA_CHECK=1 safe_bind_qml "split" "$BASE/ui/IoniqFuelPanel.qml" "$_dst" "" "${_dst##*/}" || { do_unbind_fuelpanel; return 1; }
+    return 0
+}
+
+do_unbind_fuelpanel() {
+    has_ev_features && return 0
+    do_unbind_evpanel
+}
+
 # Settings -> Vehicle Type changed: swap the status bar, Split-Screen panel and Star button to match
 do_apply_vehicle() {
     if [ ! -f "$BASE/no_statusbar" ]; then
         do_unbind_statusbar
         do_bind_statusbar || true
     fi
+    # The petrol panel may be on one of the shared cards; the EV step does not clear it when no_evpanel is set
+    [ ! -f "$BASE/fuelpanel_slot" ] || do_unbind_evpanel
     [ -f "$BASE/no_evpanel" ] || do_bind_evpanel || true
     has_ev_features || do_unbind_evpanel
+    do_bind_fuelpanel || true
     [ -f "$BASE/mock" ] && export IONIQAPP_MOCK=1
     [ -x "$BASE/bin/ioniq-starkey.sh" ] && /bin/sh "$BASE/bin/ioniq-starkey.sh" restart >/dev/null 2>&1 || true
+    # Both feeders use /tmp/ioniq_panel: the old one goes first, and carinfo starts last
+    [ -x "$BASE/bin/ioniq-carinfo.sh" ] && /bin/sh "$BASE/bin/ioniq-carinfo.sh" stop >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-evpanel.sh" ] && /bin/sh "$BASE/bin/ioniq-evpanel.sh" restart >/dev/null 2>&1 || true
+    [ -x "$BASE/bin/ioniq-carinfo.sh" ] && /bin/sh "$BASE/bin/ioniq-carinfo.sh" start >/dev/null 2>&1 || true
     return 0
 }
 
@@ -552,6 +602,7 @@ do_start() {
         else
             do_unbind_evpanel
         fi
+        do_bind_fuelpanel || true
 
         # Apply saved Custom Boot Logo / Animation BEFORE ApplicationLauncher starts ApplicationManager
         [ -f "$BASE/mock" ] && export IONIQAPP_MOCK=1
@@ -588,6 +639,8 @@ do_start() {
     [ -x "$BASE/bin/ioniq-autoheat.sh" ] && /bin/sh "$BASE/bin/ioniq-autoheat.sh" restart >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-autoproj.sh" ] && /bin/sh "$BASE/bin/ioniq-autoproj.sh" restart >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-evpanel.sh" ] && /bin/sh "$BASE/bin/ioniq-evpanel.sh" restart >/dev/null 2>&1 || true
+    # After ioniq-evpanel.sh, whose restart clears /tmp/ioniq_panel on every car
+    [ -x "$BASE/bin/ioniq-carinfo.sh" ] && /bin/sh "$BASE/bin/ioniq-carinfo.sh" restart >/dev/null 2>&1 || true
     return 0
 }
 
@@ -625,6 +678,7 @@ do_stop() {
     [ -x "$BASE/bin/ioniq-sli.sh" ] && /bin/sh "$BASE/bin/ioniq-sli.sh" stop >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-autoheat.sh" ] && /bin/sh "$BASE/bin/ioniq-autoheat.sh" stop >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-autoproj.sh" ] && /bin/sh "$BASE/bin/ioniq-autoproj.sh" stop >/dev/null 2>&1 || true
+    [ -x "$BASE/bin/ioniq-carinfo.sh" ] && /bin/sh "$BASE/bin/ioniq-carinfo.sh" stop >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-evpanel.sh" ] && /bin/sh "$BASE/bin/ioniq-evpanel.sh" stop >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-fastboot.sh" ] && /bin/sh "$BASE/bin/ioniq-fastboot.sh" release >/dev/null 2>&1 || true
     unbind_all_home
@@ -646,6 +700,8 @@ case "${1:-start}" in
     unbind-statusbar) do_unbind_statusbar ;;
     bind-evpanel)     do_bind_evpanel ;;
     unbind-evpanel)   do_unbind_evpanel ;;
+    bind-fuelpanel)   do_bind_fuelpanel ;;
+    unbind-fuelpanel) do_unbind_fuelpanel ;;
     apply-vehicle)    do_apply_vehicle ;;
-    *)                echo "Usage: $0 {start|stop|restart|bind-confirm|unbind-confirm|bind-statusbar|unbind-statusbar|bind-evpanel|unbind-evpanel|apply-vehicle}" >&2; exit 2 ;;
+    *)                echo "Usage: $0 {start|stop|restart|bind-confirm|unbind-confirm|bind-statusbar|unbind-statusbar|bind-evpanel|unbind-evpanel|bind-fuelpanel|unbind-fuelpanel|apply-vehicle}" >&2; exit 2 ;;
 esac
