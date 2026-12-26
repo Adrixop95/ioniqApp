@@ -133,3 +133,6 @@ cp_style_ultra_split=CarPlay Ultra enabled. Note: @BRAND@ Use Split Screen is ON
 brand_set=Brand theme set to %s.
 brand_invalid=Unsupported brand mode.
 lang_set_auto=Language set to Auto (%s).
+wifi_no_radio=No Wi-Fi hardware or USB Wi-Fi adapter detected on this head unit.
+wifi_ap_busy=Wi-Fi is currently in use by the CarPlay / Android Auto hotspot. Tap Stop AP first to scan networks.
+wifi_op_busy=A Wi-Fi operation is already in progress. Please wait...

@@ -133,3 +133,6 @@ cp_style_ultra_split=CarPlay Ultra attivato. Nota: lo Split Screen @BRAND@ e ATT
 brand_set=Tema marchio impostato su %s.
 brand_invalid=Modalita marchio non supportata.
 lang_set_auto=Lingua impostata su Auto (%s).
+wifi_no_radio=Nessun modulo Wi-Fi integrato o adattatore Wi-Fi USB rilevato su questa unita.
+wifi_ap_busy=Il Wi-Fi e occupato dall'hotspot CarPlay / Android Auto. Premi Spegni AP per cercare reti Wi-Fi.
+wifi_op_busy=Operazione Wi-Fi gia in corso. Attendi...

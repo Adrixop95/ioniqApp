@@ -133,3 +133,6 @@ cp_style_ultra_split=CarPlay Ultra włączone. Uwaga: podzielony ekran @BRAND@ j
 brand_set=Motyw marki: %s.
 brand_invalid=Nieobsługiwana marka.
 lang_set_auto=Język: automatyczny (%s).
+wifi_no_radio=Nie wykryto wbudowanego modułu Wi-Fi ani adaptera Wi-Fi USB w tej jednostce.
+wifi_ap_busy=Wi-Fi jest używane przez hotspot CarPlay / Android Auto. Najpierw naciśnij Zatrzymaj AP, aby wyszukać sieci.
+wifi_op_busy=Operacja Wi-Fi już trwa. Proszę czekać...

@@ -266,7 +266,10 @@ emit_saved_json() {
     ' "$SAVED_FILE" 2>/dev/null || printf '{"ok":true,"networks":[]}\n'
 }
 
-# save_setting() is provided by backend/ioniq-lang.sh (atomic rename, skips unchanged writes, preserves VEHICLE=).
+# save_setting() is provided by backend/ioniq-lang.sh (atomic sync+rename, skips unchanged writes, preserves VEHICLE=).
+# The app shows its own translated "Operation failed" when there is no message.
+save_failed() { printf '{"ok":false,"error":"save_failed"}
+'; }
 
 # Handle POST /api/settings/lang (IQ_LANG = "auto" or installed code; optional IQ_EXTRA QML hint).
 # Runs detect_lang() ONLY when manually switching back to "auto"; preserves VEHICLE= and BRAND=.
@@ -278,9 +281,9 @@ cmd_set_lang() {
     }
     if [ "$l" = "auto" ]; then
         _dl=$(detect_lang "${IQ_EXTRA:-}")
-        save_setting DETECTED_LANG "$_dl"
-        save_setting LANG_MODE "auto"
-        save_setting LANG "$_dl"
+        save_setting DETECTED_LANG "$_dl" || { save_failed; return; }
+        save_setting LANG_MODE "auto" || { save_failed; return; }
+        save_setting LANG "$_dl" || { save_failed; return; }
         sync_lang_mirror "$_dl"
         sync 2>/dev/null || true
         _lname=$(lang_display_name "$_dl")
@@ -288,8 +291,8 @@ cmd_set_lang() {
             "$_dl" "$_dl" "$(msg lang_set_auto "$_lname")"
     else
         _dl=$(get_detected_lang)
-        save_setting LANG_MODE "$l"
-        save_setting LANG "$l"
+        save_setting LANG_MODE "$l" || { save_failed; return; }
+        save_setting LANG "$l" || { save_failed; return; }
         sync_lang_mirror "$l"
         sync 2>/dev/null || true
         printf '{"ok":true,"lang_mode":"%s","detected_lang":"%s","lang":"%s","message":"%s"}\n' \
@@ -305,11 +308,11 @@ cmd_sync_syslang() {
         return
     }
     write_if_changed "$BASE/sys_lang" "$_nl"
-    save_setting DETECTED_LANG "$_nl"
+    save_setting DETECTED_LANG "$_nl" || { save_failed; return; }
     _lm=$(get_lang_mode)
     if [ "$_lm" = "auto" ]; then
         _eff="$_nl"
-        save_setting LANG "$_eff"
+        save_setting LANG "$_eff" || { save_failed; return; }
         sync_lang_mirror "$_eff"
     else
         _eff=$(get_lang)
@@ -325,7 +328,7 @@ cmd_set_vehicle() {
         auto|ev|other) ;;
         *) printf '{"ok":false,"error":"invalid_vehicle","message":"Invalid vehicle type."}\n'; return ;;
     esac
-    save_setting VEHICLE "$_v"
+    save_setting VEHICLE "$_v" || { save_failed; return; }
     detect_vehicle
     if [ "$VEHICLE_EV" = "false" ]; then
         _h_pc=$(helper_path ioniq-precond.sh)
@@ -347,11 +350,11 @@ cmd_set_brand() {
     }
     if [ "$b" = "auto" ]; then
         _det=$(detect_brand)
-        save_setting DETECTED_BRAND "$_det"
+        save_setting DETECTED_BRAND "$_det" || { save_failed; return; }
     else
         _det=$(get_detected_brand)
     fi
-    save_setting BRAND "$b"
+    save_setting BRAND "$b" || { save_failed; return; }
     case "$b" in
         kia|hyundai) _act="$b" ;;
         *) _act="$_det" ;;
@@ -1471,15 +1474,16 @@ cmd_carplay_ultra() {
                 sed -i -e 's/,altScreen//g' -e 's/,uiSync//g' "$IAP2_RUN/cpaac.ids" 2>/dev/null || true
             fi
         fi
-        rm -f "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
+        rm -f "$IAP2_RUN/cpaac.ultra.backoff" 2>/dev/null || true
         if [ ! -f "$IAP2_RUN/cpaac.ultra" ] && [ -s /rw_data/om/iap2/vspi.classic.bplist ]; then
-            cp /rw_data/om/iap2/vspi.classic.bplist "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
+            cp /rw_data/om/iap2/vspi.classic.bplist "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
         elif [ -s /rw_data/om/iap2/vspi.bplist ]; then
-            cp /rw_data/om/iap2/vspi.bplist "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
+            cp /rw_data/om/iap2/vspi.bplist "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
         fi
-        [ -f "$IAP2_RUN/cpaac.vspi" ] && {
-            chmod 644 "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
-            chsmack -a '*' "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
+        [ -f "$IAP2_RUN/cpaac.vspi.tmp" ] && {
+            chmod 644 "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
+            chsmack -a '*' "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
+            mv -f "$IAP2_RUN/cpaac.vspi.tmp" "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
         }
         _dc_cur=$(tr -d '\r\n ' < /rw_data/om/iap2/dock.conf 2>/dev/null || echo "")
         if [ -z "$_dc_cur" ] || [ "$_dc_cur" = "0" ] || [ "$_dc_cur" = "auto" ]; then
@@ -1635,7 +1639,7 @@ cmd_carplay_ultra_style() {
     _vsb="/rw_data/om/iap2/iap2_bridge.sh"
     [ -f "$_vsb" ] || _vsb="/rw_data/om/b/iap2_bridge.sh"
     if [ "$_us" = "ultra" ]; then
-        rm -f /rw_data/om/iap2/vs_classic /rw_data/om/iap2/vs_apps "$IAP2_RUN/cpaac.apps" 2>/dev/null || true
+        rm -f /rw_data/om/iap2/vs_classic /rw_data/om/iap2/vs_apps "$IAP2_RUN/cpaac.apps" "$IAP2_RUN/cpaac.ultra.backoff" 2>/dev/null || true
         : > /rw_data/om/iap2/vs_ultra
         chmod 644 /rw_data/om/iap2/vs_ultra 2>/dev/null || true
         chsmack -a '*' /rw_data/om/iap2/vs_ultra 2>/dev/null || true
@@ -1643,11 +1647,11 @@ cmd_carplay_ultra_style() {
             : > "$IAP2_RUN/cpaac.ultra" 2>/dev/null || true
             chmod 644 "$IAP2_RUN/cpaac.ultra" 2>/dev/null || true
             chsmack -a '*' "$IAP2_RUN/cpaac.ultra" 2>/dev/null || true
-            rm -f "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
             [ -s /rw_data/om/iap2/vspi.bplist ] && {
-                cp /rw_data/om/iap2/vspi.bplist "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
-                chmod 644 "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
-                chsmack -a '*' "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
+                cp /rw_data/om/iap2/vspi.bplist "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
+                chmod 644 "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
+                chsmack -a '*' "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
+                mv -f "$IAP2_RUN/cpaac.vspi.tmp" "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
             }
             [ -f "$_vsb" ] && /bin/sh "$_vsb" vs-start >/dev/null 2>&1 || true
         fi
@@ -1657,7 +1661,7 @@ cmd_carplay_ultra_style() {
             _m=$(msg cp_style_ultra)
         fi
     elif [ "$_us" = "apps" ]; then
-        rm -f /rw_data/om/iap2/vs_classic /rw_data/om/iap2/vs_ultra "$IAP2_RUN/cpaac.ultra" 2>/dev/null || true
+        rm -f /rw_data/om/iap2/vs_classic /rw_data/om/iap2/vs_ultra "$IAP2_RUN/cpaac.ultra" "$IAP2_RUN/cpaac.ultra.backoff" 2>/dev/null || true
         : > /rw_data/om/iap2/vs_apps
         chmod 644 /rw_data/om/iap2/vs_apps 2>/dev/null || true
         chsmack -a '*' /rw_data/om/iap2/vs_apps 2>/dev/null || true
@@ -1668,21 +1672,21 @@ cmd_carplay_ultra_style() {
             : > "$IAP2_RUN/cpaac.apps" 2>/dev/null || true
             chmod 644 "$IAP2_RUN/cpaac.apps" 2>/dev/null || true
             chsmack -a '*' "$IAP2_RUN/cpaac.apps" 2>/dev/null || true
-            rm -f "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
             if [ -s /rw_data/om/iap2/vspi.classic.bplist ]; then
-                cp /rw_data/om/iap2/vspi.classic.bplist "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
+                cp /rw_data/om/iap2/vspi.classic.bplist "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
             elif [ -s /rw_data/om/iap2/vspi.bplist ]; then
-                cp /rw_data/om/iap2/vspi.bplist "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
+                cp /rw_data/om/iap2/vspi.bplist "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
             fi
-            [ -f "$IAP2_RUN/cpaac.vspi" ] && {
-                chmod 644 "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
-                chsmack -a '*' "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
+            [ -f "$IAP2_RUN/cpaac.vspi.tmp" ] && {
+                chmod 644 "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
+                chsmack -a '*' "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
+                mv -f "$IAP2_RUN/cpaac.vspi.tmp" "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
             }
             [ -f "$_vsb" ] && /bin/sh "$_vsb" vs-start >/dev/null 2>&1 || true
         fi
         _m=$(msg cp_style_apps)
     else
-        rm -f /rw_data/om/iap2/vs_ultra /rw_data/om/iap2/vs_apps "$IAP2_RUN/cpaac.ultra" "$IAP2_RUN/cpaac.apps" 2>/dev/null || true
+        rm -f /rw_data/om/iap2/vs_ultra /rw_data/om/iap2/vs_apps "$IAP2_RUN/cpaac.ultra" "$IAP2_RUN/cpaac.apps" "$IAP2_RUN/cpaac.ultra.backoff" 2>/dev/null || true
         : > /rw_data/om/iap2/vs_classic
         chmod 644 /rw_data/om/iap2/vs_classic 2>/dev/null || true
         chsmack -a '*' /rw_data/om/iap2/vs_classic 2>/dev/null || true
@@ -1690,15 +1694,15 @@ cmd_carplay_ultra_style() {
             sed -i -e 's/,altScreen//g' -e 's/,uiSync//g' "$IAP2_RUN/cpaac.ids" 2>/dev/null || true
         fi
         if [ -f /rw_data/om/iap2/vs_listen ]; then
-            rm -f "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
             if [ -s /rw_data/om/iap2/vspi.classic.bplist ]; then
-                cp /rw_data/om/iap2/vspi.classic.bplist "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
+                cp /rw_data/om/iap2/vspi.classic.bplist "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
             elif [ -s /rw_data/om/iap2/vspi.bplist ]; then
-                cp /rw_data/om/iap2/vspi.bplist "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
+                cp /rw_data/om/iap2/vspi.bplist "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
             fi
-            [ -f "$IAP2_RUN/cpaac.vspi" ] && {
-                chmod 644 "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
-                chsmack -a '*' "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
+            [ -f "$IAP2_RUN/cpaac.vspi.tmp" ] && {
+                chmod 644 "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
+                chsmack -a '*' "$IAP2_RUN/cpaac.vspi.tmp" 2>/dev/null || true
+                mv -f "$IAP2_RUN/cpaac.vspi.tmp" "$IAP2_RUN/cpaac.vspi" 2>/dev/null || true
             }
             [ -f "$_vsb" ] && /bin/sh "$_vsb" vs-start >/dev/null 2>&1 || true
         fi
@@ -2036,7 +2040,11 @@ cmd_carplay_ev() {
 cmd_precond_start() {
     require_ev || return
     _h=$(helper_path ioniq-precond.sh)
-    res=$(/bin/sh "$_h" start 2>/dev/null || echo "err")
+    res=$(/bin/sh "$_h" start 2>/dev/null) || {
+        log "precond start failed: $res"
+        printf '{"ok":false,"error":"precond_failed","state":"%s"}\n' "$(jesc "$res")"
+        return
+    }
     printf '{"ok":true,"running":true,"state":"%s","message":"%s"}\n' "$(jesc "$res")" "$(msg precond_requested_eta)"
 }
 
@@ -2958,7 +2966,7 @@ run_mock() {
             jesc_var CP_ULTRA; jesc_var CP_USTYLE; jesc_var CP_DOCK; jesc_var CP_CORNERS
             jesc_var _m_ip; jesc_var ssh_cmd_m; jesc_var _m_mode; jesc_var _m_ssid
             jesc_var _m_bssid; jesc_var _m_sec; jesc_var _m_gw; jesc_var hn
-            printf '{"ok":true,"mock":true,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":true,"autostart":%s,"service_enabled":true,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":false,"wiredboot":false,"hudshim_loaded":true,"hudshim_active":%s,"hudshim_enabled":true,"ap_ssid":"IONIQ6-CarPlay","reboot_pending":%s,"ev_soc":"","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":true,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":true,"iface":"wlan0","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"fe80::292:a5ff:fe5d:5b5e","mac":"00:92:a5:5d:5b:5e","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":1843200,"tx_bytes":4920110},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"CE_E.EUR.S5W_L.001.001.260128","car_type":"55","lcd_type":"4"}}\n' \
+            printf '{"ok":true,"mock":true,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":true,"autostart":%s,"service_enabled":true,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":false,"wiredboot":false,"hudshim_loaded":true,"hudshim_active":%s,"hudshim_enabled":true,"ap_ssid":"IONIQ6-CarPlay","reboot_pending":%s,"ev_soc":"","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":true,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":true,"has_hw":true,"iface":"wlan0","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"fe80::292:a5ff:fe5d:5b5e","mac":"00:92:a5:5d:5b:5e","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":1843200,"tx_bytes":4920110},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"CE_E.EUR.S5W_L.001.001.260128","car_type":"55","lcd_type":"4"}}\n' \
                 "$CUR_LANG" "$CUR_LANG_MODE" "$CUR_DET_LANG" "$CUR_BRAND_MODE" "$CUR_DET_BRAND" "$CUR_ACT_BRAND" "$cf_en" "$cf_bd" "$T12_JSON" \
                 "$cp_auto_b" "$cp_shim_b" "$cp_ap_b" "$cp_ap_b" "$cp_ap_b" "$cp_rb_b" "$CP_WMODE" "$CP_EVPACK" "$CP_EVPLUG" "$CP_ULTRA" "$CP_USTYLE" "$CP_ULTRA_READY" "$CP_SPLIT" "$CP_DOCK" "$CP_CORNERS" \
                 "$ssh_b" "$SSH_PORT" "$_m_ip" "$ssh_cmd_m" \
@@ -3286,11 +3294,40 @@ resolve_carplay_ssid() {
     printf '%s' "$_rcs_out"
 }
 
+# Return 0 if internal Broadcom PCIe (0x14e4) or SDIO Wi-Fi hardware exists on this Gen5W_L PCB.
+# Many Kia EV6 PCBs omit the internal Broadcom module completely (#36); probing bcmdhd.ko there
+# fails with -EPERM ("Operation not permitted") and would otherwise block Wi-Fi scans for 10 s.
+has_internal_brcm_wifi() {
+    for _pv in /sys/bus/pci/devices/*/vendor; do
+        [ -r "$_pv" ] || continue
+        read_token "$_pv" _pvid
+        case "$_pvid" in
+            0x14e4|0X14E4) return 0 ;;
+        esac
+    done
+    for _sd in /sys/bus/sdio/devices/*; do
+        [ -e "$_sd" ] && return 0
+    done
+    return 1
+}
+
 ensure_wifi_driver() {
     W=$(first_wl)
     if [ -n "$W" ]; then
         printf '%s' "$W"
         return 0
+    fi
+    if ! has_internal_brcm_wifi; then
+        if [ -s "$OM_IAP2_DIR/usb-wifi/usb-wifi.sh" ]; then
+            /bin/sh "$OM_IAP2_DIR/usb-wifi/usb-wifi.sh" load >> "$LOG_FILE" 2>&1 || true
+            W=$(first_wl)
+            if [ -n "$W" ]; then
+                printf '%s' "$W"
+                return 0
+            fi
+        fi
+        log "wifi: no internal Broadcom radio and no supported USB Wi-Fi interface present"
+        return 1
     fi
     log "loading bcmdhd driver with Gen5W_L firmware/nvram args"
     modprobe cfg80211 2>> "$LOG_FILE" || true
@@ -3480,6 +3517,10 @@ cmd_status() {
     first_wl_into W
     has_radio=false
     [ -n "$W" ] && has_radio=true
+    has_wifi_hw="$has_radio"
+    if [ "$has_wifi_hw" = "false" ] && has_internal_brcm_wifi; then
+        has_wifi_hw=true
+    fi
 
     cp_installed=false; [ -x /rw_data/om/iap2/iap2_bridge.sh ] && cp_installed=true
     cp_autostart=false; [ -f /rw_data/om/iap2/autostart ] && cp_autostart=true
@@ -3729,12 +3770,12 @@ cmd_status() {
     jesc_var wifi_state; jesc_var wifi_sec; jesc_var wifi_gw
     jesc_var hn; jesc_var fw_ver; jesc_var car_type; jesc_var lcd_type
 
-    printf '{"ok":true,"mock":false,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":%s,"autostart":%s,"service_enabled":%s,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":%s,"wiredboot":%s,"hudshim_loaded":%s,"hudshim_active":%s,"hudshim_enabled":%s,"ap_ssid":"%s","reboot_pending":%s,"ev_soc":"%s","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":%s,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":%s,"iface":"%s","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"%s","mac":"%s","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":%s,"tx_bytes":%s},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"%s","car_type":"%s","lcd_type":"%s"}}\n' \
+    printf '{"ok":true,"mock":false,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":%s,"autostart":%s,"service_enabled":%s,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":%s,"wiredboot":%s,"hudshim_loaded":%s,"hudshim_active":%s,"hudshim_enabled":%s,"ap_ssid":"%s","reboot_pending":%s,"ev_soc":"%s","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":%s,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":%s,"has_hw":%s,"iface":"%s","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"%s","mac":"%s","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":%s,"tx_bytes":%s},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"%s","car_type":"%s","lcd_type":"%s"}}\n' \
         "$CUR_LANG" "$CUR_LANG_MODE" "$CUR_DET_LANG" "$CUR_BRAND_MODE" "$CUR_DET_BRAND" "$CUR_ACT_BRAND" "$cf_en" "$cf_bd" "$T12_JSON" \
         "$cp_installed" "$cp_autostart" "$cp_svc" "$cp_shim" "$cp_iap2bt" "$ap_active" "$cp_starting" "$cp_wiredboot" \
         "$cp_hud_loaded" "$cp_hud_active" "$cp_hud_enabled" "$ap_ssid" "$cp_reboot_pending" "$ev_soc" "$CP_WMODE" "$CP_EVPACK" "$CP_EVPLUG" "$CP_ULTRA" "$CP_USTYLE" "$CP_ULTRA_READY" "$CP_SPLIT" "$CP_DOCK" "$CP_CORNERS" \
         "$ssh_run" "$SSH_PORT" "$ssh_bin" "$ssh_ip" "$ssh_cmd" \
-        "$has_radio" "$_w_if" "$wifi_mode" "$wifi_conn" \
+        "$has_radio" "$has_wifi_hw" "$_w_if" "$wifi_mode" "$wifi_conn" \
         "$wifi_ssid" "$wifi_bssid" "$wifi_ip" "$wifi_ip6" "$wifi_mac" \
         "${wifi_freq:-0}" "${wifi_chan:-0}" "${wifi_sig:-0}" "${wifi_bars:-0}" \
         "$wifi_state" "$wifi_sec" "$wifi_gw" "${ap_clients:-0}" \
@@ -4222,17 +4263,17 @@ emit_saved_prefix() {
 cmd_wifi_scan() {
     W=$(ensure_wifi_driver || echo "")
     if [ -z "$W" ]; then
-        printf '{"ok":false,"error":"no_radio","ap_active":false,"message":"Nessuna scheda Wi-Fi rilevata su questa unita.","networks":[]}\n'
+        printf '{"ok":false,"error":"no_radio","ap_active":false,"message":"%s","networks":[]}\n' "$(msg wifi_no_radio)"
         return
     fi
     # Only report AP-blocked if an AP wpa_supplicant is ACTUALLY running (ignore stale bcmdhd type AP)
     if ap_is_actually_running; then
-        printf '{"ok":true,"ap_active":true,"message":"wlan0 e occupato da CarPlay AP. Premi Spegni AP per cercare reti Wi-Fi.","networks":[]}\n'
+        printf '{"ok":true,"ap_active":true,"message":"%s","networks":[]}\n' "$(msg wifi_ap_busy)"
         return
     fi
 
     if ! acquire_wifi_lock; then
-        printf '{"ok":false,"error":"busy","ap_active":false,"message":"Operazione Wi-Fi gia in corso. Attendi...","networks":[]}\n'
+        printf '{"ok":false,"error":"busy","ap_active":false,"message":"%s","networks":[]}\n' "$(msg wifi_op_busy)"
         return
     fi
     started_tmp=0
@@ -4344,12 +4385,12 @@ cmd_wifi_connect() {
 
     W=$(ensure_wifi_driver || echo "")
     if [ -z "$W" ]; then
-        printf '{"ok":false,"error":"no_radio","message":"Nessuna interfaccia Wi-Fi disponibile."}\n'
+        printf '{"ok":false,"error":"no_radio","message":"%s"}\n' "$(msg wifi_no_radio)"
         return
     fi
 
     if ! acquire_wifi_lock; then
-        printf '{"ok":false,"error":"busy","message":"Operazione Wi-Fi gia in corso. Attendi..."}\n'
+        printf '{"ok":false,"error":"busy","message":"%s"}\n' "$(msg wifi_op_busy)"
         return
     fi
     trap 'release_wifi_lock' EXIT INT TERM

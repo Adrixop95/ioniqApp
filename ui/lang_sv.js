@@ -620,5 +620,6 @@ var strings = {
     "Manual override: Kia (Neon Dark)": "Manuellt val: Kia (Neon Mörk)",
     "Updating brand theme...": "Uppdaterar märkestema...",
     "Auto|brand": "Auto",
-    "Auto (Vehicle)": "Auto (Fordon)"
+    "Auto (Vehicle)": "Auto (Fordon)",
+    "No built-in Wi-Fi hardware detected on this head unit. Connect a supported 5 GHz USB Wi-Fi adapter (with addioCable installed).": "Ingen inbyggd Wi-Fi-hårdvara upptäcktes på denna huvudenhet. Anslut en kompatibel 5 GHz USB Wi-Fi-adapter (med addioCable installerat)."
 };

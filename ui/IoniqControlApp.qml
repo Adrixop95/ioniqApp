@@ -244,6 +244,7 @@ Rectangle {
     FontLoader { id: monoFont; source: "file:///usr/share/fonts/ttf/LiberationMono-Regular.ttf" }
 
     property bool wifiHasRadio: true
+    property bool wifiHasHw: true
     property string wifiIface: "wlan0"
     property string wifiMode: "disconnected"
     property bool wifiConnected: false
@@ -364,6 +365,7 @@ Rectangle {
             if (channel === "status") { statusWatchdog.stop(); statusXhr = null; statusCbRef = null; statusInFlight = false; }
             else if (channel === "action") { actionWatchdog.stop(); actionXhr = null; actionCbRef = null; }
             else if (channel === "scan") { scanWatchdog.stop(); scanXhr = null; scanCbRef = null; }
+            else unwatchRequest(xhr);
             if (!isDestroyed && cb) cb(err, data, xhrObj);
         };
         if (channel === "status") {
@@ -381,6 +383,8 @@ Rectangle {
             scanCbRef = finish;
             scanWatchdog.interval = timeoutMs || 25000;
             scanWatchdog.restart();
+        } else {
+            watchRequest(xhr, timeoutMs || 35000, function() { finish(tr("Backend request timed out"), null, null); });
         }
         xhr.open(method, apiBase + path);
         if (method === "POST") {
@@ -402,6 +406,34 @@ Rectangle {
             }
         };
         xhr.send(body || null);
+    }
+
+    // Time limit for the requests without a channel, of which several can run at once. Counted in ticks,
+    // because the clock of the unit jumps when the GPS time comes in.
+    property var watchedRequests: []
+
+    function watchRequest(xhr, ms, onTimeout) {
+        watchedRequests.push({ xhr: xhr, left: Math.ceil(ms / requestWatchdog.interval), cb: onTimeout });
+        requestWatchdog.start();
+    }
+
+    function unwatchRequest(xhr) {
+        watchedRequests = watchedRequests.filter(function(w) { return w.xhr !== xhr; });
+        if (!watchedRequests.length) requestWatchdog.stop();
+    }
+
+    Timer {
+        id: requestWatchdog
+        interval: 1000
+        repeat: true
+        onTriggered: {
+            var late = watchedRequests.filter(function(w) { w.left -= 1; return w.left <= 0; });
+            for (var i = 0; i < late.length; i++) {
+                unwatchRequest(late[i].xhr);
+                late[i].cb();
+                try { late[i].xhr.abort(); } catch (e) {}
+            }
+        }
     }
 
     Timer {
@@ -641,6 +673,7 @@ Rectangle {
             }
             if (d.wifi) {
                 wifiHasRadio = (d.wifi.has_radio !== false);
+                wifiHasHw = (d.wifi.has_hw !== false);
                 wifiIface = d.wifi.iface || "wlan0";
                 wifiMode = d.wifi.mode || "disconnected";
                 wifiConnected = !!d.wifi.connected;
@@ -1041,7 +1074,7 @@ Rectangle {
         if (lvl === "6" || lvl === "3") return tr("Low");
         if (lvl === "7" || lvl === "4") return tr("Med");
         if (lvl === "8" || lvl === "5") return tr("High");
-        return "Off";
+        return tr("Off");
     }
 
     function ventIgnModeLabel(m) {
@@ -1135,6 +1168,7 @@ Rectangle {
         xhr.onreadystatechange = function() {
             if (done || xhr.readyState !== XMLHttpRequest.DONE) return;
             done = true;
+            unwatchRequest(xhr);
             rcDurSaving = false;
             if (isDestroyed) return;
             if (xhr.status >= 200 && xhr.status < 300) {
@@ -1164,6 +1198,15 @@ Rectangle {
             }
             if (afterCb) afterCb();
         };
+        watchRequest(xhr, 35000, function() {
+            if (done) return;
+            done = true;
+            rcDurSaving = false;
+            if (isDestroyed) return;
+            rcDurDirty = false;
+            showToast(tr("Backend request timed out"), true);
+            if (afterCb) afterCb();
+        });
         xhr.send("extra=" + encodeURIComponent(extra));
     }
 
@@ -1177,7 +1220,7 @@ Rectangle {
     function ventOnlyModeLabel(m) {
         if (m === "smart") return tr("Smart");
         if (m === "always") return tr("Always");
-        return "Off";
+        return tr("Off");
     }
 
     function recircModeLabel(m) {
@@ -1200,7 +1243,7 @@ Rectangle {
         if (m === "precond") return tr("Pre-cond.|label");
         if (m === "sli") return "SLI/ISLA";
         if (m === "script") return tr("Script");
-        return "Off";
+        return tr("Off");
     }
 
     function starActionDesc(m) {
@@ -1216,7 +1259,7 @@ Rectangle {
         if (m === "can4ae") return "CAN";
         if (m === "mute2s") return tr("Mute 2s");
         if (m === "oem") return "OEM";
-        return "Off";
+        return tr("Off");
     }
 
     function autoHeatStatusLabel() {
@@ -1365,6 +1408,7 @@ Rectangle {
         xhr.onreadystatechange = function() {
             if (done || xhr.readyState !== XMLHttpRequest.DONE) return;
             done = true;
+            unwatchRequest(xhr);
             ahThreshSaving = false;
             if (isDestroyed) return;
             if (xhr.status >= 200 && xhr.status < 300) {
@@ -1394,6 +1438,15 @@ Rectangle {
             }
             if (afterCb) afterCb();
         };
+        watchRequest(xhr, 35000, function() {
+            if (done) return;
+            done = true;
+            ahThreshSaving = false;
+            if (isDestroyed) return;
+            ahThreshDirty = false;
+            showToast(tr("Backend request timed out"), true);
+            if (afterCb) afterCb();
+        });
         xhr.send("extra=" + encodeURIComponent(extra));
     }
 
@@ -1941,6 +1994,7 @@ Rectangle {
         pollTimer.stop();
         fastRevalidateTimer.stop();
         statusWatchdog.stop();
+        requestWatchdog.stop();
         actionWatchdog.stop();
         scanWatchdog.stop();
         if (statusXhr) { try { statusXhr.abort(); } catch (e) {} statusXhr = null; }
@@ -3687,7 +3741,7 @@ Rectangle {
                             border.width: 1
                             Text {
                                 anchors.centerIn: parent
-                                text: cpHudshimEnabled ? "ON" : "OFF"
+                                text: cpHudshimEnabled ? tr("ON") : tr("Off")
                                 color: cpHudshimEnabled ? "#FFFFFF" : cText
                                 font.family: "HKMC_FONT_B"; font.pixelSize: fs(22); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 19
                             }
@@ -4425,7 +4479,7 @@ Rectangle {
 
                                 Repeater {
                                     model: [
-                                        { val: "off",    label: "Off",        w: 88 },
+                                        { val: "off",    label: tr("Off"),        w: 88 },
                                         { val: "smart",  label: tr("Smart"),  w: 118 },
                                         { val: "always", label: tr("Always"), w: 124 }
                                     ]
@@ -4597,7 +4651,7 @@ Rectangle {
 
                                 Repeater {
                                     model: [
-                                        { val: "off",  label: "Off",         w: 70 },
+                                        { val: "off",  label: tr("Off"),         w: 70 },
                                         { val: "auto", label: tr("Auto °C"), w: 104 },
                                         { val: "6",    label: tr("Low"),     w: 74 },
                                         { val: "7",    label: tr("Med"),     w: 74 },
@@ -4686,7 +4740,7 @@ Rectangle {
 
                                 Repeater {
                                     model: [
-                                        { val: "off",  label: "Off",         w: 70 },
+                                        { val: "off",  label: tr("Off"),         w: 70 },
                                         { val: "auto", label: tr("Auto °C"), w: 104 },
                                         { val: "3",    label: tr("Low"),     w: 74 },
                                         { val: "4",    label: tr("Med"),     w: 74 },
@@ -4990,7 +5044,7 @@ Rectangle {
                                     { k: tr("Remote seat heat"), v: seatLevelLabel(rcSeats), hi: rcSeats !== "off" },
                                     { k: tr("Remote seat vent"), v: seatLevelLabel(rcSeatsVent), hi: rcSeatsVent !== "off" },
                                     { ev: true, k: tr("Climatization time"), v: (rcMinMin === rcMaxMin) ? formatRcMin(rcMinMin) : (formatRcMin(rcMinMin) + " – " + formatRcMin(rcMaxMin)), hi: (rcMinMin !== 15 || rcMaxMin !== 15) },
-                                    { k: tr("Remote climate log"), v: rcLogEnabled ? "ON" : "Off", hi: rcLogEnabled }
+                                    { k: tr("Remote climate log"), v: rcLogEnabled ? tr("ON") : tr("Off"), hi: rcLogEnabled }
                                 ].filter(function(o) { return evFeatures || !o.ev; })
                                 delegate: Row {
                                     width: parent ? parent.width : 0
@@ -5191,7 +5245,7 @@ Rectangle {
 
                             Repeater {
                                 model: [
-                                    { val: "off",     label: "Off",           w: 96 },
+                                    { val: "off",     label: tr("Off"),           w: 96 },
                                     { val: "control", label: "App",           w: 112 },
                                     { val: "carplay", label: "CarPlay / AA",  w: 184 },
                                     { val: "precond", label: tr("Pre-cond."), w: 156 },
@@ -5278,7 +5332,7 @@ Rectangle {
 
                             Repeater {
                                 model: [
-                                    { val: "off",     label: "Off",           w: 96 },
+                                    { val: "off",     label: tr("Off"),           w: 96 },
                                     { val: "control", label: "App",           w: 112 },
                                     { val: "carplay", label: "CarPlay / AA",  w: 184 },
                                     { val: "precond", label: tr("Pre-cond."), w: 156 },
@@ -5556,7 +5610,7 @@ Rectangle {
 
                             Repeater {
                                 model: [
-                                    { val: "off",    label: "Off",           w: 68 },
+                                    { val: "off",    label: tr("Off"),           w: 68 },
                                     { val: "oem",    label: "OEM",           w: 76 },
                                     { val: "mute2s", label: tr("Mute 2s"),   w: 102 },
                                     { val: "can4ae", label: "CAN",           w: 76 }
@@ -5666,9 +5720,9 @@ Rectangle {
                                     { k: tr("Remote seat heat"), v: seatLevelLabel(rcSeats), hi: rcSeats !== "off" },
                                     { k: tr("Star (★) button"), v: starModeLabel(starKeyMode) + " / " + starModeLabel(wheelKeyMode), hi: (starKeyMode !== "off" || wheelKeyMode !== "off") },
                                     { k: tr("Speed Limit Info"), v: sliModeLabel(sliMode), hi: sliMode !== "off" },
-                                    { k: tr("Status bar icons"), v: statusBarBound ? tr("Bound (tmpfs)") : (statusBarEnabled ? tr("Armed") : "Off"), hi: statusBarBound },
-                                    { ev: true, k: tr("Split-screen EV"), v: evPanelBound ? (tr("Bound (tmpfs)") + " · " + evPanelSlotLabel(evPanelSlot)) : (evPanelEnabled ? (tr("Armed") + " · " + evPanelSlotLabel(evPanelSlot)) : "Off"), hi: evPanelBound },
-                                    { k: tr("OTA guard"), v: otaEnabled ? (tr("ON (%1)", otaClientState)) : "Off", hi: otaEnabled }
+                                    { k: tr("Status bar icons"), v: statusBarBound ? tr("Bound (tmpfs)") : (statusBarEnabled ? tr("Armed") : tr("Off")), hi: statusBarBound },
+                                    { ev: true, k: tr("Split-screen EV"), v: evPanelBound ? (tr("Bound (tmpfs)") + " · " + evPanelSlotLabel(evPanelSlot)) : (evPanelEnabled ? (tr("Armed") + " · " + evPanelSlotLabel(evPanelSlot)) : tr("Off")), hi: evPanelBound },
+                                    { k: tr("OTA guard"), v: otaEnabled ? (tr("ON (%1)", otaClientState)) : tr("Off"), hi: otaEnabled }
                                 ].filter(function(o) { return evFeatures || !o.ev; })
                                 delegate: Row {
                                     width: parent ? parent.width : 0
@@ -6216,16 +6270,19 @@ Rectangle {
                     Text {
                         anchors.centerIn: parent
                         visible: scanModel.count === 0 && !scanInProgress && !(scanApBlocked || wifiMode === "ap")
-                        text: tr("No networks found. Tap 'Scan' to search nearby Wi-Fi.")
-                        color: cTextSub
+                        text: wifiHasHw
+                              ? tr("No networks found. Tap 'Scan' to search nearby Wi-Fi.")
+                              : tr("No built-in Wi-Fi hardware detected on this head unit. Connect a supported 5 GHz USB Wi-Fi adapter (with addioCable installed).")
+                        color: wifiHasHw ? cTextSub : cWarn
                         font.family: "HKMC_FONT_R"
                         font.pixelSize: fs(26)
-                        width: parent.width - 16
+                        width: parent.width - 32
                         height: parent.height
+                        wrapMode: Text.WordWrap
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         fontSizeMode: Text.HorizontalFit
-                        minimumPixelSize: 23
+                        minimumPixelSize: 21
                     }
                 }
 

@@ -133,3 +133,6 @@ cp_style_ultra_split=CarPlay Ultra aktiverat. Obs: Delad skärm är PÅ, så Car
 brand_set=Märkestema inställt på %s.
 brand_invalid=Märkesläget stöds inte.
 lang_set_auto=Språk inställt på Auto (%s).
+wifi_no_radio=Ingen inbyggd Wi-Fi-hårdvara eller USB Wi-Fi-adapter upptäcktes på denna huvudenhet.
+wifi_ap_busy=Wi-Fi används av CarPlay / Android Auto-hotspoten. Tryck på Stoppa AP först för att söka efter nätverk.
+wifi_op_busy=En Wi-Fi-åtgärd pågår redan. Vänta...

@@ -182,22 +182,21 @@ save_setting() {
     _tmp="${SETTINGS_FILE}.tmp.$$"
     if [ -f "$SETTINGS_FILE" ]; then
         _others=$(grep -v "^${_sk}=" "$SETTINGS_FILE" 2>/dev/null || true)
-        { printf '%s=%s\n' "$_sk" "$_sv"; [ -z "$_others" ] || printf '%s\n' "$_others"; } > "$_tmp" 2>/dev/null || {
-            rm -f "$_tmp" 2>/dev/null || true
-            return 1
-        }
+        _ok=0
+        { printf '%s=%s\n' "$_sk" "$_sv" && { [ -z "$_others" ] || printf '%s\n' "$_others"; }; } > "$_tmp" 2>/dev/null && _ok=1
     else
-        printf '%s=%s\n' "$_sk" "$_sv" > "$_tmp" 2>/dev/null || {
-            rm -f "$_tmp" 2>/dev/null || true
-            return 1
-        }
+        _ok=0
+        printf '%s=%s\n' "$_sk" "$_sv" > "$_tmp" 2>/dev/null && _ok=1
     fi
-    chmod 644 "$_tmp" 2>/dev/null || true
-    command -v chsmack >/dev/null 2>&1 && chsmack -a '_' "$_tmp" 2>/dev/null || true
-    mv -f "$_tmp" "$SETTINGS_FILE" 2>/dev/null || {
-        rm -f "$_tmp" 2>/dev/null || true
-        return 1
-    }
+    if [ "$_ok" = "1" ]; then
+        chmod 644 "$_tmp" 2>/dev/null || true
+        command -v chsmack >/dev/null 2>&1 && chsmack -a '_' "$_tmp" 2>/dev/null || true
+        sync 2>/dev/null || true
+        mv -f "$_tmp" "$SETTINGS_FILE" 2>/dev/null && return 0
+    fi
+    rm -f "$_tmp" 2>/dev/null || true
+    command -v log >/dev/null 2>&1 && log "ERROR: could not save $_sk in $SETTINGS_FILE (is /rw_data full?)"
+    return 1
 }
 
 # Write a single-line file atomically only when its content differs (or file is missing).

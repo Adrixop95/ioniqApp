@@ -620,5 +620,6 @@ var strings = {
     "Manual override: Kia (Neon Dark)": "Manuell: Kia (Neon Dunkel)",
     "Updating brand theme...": "Marken-Design wird aktualisiert...",
     "Auto|brand": "Auto",
-    "Auto (Vehicle)": "Auto (Fahrzeug)"
+    "Auto (Vehicle)": "Auto (Fahrzeug)",
+    "No built-in Wi-Fi hardware detected on this head unit. Connect a supported 5 GHz USB Wi-Fi adapter (with addioCable installed).": "Kein eingebautes WLAN-Modul an diesem System erkannt. Schließen Sie einen unterstützten 5-GHz-USB-WLAN-Adapter an (mit installiertem addioCable)."
 };
