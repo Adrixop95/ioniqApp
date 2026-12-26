@@ -621,7 +621,7 @@ if [ "$DO_DEPLOY" = "1" ]; then
     rm -f /rw_data/ioniqapp/boot_retries 2>/dev/null || true
     chmod 644 /rw_data/ioniqapp/boot_attempts 2>/dev/null || true
     if command -v chsmack >/dev/null 2>&1; then
-        for _p in /rw_data/ioniqapp /rw_data/ioniqapp/bin /rw_data/ioniqapp/ui /rw_data/ioniqapp/qml /rw_data/ioniqapp/home /rw_data/ioniqapp/boot_attempts /rw_data/ioniqapp/brand /rw_data/ioniqapp/settings.conf /rw_data/ioniqapp/bin/* /rw_data/ioniqapp/ui/* /rw_data/ioniqapp/qml/* /rw_data/ioniqapp/qml/*/*; do
+        for _p in /rw_data/ioniqapp /rw_data/ioniqapp/bin /rw_data/ioniqapp/ui /rw_data/ioniqapp/qml /rw_data/ioniqapp/home /rw_data/ioniqapp/boot_attempts /rw_data/ioniqapp/brand /rw_data/ioniqapp/model /rw_data/ioniqapp/settings.conf /rw_data/ioniqapp/bin/* /rw_data/ioniqapp/ui/* /rw_data/ioniqapp/qml/* /rw_data/ioniqapp/qml/*/*; do
             [ -e "$_p" ] && chsmack -a '_' "$_p" 2>/dev/null || true
         done
     fi

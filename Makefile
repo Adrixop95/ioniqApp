@@ -49,6 +49,9 @@ icons: $(BUILD)
 	python3 ui/gen_term_icon.py --brand hyundai $(BUILD)/icon_ioniq_terminal_hyundai.png
 	python3 ui/gen_term_icon.py --brand kia $(BUILD)/icon_ioniq_terminal_kia.png
 	cp $(BUILD)/icon_ioniq_terminal_hyundai.png $(BUILD)/icon_ioniq_terminal.png
+	python3 ui/gen_new2_icons.py control $(BUILD)/icon_ioniq_control_new2.png
+	python3 ui/gen_new2_icons.py control-elantra $(BUILD)/icon_ioniq_control_new2_elantra.png
+	python3 ui/gen_new2_icons.py terminal $(BUILD)/icon_ioniq_terminal_new2.png
 	python3 ui/gen_bar_icons.py $(BUILD)/bar_precond.png $(BUILD)/bar_carplay.png
 
 # Optional offline QML patch test when an extracted rootfs is available locally

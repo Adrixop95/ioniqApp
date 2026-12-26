@@ -181,6 +181,18 @@ def patch_menu_page(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "    property var pageModel\n"
             "    property bool enableIoniqControlTile: false\n"
             "    property string ioniqBrand: \"hyundai\"\n"
+            "    // Icons and name of the two tiles. Hyundai's blue 3D theme (new2.0, started with -gui:1) has its own set.\n"
+            "    property string ioniqModel: \"\"\n"
+            "    property bool ioniqNew2: Qt.application.arguments.indexOf(\"-gui:1\") >= 0\n"
+            "    function ioniqIconFile(isTerm) {\n"
+            "        var skin = ioniqBrand === \"kia\" ? \"kia\" : ioniqNew2 ? \"new2\" : \"hyundai\"\n"
+            "        if (skin === \"new2\" && !isTerm && ioniqModel === \"elantra\") skin = \"new2_elantra\"\n"
+            "        return \"icon_ioniq_\" + (isTerm ? \"terminal_\" : \"control_\") + skin + \".png\"\n"
+            "    }\n"
+            "    function ioniqTileName(isTerm) {\n"
+            "        if (isTerm) return \"Terminal\"\n"
+            "        return ioniqBrand === \"kia\" ? \"Kia Control\" : ioniqModel === \"elantra\" ? \"Elantra Control\" : ioniqNew2 ? \"Hyundai Control\" : \"IONIQ Control\"\n"
+            "    }\n"
             "    property int ioniqControlSlot: -1\n"
             "    property int ioniqTermSlot: -1\n"
             "    function recomputeIoniqSlots() {\n"
@@ -248,7 +260,7 @@ def patch_menu_page(src, ui_base="file:///rw_data/ioniqapp/ui"):
                 width: 99
                 height: 99
                 smooth: true
-                source: itemContent.isTermTile ? (root.ioniqBrand === "kia" ? "{ui_base}/icon_ioniq_terminal_kia.png" : "{ui_base}/icon_ioniq_terminal_hyundai.png") : (root.ioniqBrand === "kia" ? "{ui_base}/icon_ioniq_control_kia.png" : "{ui_base}/icon_ioniq_control_hyundai.png")
+                source: "{ui_base}/" + root.ioniqIconFile(itemContent.isTermTile)
             }}
 
             QText {{
@@ -262,7 +274,7 @@ def patch_menu_page(src, ui_base="file:///rw_data/ioniqapp/ui"):
                 font.pixelSize: 39
                 lineHeightMode: Text.FixedHeight
                 lineHeight: 39
-                text: itemContent.isTermTile ? "Terminal" : (root.ioniqBrand === "kia" ? "Kia Control" : "IONIQ Control")
+                text: root.ioniqTileName(itemContent.isTermTile)
             }}
 
             MouseArea {{
@@ -296,10 +308,19 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "    property bool ioniqControlOpen: false\n"
             "    property bool ioniqTerminalOpen: false\n"
             "    property string ioniqHomeBrand: \"hyundai\"\n"
+            "    property string ioniqHomeModel: \"\"\n"
+            "    function ioniqRefreshModel() {\n"
+            "        var xhr = new XMLHttpRequest()\n"
+            "        xhr.onreadystatechange = function() {\n"
+            "            if (xhr.readyState === XMLHttpRequest.DONE) ioniqHomeModel = (\"\" + xhr.responseText).replace(/\\s+/g, \"\")\n"
+            "        }\n"
+            "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/model\", true); xhr.send(null) } catch (e) {}\n"
+            "    }\n"
             "    property bool ioniqStarArmed: true\n"
             "    property int ioniqStarLastCount: -1\n"
             "    property double ioniqBgTransitionTs: 0\n"
             "    function ioniqRefreshBrand() {\n"
+            "        ioniqRefreshModel()\n"
             "        var xhr = new XMLHttpRequest()\n"
             "        xhr.onreadystatechange = function() {\n"
             "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
@@ -403,6 +424,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "                    pageIndex: allMenuIndex\n"
             "                    enableIoniqControlTile: (allMenuIndex === totalPagesNormalMode - 1)\n"
             "                    ioniqBrand: ioniqHomeBrand\n"
+            "                    ioniqModel: ioniqHomeModel\n"
         ),
         3,
         "QHMI_HomeScreenMain_Advanced.pageIndex",

@@ -440,6 +440,18 @@ static char *patch_menu_page(char *src, const char *ui_base) {
         "    property bool enableIoniqControlTile: false\n"
         /* Active brand passed down from QHMI_HomeScreenMain_Advanced to swap tile icon & label live */
         "    property string ioniqBrand: \"hyundai\"\n"
+        "    // Icons and name of the two tiles. Hyundai's blue 3D theme (new2.0, started with -gui:1) has its own set.\n"
+        "    property string ioniqModel: \"\"\n"
+        "    property bool ioniqNew2: Qt.application.arguments.indexOf(\"-gui:1\") >= 0\n"
+        "    function ioniqIconFile(isTerm) {\n"
+        "        var skin = ioniqBrand === \"kia\" ? \"kia\" : ioniqNew2 ? \"new2\" : \"hyundai\"\n"
+        "        if (skin === \"new2\" && !isTerm && ioniqModel === \"elantra\") skin = \"new2_elantra\"\n"
+        "        return \"icon_ioniq_\" + (isTerm ? \"terminal_\" : \"control_\") + skin + \".png\"\n"
+        "    }\n"
+        "    function ioniqTileName(isTerm) {\n"
+        "        if (isTerm) return \"Terminal\"\n"
+        "        return ioniqBrand === \"kia\" ? \"Kia Control\" : ioniqModel === \"elantra\" ? \"Elantra Control\" : ioniqNew2 ? \"Hyundai Control\" : \"IONIQ Control\"\n"
+        "    }\n"
         "    property int ioniqControlSlot: -1\n"
         "    property int ioniqTermSlot: -1\n"
         "    function recomputeIoniqSlots() {\n"
@@ -511,7 +523,7 @@ static char *patch_menu_page(char *src, const char *ui_base) {
         "                width: 99\n"
         "                height: 99\n"
         "                smooth: true\n"
-        "                source: itemContent.isTermTile ? (root.ioniqBrand === \"kia\" ? \"%s/icon_ioniq_terminal_kia.png\" : \"%s/icon_ioniq_terminal_hyundai.png\") : (root.ioniqBrand === \"kia\" ? \"%s/icon_ioniq_control_kia.png\" : \"%s/icon_ioniq_control_hyundai.png\")\n"
+        "                source: \"%s/\" + root.ioniqIconFile(itemContent.isTermTile)\n"
         "            }\n"
         "\n"
         "            QText {\n"
@@ -525,7 +537,7 @@ static char *patch_menu_page(char *src, const char *ui_base) {
         "                font.pixelSize: 39\n"
         "                lineHeightMode: Text.FixedHeight\n"
         "                lineHeight: 39\n"
-        "                text: itemContent.isTermTile ? \"Terminal\" : (root.ioniqBrand === \"kia\" ? \"Kia Control\" : \"IONIQ Control\")\n"
+        "                text: root.ioniqTileName(itemContent.isTermTile)\n"
         "            }\n"
         "\n"
         "            MouseArea {\n"
@@ -538,7 +550,7 @@ static char *patch_menu_page(char *src, const char *ui_base) {
         "                }\n"
         "            }\n"
         "        }\n",
-        ui_base, ui_base, ui_base, ui_base
+        ui_base
     );
     if (n <= 0 || n >= (int)sizeof(tile_repl)) { free(src); return NULL; }
 
@@ -561,12 +573,21 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "    property bool ioniqTerminalOpen: false\n"
         /* Cached brand state (hyundai | kia) mirrored from /rw_data/ioniqapp/brand and /api/starkey/poll */
         "    property string ioniqHomeBrand: \"hyundai\"\n"
+        "    property string ioniqHomeModel: \"\"\n"
+        "    function ioniqRefreshModel() {\n"
+        "        var xhr = new XMLHttpRequest()\n"
+        "        xhr.onreadystatechange = function() {\n"
+        "            if (xhr.readyState === XMLHttpRequest.DONE) ioniqHomeModel = (\"\" + xhr.responseText).replace(/\\s+/g, \"\")\n"
+        "        }\n"
+        "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/model\", true); xhr.send(null) } catch (e) {}\n"
+        "    }\n"
         /* Stops the 650ms Home Screen poll completely when neither Star mode is armed */
         "    property bool ioniqStarArmed: true\n"
         "    property int ioniqStarLastCount: -1\n"
         "    property double ioniqBgTransitionTs: 0\n"
         /* Read active brand straight from disk so Home tiles update without restarting AppHomeScreen */
         "    function ioniqRefreshBrand() {\n"
+        "        ioniqRefreshModel()\n"
         "        var xhr = new XMLHttpRequest()\n"
         "        xhr.onreadystatechange = function() {\n"
         "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
@@ -668,7 +689,8 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "                    pageIndex: allMenuIndex\n",
         "                    pageIndex: allMenuIndex\n"
         "                    enableIoniqControlTile: (allMenuIndex === totalPagesNormalMode - 1)\n"
-        "                    ioniqBrand: ioniqHomeBrand\n",
+        "                    ioniqBrand: ioniqHomeBrand\n"
+        "                    ioniqModel: ioniqHomeModel\n",
         3,
         "QHMI_HomeScreenMain_Advanced.pageIndex"
     );

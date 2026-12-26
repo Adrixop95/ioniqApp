@@ -74,4 +74,30 @@ assert_eq "$(get_lang)" "fr" "get_lang cached fr"
 assert_eq "$(brand_tools_name)" "Kia Tools" "brand_tools_name Kia Tools"
 assert_eq "$(brand_connect_name)" "Kia Connect" "brand_connect_name Kia Connect"
 
+
+# 7. Elantra: from the CN7 firmware prefix, or from the Bluetooth name on unified 5W.XXX firmware
+model() { IONIQ_VERSION_FILE="$1" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$2" detect_model; }
+printf 'CN7_PE.EUR.S5W_L.001.001.260820\n' > "$TMP/ver_cn7.txt"
+printf '{"VBT":{"GAP":{"Default Device Name":"Elantra"}}}\n' > "$TMP/vbt_elantra.json"
+printf '{"VBT":{"GAP":{"Default Device Name":"i30","Device Name":"my elantra"}}}\n' > "$TMP/vbt_i30.json"
+assert_eq "$(model "$TMP/ver_cn7.txt" "$TMP/none")" "elantra" "CN7 firmware prefix"
+assert_eq "$(model "$TMP/ver_5w.txt" "$TMP/vbt_elantra.json")" "elantra" "Elantra by Bluetooth name"
+printf 'Device Name = x\nDefault Device Name = Elantra\n' > "$TMP/vbt_kv.conf"
+assert_eq "$(model "$TMP/ver_5w.txt" "$TMP/vbt_kv.conf")" "elantra" "key = value file"
+assert_eq "$(model "$TMP/ver_5w.txt" "$TMP/vbt_i30.json")" "" "i30 is not an Elantra"
+assert_eq "$(model "$TMP/ver_5w.txt" "$TMP/vbt_soul.json")" "" "placeholder name"
+IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/vbt_elantra.json" \
+    IONIQ_HOMESCREEN_CMDLINE="/app/bin/AppHomeScreen -by:0 -gui:1" IONIQ_MAPS_FILE="$TMP/maps_fr.txt" run_detect_and_sync
+assert_eq "$(brand_app_name)" "Elantra Control" "app name in an Elantra"
+detect_i30() { IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/vbt_i30.json" \
+    IONIQ_HOMESCREEN_CMDLINE="$1" IONIQ_MAPS_FILE="$TMP/maps_fr.txt" run_detect_and_sync; }
+detect_i30 "/app/bin/AppHomeScreen -by:0 -gui:1 -sc:1"
+assert_eq "$(brand_app_name)" "Hyundai Control" "another Hyundai with the blue theme"
+detect_i30 "AppHomeScreen"
+assert_eq "$(brand_app_name)" "Hyundai Control" "name kept while Home is not running"
+detect_i30 "/app/bin/AppHomeScreen -by:0 -gui:3 -sc:1"
+assert_eq "$(brand_app_name)" "IONIQ Control" "eco3.0 keeps the name"
+save_setting BRAND kia
+assert_eq "$(brand_app_name)" "Kia Control" "brand chosen by hand wins"
+
 echo "brand-lang.sh: ALL PASS"

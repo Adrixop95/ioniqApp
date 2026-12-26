@@ -282,6 +282,35 @@ detect_brand() {
     echo "hyundai"
 }
 
+# Which name the app has in a Hyundai: "elantra", "hyundai" (any other car with the blue theme new2.0, -gui:1)
+# or nothing (IONIQ and the other eco3.0 cars).
+detect_model() {
+    for _vf in ${IONIQ_VERSION_FILE:-/etc/version.txt /app/share/version/*}; do
+        [ -f "$_vf" ] || continue
+        case "$(sed -n '1p' "$_vf" 2>/dev/null)" in CN7*) echo "elantra"; return 0 ;; esac
+    done
+    # unified 5W.XXX firmware: only the Bluetooth name tells the car
+    for _cf in "${IONIQ_VBT_CONF:-/Data/bluetooth/vbt.conf}" "${IONIQ_VBT_JSON:-/app/data/vbt/VBTConfig.json}"; do
+        [ -f "$_cf" ] || continue
+        case "$(sed -n 's/.*Default Device Name"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\([^",]*\).*/\1/p' "$_cf" 2>/dev/null)" in
+            *[Ee]lantra*|*ELANTRA*|*[Aa]vante*|*AVANTE*) echo "elantra"; return 0 ;;
+        esac
+    done
+    _hsc=${IONIQ_HOMESCREEN_CMDLINE:-}
+    if [ -z "$_hsc" ]; then
+        _hp=$(pidof AppHomeScreen 2>/dev/null | awk '{print $1}')
+        [ -z "$_hp" ] || _hsc=$(tr '\0' ' ' < "/proc/$_hp/cmdline" 2>/dev/null || true)
+    fi
+    case " $_hsc " in
+        *" -gui:1 "*) echo "hyundai" ;;
+        *" -gui:"*) ;;
+        *) [ "$(get_model)" != "hyundai" ] || echo "hyundai" ;;   # Home is not running yet: as last time
+    esac
+    return 0
+}
+
+get_model() { sed -n '1p' "${SETTINGS_FILE%/*}/model" 2>/dev/null | tr -d '\r'; }
+
 get_brand_mode() {
     _b=$(sed -n 's/^BRAND=//p' "$SETTINGS_FILE" 2>/dev/null | tr -d '\r' | sed -n '1p')
     if is_brand_mode "$_b"; then echo "$_b"; else echo "auto"; fi
@@ -307,7 +336,12 @@ get_brand() {
 brand_name()         { if [ "$(get_brand)" = "kia" ]; then echo "Kia"; else echo "Hyundai"; fi; }
 brand_name_s()       { if [ "$(get_brand)" = "kia" ]; then echo "Kias"; else echo "Hyundais"; fi; }
 brand_connect_name() { if [ "$(get_brand)" = "kia" ]; then echo "Kia Connect"; else echo "Bluelink"; fi; }
-brand_app_name()     { if [ "$(get_brand)" = "kia" ]; then echo "Kia Control"; else echo "IONIQ Control"; fi; }
+brand_app_name() {
+    if [ "$(get_brand)" = "kia" ]; then echo "Kia Control"
+    elif [ "$(get_model)" = "elantra" ]; then echo "Elantra Control"
+    elif [ "$(get_model)" = "hyundai" ]; then echo "Hyundai Control"
+    else echo "IONIQ Control"; fi
+}
 brand_tools_name()   { if [ "$(get_brand)" = "kia" ]; then echo "Kia Tools"; else echo "IONIQ Tools"; fi; }
 
 # Update $_base/brand and fallback icon PNGs only when the active brand changed (or files missing).
@@ -346,6 +380,7 @@ run_detect_and_sync() {
         kia|hyundai) _ab="$_bm" ;;
         *) _ab="$_db" ;;
     esac
+    write_if_changed "${SETTINGS_FILE%/*}/model" "$(detect_model)"
     sync_brand_assets "$_ab"
     sync_lang_mirror "$_al"
 }
@@ -359,10 +394,11 @@ msg() {
     [ -n "$_t" ] || _t=$(sed -n "s/^$_k=//p" "$LANG_DIR/lang_en.txt" 2>/dev/null)
     _ab=$(get_brand)
     if [ "$_ab" = "kia" ]; then
-        _bn="Kia"; _bs="Kias"; _cn="Kia Connect"; _an="Kia Control"; _tn="Kia Tools"
+        _bn="Kia"; _bs="Kias"; _cn="Kia Connect"; _tn="Kia Tools"
     else
-        _bn="Hyundai"; _bs="Hyundais"; _cn="Bluelink"; _an="IONIQ Control"; _tn="IONIQ Tools"
+        _bn="Hyundai"; _bs="Hyundais"; _cn="Bluelink"; _tn="IONIQ Tools"
     fi
+    _an=$(brand_app_name)
     _t=$(printf '%s' "$_t" | sed \
         -e "s/@BRAND_S@/$_bs/g" \
         -e "s/@BRAND@/$_bn/g" \
