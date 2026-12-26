@@ -512,9 +512,13 @@ redact_bg() {
     fi
 }
 
+_ver=$(head -n 1 "$RW_IQ/bin/version.txt" 2>/dev/null | tr -cd 'A-Za-z0-9._-' || true)
+[ -n "$_ver" ] || _ver="not recorded (not installed, or older than this file)"
+
 # ---- 1. Build 01-summary.txt ---------------------------------------------------------------
 {
     echo "=== IONIQ Tools (ioniqApp) Diagnostic Summary ==="
+    echo "Version: $_ver"
     echo "Timestamp: $(date 2>/dev/null || echo unknown)"
     echo "Uptime: $(cat /proc/uptime 2>/dev/null || uptime 2>/dev/null || echo unknown)"
     echo "Kernel: $(uname -a 2>/dev/null || echo unknown)"
@@ -863,6 +867,7 @@ IONIQ Tools (ioniqApp) Diagnostic Logs Ready!
 =============================================
 Timestamp: $(date 2>/dev/null || echo unknown)
 Firmware:  $_fw
+Version:   $_ver
 
 All Wi-Fi passwords, SSH keys, VINs, phone numbers, and unique device MACs
 have been automatically redacted.

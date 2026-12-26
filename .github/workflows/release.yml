@@ -65,6 +65,7 @@ jobs:
           test -f "$TI/ioniqapp/bin/ioniq-carinfo"
           test -f "$TI/ioniqapp/bin/ioniq-carinfo.sh"
           test -f "$TI/ioniqapp/bin/collect_logs.sh"
+          grep -q . "$TI/ioniqapp/bin/version.txt"
           test ! -d "$TI/ioniqapp/qml"
           test ! -f "$TI/SHA256SUMS"
           test -z "$(find "$TI/ioniqapp" -type f -size 0)"

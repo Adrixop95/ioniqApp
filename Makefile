@@ -110,6 +110,7 @@ release: daemon termd qmlpatch autoheat carinfo avatar check-abi check-i18n icon
 	cp $(BUILD)/bar_precond.png $(STAGE)/ui/
 	cp $(BUILD)/bar_carplay.png $(STAGE)/ui/
 	cp systemd/ioniqapp.service $(STAGE)/systemd/
+	{ git describe --tags --always --dirty 2>/dev/null || echo unknown; } > $(STAGE)/bin/version.txt
 	cp deploy/payload.sh $(STAGE)/payload.sh && chmod 755 $(STAGE)/payload.sh
 	( cd $(STAGE) && find bin ui systemd payload.sh -type f | sort | xargs $(SHA256_CMD) > SHA256SUMS )
 	@echo "Release bundle ready in $(STAGE) (zero proprietary firmware files)"
