@@ -235,7 +235,11 @@ Rectangle {
     ]
 
     // Tools & Logs sub-tab state
-    property int toolsSubTab: 0         // 0=Logs&Export, 1=CAN Logger, 2=Run from USB, 3=Boot Logo
+    property int toolsSubTab: 0         // 0=Logs&Export, 1=CAN Logger, 2=Run from USB, 3=Boot Logo, 4=Profile Pictures
+    property var avatarSlots: []
+    property bool avatarAvailable: true
+    property string avatarDir: ""
+    property int avatarRev: 0
     property string selectedLogKey: ""
     property string selectedLogName: ""
     property string selectedLogContent: ""
@@ -764,6 +768,20 @@ Rectangle {
             fetchStatus();
             if (afterCb) afterCb(err, d);
         }, "action", tmo);
+    }
+
+    function fetchAvatars(doneMsg) {
+        apiRequest("GET", "/api/avatar/list", null, function(err, d) {
+            if (err || !d || !d.ok) {
+                showToast(err || tr("Operation failed"), true);
+                return;
+            }
+            avatarAvailable = !!d.available;
+            avatarDir = d.dir || "";
+            avatarSlots = d.slots || [];
+            avatarRev += 1;
+            if (doneMsg) showToast(doneMsg, false);
+        });
     }
 
     function langDisplayName(code) {
@@ -2259,6 +2277,7 @@ Rectangle {
                                 if (toolsSubTab === 0) fetchLogsList(true);
                                 else if (toolsSubTab === 1) refreshCanPreview();
                                 else if (toolsSubTab === 2) { fetchUsbFiles(); refreshUsbRunOutput(); }
+                                else if (toolsSubTab === 4) fetchAvatars();
                                 else fetchStatus();
                             }
                         }
@@ -6653,10 +6672,11 @@ Rectangle {
                             { title: tr("Logs & Export") },
                             { title: tr("CAN Logger") },
                             { title: tr("Run from USB") },
-                            { title: tr("Boot Logo") }
+                            { title: tr("Boot Logo") },
+                            { title: tr("Profile Pictures") }
                         ]
                         delegate: Rectangle {
-                            width: 244; height: 50; radius: 12
+                            width: 230; height: 50; radius: 12
                             property bool active: appRoot.toolsSubTab === index
                             color: active ? cAccent : (tsMa.pressed ? cBtnPressed : cBtnBg)
                             border.color: active ? cAccent : cBtnBorder
@@ -6682,6 +6702,7 @@ Rectangle {
                                     if (index === 0) fetchLogsList(true);
                                     else if (index === 1) { fetchStatus(); refreshCanPreview(); }
                                     else if (index === 2) { fetchUsbFiles(); refreshUsbRunOutput(); }
+                                    else if (index === 4) fetchAvatars();
                                     else fetchStatus();
                                 }
                             }
@@ -7620,6 +7641,148 @@ Rectangle {
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // SUBTAB 4: OWN PROFILE PICTURES (profile1..3.jpg/.png from USB)
+            // -----------------------------------------------------------------
+            Item {
+                visible: toolsSubTab === 4
+                x: 0; y: 68; width: parent.width; height: parent.height - 68
+
+                Row {
+                    id: avatarRow
+                    x: 32; y: 22
+                    spacing: 24
+
+                    Repeater {
+                        model: avatarSlots
+                        delegate: Rectangle {
+                            id: avCard
+                            property var slot: modelData
+                            width: (toolsTopBar.width - 64 - 48) / 3; height: 356; radius: 14
+                            color: cCardBg
+                            border.color: slot.active ? cAccent : cDividerStrong
+                            border.width: 1
+
+                            Text {
+                                x: 20; y: 12; width: parent.width - 40; height: 38
+                                text: tr("Picture %1", slot.id)
+                                color: cTextStrong
+                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                font.family: "HKMC_FONT_B"; font.pixelSize: fs(25)
+                            }
+
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: 58; width: 160; height: 160; radius: 80
+                                color: "transparent"
+                                border.color: cDividerStrong; border.width: slot.kept ? 0 : 2
+                                Text {
+                                    visible: !slot.kept
+                                    anchors.centerIn: parent
+                                    text: slot.id
+                                    color: cTextSub
+                                    font.family: "HKMC_FONT_B"; font.pixelSize: 56
+                                }
+                                Image {
+                                    anchors.fill: parent
+                                    visible: slot.kept
+                                    cache: false
+                                    smooth: true
+                                    fillMode: Image.PreserveAspectFit
+                                    source: slot.kept && avatarRev > 0 ? "file://" + avatarDir + "/" + slot.id + "/03.png" : ""
+                                }
+                            }
+
+                            Text {
+                                x: 20; y: 228; width: parent.width - 40; height: 34
+                                textFormat: Text.PlainText
+                                text: slot.usb ? "USB: " + slot.usb.split("/").pop()
+                                      : (slot.kept ? (slot.active ? tr("Your photo") : tr("Not in use, import it again"))
+                                                   : tr("No %1 on USB", "profile" + slot.id + ".jpg"))
+                                color: slot.usb ? cTeal : cTextSub
+                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                font.family: "HKMC_FONT_R"; font.pixelSize: fs(20)
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                elide: Text.ElideMiddle
+                            }
+
+                            Row {
+                                x: 20; y: 278; width: parent.width - 40
+                                spacing: 12
+                                Rectangle {
+                                    width: (parent.width - 12) / 2; height: 58; radius: 14
+                                    opacity: (avatarAvailable && !!slot.usb) ? 1.0 : 0.45
+                                    color: avSetMa.pressed ? cAccentPressed : cAccent
+                                    border.color: cAccent; border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: tr("Import")
+                                        color: "#FFFFFF"
+                                        font.family: "HKMC_FONT_B"; font.pixelSize: fs(22); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
+                                    }
+                                    MouseArea {
+                                        id: avSetMa; anchors.fill: parent
+                                        enabled: (avatarAvailable && !!slot.usb)
+                                        onClicked: {
+                                            playBeep();
+                                            runAction(tr("Importing photo..."), "/api/avatar/set", "extra=" + slot.id, function() { fetchAvatars(); });
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    width: (parent.width - 12) / 2; height: 58; radius: 14
+                                    opacity: slot.kept ? 1.0 : 0.45
+                                    color: avResMa.pressed ? cBtnPressed : cBtnBg
+                                    border.color: cBtnBorder; border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: tr("Restore Stock")
+                                        color: cText
+                                        font.family: "HKMC_FONT_R"; font.pixelSize: fs(22); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
+                                    }
+                                    MouseArea {
+                                        id: avResMa; anchors.fill: parent
+                                        enabled: slot.kept
+                                        onClicked: {
+                                            playBeep();
+                                            runAction(tr("Restoring picture..."), "/api/avatar/restore", "extra=" + slot.id, function() { fetchAvatars(); });
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    x: 32; y: 398; width: parent.width - 64 - 260
+                    text: avatarAvailable
+                          ? tr("Put profile1.jpg, profile2.jpg or profile3.jpg (or .png) on a USB stick and import it. The middle of the photo takes the place of one of the car's last three built-in profile pictures. Restart the screen, then choose it in the car's profile settings.")
+                          : tr("The built-in profile pictures were not found on this firmware, so they cannot be replaced.")
+                    color: avatarAvailable ? cText : cDanger
+                    font.family: "HKMC_FONT_R"; font.pixelSize: fs(20)
+                    lineHeightMode: Text.FixedHeight; lineHeight: 30
+                    wrapMode: Text.WordWrap
+                }
+
+                Rectangle {
+                    anchors.right: parent.right; anchors.rightMargin: 32
+                    y: 404; width: 220; height: 58; radius: 14
+                    color: avRefMa.pressed ? cBtnPressed : cBtnBg
+                    border.color: cBtnBorder; border.width: 1
+                    Text {
+                        anchors.centerIn: parent
+                        text: tr("Scan USB")
+                        color: cText
+                        font.family: "HKMC_FONT_R"; font.pixelSize: fs(22); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
+                    }
+                    MouseArea {
+                        id: avRefMa; anchors.fill: parent
+                        onClicked: { playBeep(); fetchAvatars(tr("USB drive rescanned.")); }
                     }
                 }
             }

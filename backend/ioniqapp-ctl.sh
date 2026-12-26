@@ -2845,6 +2845,40 @@ cmd_bootlogo_restore() {
     printf '{"ok":true,"preset":"stock","message":"%s"}\n' "$(msg bootlogo_restored)"
 }
 
+cmd_avatar_list() {
+    /bin/sh "$(helper_path ioniq-avatar.sh)" list 2>/dev/null | {
+        _av=false; _rows=""
+        while read -r _s _kept _used _usb; do
+            if [ "$_s" = "available" ]; then
+                [ "$_kept" = "1" ] && _av=true
+                continue
+            fi
+            [ "$_kept" = "1" ] && _kept=true || _kept=false
+            [ "$_used" = "1" ] && _used=true || _used=false
+            _rows="$_rows${_rows:+,}{\"id\":$_s,\"kept\":$_kept,\"active\":$_used,\"usb\":\"$(jesc "$_usb")\"}"
+        done
+        printf '{"ok":true,"available":%s,"dir":"%s","slots":[%s]}\n' "$_av" "$(jesc "$BASE/profiles")" "$_rows"
+    }
+}
+
+avatar_result() {
+    case "$1" in
+        ok:*)          printf '{"ok":true,"message":"%s"}\n' "$2" ;;
+        err:no_photo)  printf '{"ok":false,"error":"no_photo","message":"%s"}\n' "$(msg avatar_no_photo "$(jesc "$IQ_EXTRA")")" ;;
+        err:bad_photo) printf '{"ok":false,"error":"bad_photo","message":"%s"}\n' "$(msg avatar_bad_photo)" ;;
+        err:no_stock)  printf '{"ok":false,"error":"no_stock","message":"%s"}\n' "$(msg avatar_no_stock)" ;;
+        *)             printf '{"ok":false,"error":"failed","message":"%s"}\n' "$(msg avatar_failed "$(jesc "${1#err:}")")" ;;
+    esac
+}
+
+cmd_avatar_set() {
+    avatar_result "$(/bin/sh "$(helper_path ioniq-avatar.sh)" apply "${IQ_EXTRA:-}" 2>/dev/null || true)" "$(msg avatar_set)"
+}
+
+cmd_avatar_restore() {
+    avatar_result "$(/bin/sh "$(helper_path ioniq-avatar.sh)" restore "${IQ_EXTRA:-}" 2>/dev/null || true)" "$(msg avatar_restored)"
+}
+
 # ============================================================================
 # MOCK MODE (for VM visual/touch testing where no physical BCM4359 radio exists)
 # ============================================================================
@@ -3281,6 +3315,9 @@ run_mock() {
         usb_run)           cmd_usb_run ;;
         bootlogo_set)      cmd_bootlogo_set ;;
         bootlogo_restore)  cmd_bootlogo_restore ;;
+        avatar_list)       cmd_avatar_list ;;
+        avatar_set)        cmd_avatar_set ;;
+        avatar_restore)    cmd_avatar_restore ;;
         *)
             printf '{"ok":false,"error":"unknown_action"}\n'
             ;;
@@ -4822,5 +4859,8 @@ case "$ACTION" in
     usb_run)               cmd_usb_run ;;
     bootlogo_set)          cmd_bootlogo_set ;;
     bootlogo_restore)      cmd_bootlogo_restore ;;
+    avatar_list)           cmd_avatar_list ;;
+    avatar_set)            cmd_avatar_set ;;
+    avatar_restore)        cmd_avatar_restore ;;
     *)                     printf '{"ok":false,"error":"unknown_action"}\n' ;;
 esac

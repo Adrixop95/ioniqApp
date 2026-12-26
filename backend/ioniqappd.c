@@ -901,6 +901,12 @@ static void handle_client(int cfd) {
         action = "bootlogo_set";
     } else if (strcmp(path, "/api/bootlogo/restore") == 0) {
         action = "bootlogo_restore";
+    } else if (strcmp(path, "/api/avatar/list") == 0) {
+        action = "avatar_list"; requires_post = 0;
+    } else if (strcmp(path, "/api/avatar/set") == 0) {
+        action = "avatar_set";
+    } else if (strcmp(path, "/api/avatar/restore") == 0) {
+        action = "avatar_restore";
     } else {
         send_json(cfd, 404, "Not Found", "{\"ok\":false,\"error\":\"not_found\"}");
         return;
