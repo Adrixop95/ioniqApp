@@ -1,6 +1,7 @@
 import QtQuick 2.3
 import HMIEVENTS 1.0
 import "Vehicle.js" as Vehicle
+import "Theme.js" as Theme
 
 /*
  * IoniqTerminalApp.qml - Straightforward PTY Terminal app for Hyundai Gen5W_L (1920x720, Qt 5.4).
@@ -19,26 +20,34 @@ Rectangle {
     property bool smallScreen: Vehicle.isSmallScreen(Qt.application.arguments)
     function fs(px) { return Vehicle.fontSize(px, smallScreen); }
 
-    // OOTB Hyundai Chrome Colors
-    property string cBg:            isDay ? "#F1F3F5" : "#14191F"
-    property string cTitleBg:       isDay ? "#EAECEF" : "#1B222A"
-    property string cDivider:       isDay ? "#CFD6DC" : "#2B3540"
-    property string cDividerStrong: isDay ? "#BFC8D0" : "#34414F"
-    property string cBtnBg:         isDay ? "#F4F6F8" : "#222B35"
-    property string cBtnBorder:     isDay ? "#BDC6CE" : "#3C4B5B"
-    property string cBtnPressed:    isDay ? "#D9EEF7" : "#1A3E52"
-    property string cText:          isDay ? "#49565E" : "#E8EEF2"
-    property string cTextSub:       isDay ? "#738088" : "#8FA0AE"
-    property string cAccent:        isDay ? "#00A4E4" : "#22B8EB"
-    property string cTeal:          isDay ? "#00B59A" : "#14D4B6"
-    property string cDanger:        isDay ? "#C93B3B" : "#EF5350"
+    // initialBrand is seeded by HomeScreen Loader onLoaded (and refreshed from disk in readBrandOnce())
+    property string initialBrand: "hyundai"
+    property string activeBrand: initialBrand
+    property bool isKia: activeBrand === "kia"
+
+    // Centralized palette (edit ui/Theme.js to change colors globally)
+    property var th: Theme.palette(isKia, isDay)
+    property string cBg:            th.bg
+    property string cTitleBg:       th.titleBg
+    property string cDivider:       th.divider
+    property string cDividerStrong: th.dividerStrong
+    property string cBtnBg:         th.btnBg
+    property string cBtnBorder:     th.btnBorder
+    property string cBtnPressed:    th.btnPressed
+    property string cText:          th.text
+    property string cTextSub:       th.textSub
+    property string cAccent:        th.accent
+    property string cAccentPressed: th.accentPressed
+    property string cTeal:          th.teal
+    property string cWarn:          th.warn
+    property string cDanger:        th.danger
 
     // Terminal surface colors
-    property string cTermBg:        "#0C1118"
-    property string cTermFg:        "#E2E8F0"
-    property string cKeyBg:         isDay ? "#F8FAFB" : "#222B35"
-    property string cKeyFuncBg:     isDay ? "#DFE5EA" : "#1B232C"
-    property string cKeyBorder:     isDay ? "#C6CFD6" : "#364453"
+    property string cTermBg:        th.termBg
+    property string cTermFg:        th.termFg
+    property string cKeyBg:         th.keyBg
+    property string cKeyFuncBg:     th.keyFuncBg
+    property string cKeyBorder:     th.keyBorder
 
     FontLoader {
         id: monoFont
@@ -52,7 +61,7 @@ Rectangle {
     property bool daemonOnline: false
     property bool shellAlive: false
     property int lastSeq: 0
-    property string screenHtml: "<span style=\"color:#64748b;\">Connecting to terminal daemon (127.0.0.1:8788)...</span>"
+    property string screenHtml: "<span style=\"color:" + th.termConnecting + ";\">Connecting to terminal daemon (127.0.0.1:8788)...</span>"
     property int termCols: 120
     property int termRows: 20
 
@@ -277,7 +286,18 @@ Rectangle {
         onTriggered: pollScreen(false)
     }
 
+    function readBrandOnce() {
+        var xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            var b = ("" + xhr.responseText).replace(/\s+/g, "").toLowerCase();
+            if (b === "kia" || b === "hyundai") initialBrand = b;
+        };
+        try { xhr.open("GET", "file:///rw_data/ioniqapp/brand", true); xhr.send(null); } catch (e) {}
+    }
+
     Component.onCompleted: {
+        readBrandOnce();
         resizePty();
         pollScreen(true);
     }
@@ -362,7 +382,7 @@ Rectangle {
             Rectangle {
                 width: 12; height: 12; radius: 6
                 anchors.verticalCenter: parent.verticalCenter
-                color: !daemonOnline ? cDanger : (shellAlive ? cTeal : "#F59E0B")
+                color: !daemonOnline ? cDanger : (shellAlive ? cTeal : cWarn)
             }
         }
 
@@ -477,7 +497,7 @@ Rectangle {
                 width: modelData.w
                 height: 48
                 radius: 9
-                color: qMa.pressed ? cBtnPressed : (modelData.accent ? cAccent : cKeyFuncBg)
+                color: qMa.pressed ? (modelData.accent ? cAccentPressed : cBtnPressed) : (modelData.accent ? cAccent : cKeyFuncBg)
                 border.color: modelData.accent ? cAccent : cKeyBorder
                 border.width: 1
                 Text {
@@ -648,7 +668,7 @@ Rectangle {
 
                 Rectangle {
                     width: 240; height: 44; radius: 8
-                    color: entMa.pressed ? "#0089C2" : cAccent
+                    color: entMa.pressed ? cAccentPressed : cAccent
                     Text {
                         anchors.centerIn: parent
                         text: "Enter"

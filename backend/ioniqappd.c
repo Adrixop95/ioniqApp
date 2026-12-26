@@ -713,8 +713,21 @@ static void handle_client(int cfd) {
             if (fscanf(sf, "%ld %ld", &cnt, &ts) < 1) { cnt = 0; ts = 0; }
             fclose(sf);
         }
-        char sbuf[128];
-        snprintf(sbuf, sizeof(sbuf), "{\"ok\":true,\"count\":%ld,\"ts\":%ld}", cnt, ts);
+        char brand[16] = "hyundai";
+        FILE *bf = fopen("/rw_data/ioniqapp/brand", "r");
+        if (bf) {
+            char raw_b[32] = "";
+            if (fgets(raw_b, sizeof(raw_b), bf)) {
+                size_t bl = strlen(raw_b);
+                while (bl > 0 && (raw_b[bl - 1] == '\n' || raw_b[bl - 1] == '\r' || raw_b[bl - 1] == ' ')) {
+                    raw_b[--bl] = '\0';
+                }
+                if (strcmp(raw_b, "kia") == 0) snprintf(brand, sizeof(brand), "kia");
+            }
+            fclose(bf);
+        }
+        char sbuf[160];
+        snprintf(sbuf, sizeof(sbuf), "{\"ok\":true,\"count\":%ld,\"ts\":%ld,\"brand\":\"%s\"}", cnt, ts, brand);
         send_json(cfd, 200, "OK", sbuf);
         return;
     }
@@ -773,6 +786,9 @@ static void handle_client(int cfd) {
         action = "set_lang";
     } else if (strcmp(path, "/api/settings/vehicle") == 0) {
         action = "set_vehicle";
+    } else if (strcmp(path, "/api/settings/brand") == 0) {
+        /* Manual vehicle brand/theme override: "auto" | "hyundai" | "kia" */
+        action = "set_brand";
     } else if (strcmp(path, "/api/confirm/enable") == 0) {
         action = "confirm_enable";
     } else if (strcmp(path, "/api/confirm/disable") == 0) {

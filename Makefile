@@ -43,8 +43,12 @@ check-abi: daemon termd qmlpatch autoheat
 	done
 
 icons: $(BUILD)
-	python3 ui/gen_icon.py $(BUILD)/icon_ioniq_control.png
-	python3 ui/gen_term_icon.py $(BUILD)/icon_ioniq_terminal.png
+	python3 ui/gen_icon.py --brand hyundai $(BUILD)/icon_ioniq_control_hyundai.png
+	python3 ui/gen_icon.py --brand kia $(BUILD)/icon_ioniq_control_kia.png
+	cp $(BUILD)/icon_ioniq_control_hyundai.png $(BUILD)/icon_ioniq_control.png
+	python3 ui/gen_term_icon.py --brand hyundai $(BUILD)/icon_ioniq_terminal_hyundai.png
+	python3 ui/gen_term_icon.py --brand kia $(BUILD)/icon_ioniq_terminal_kia.png
+	cp $(BUILD)/icon_ioniq_terminal_hyundai.png $(BUILD)/icon_ioniq_terminal.png
 	python3 ui/gen_bar_icons.py $(BUILD)/bar_precond.png $(BUILD)/bar_carplay.png
 
 # Optional offline QML patch test when an extracted rootfs is available locally
@@ -86,9 +90,9 @@ release: daemon termd qmlpatch autoheat check-abi check-i18n icons
 	cp ui/IoniqTerminalApp.qml $(STAGE)/ui/
 	cp ui/IoniqSplitPanel.qml $(STAGE)/ui/
 	cp ui/TouchKeyboard.qml $(STAGE)/ui/
-	cp ui/I18n.js ui/lang_*.js ui/Vehicle.js $(STAGE)/ui/
-	cp $(BUILD)/icon_ioniq_control.png $(STAGE)/ui/
-	cp $(BUILD)/icon_ioniq_terminal.png $(STAGE)/ui/
+	cp ui/I18n.js ui/Theme.js ui/lang_*.js ui/Vehicle.js $(STAGE)/ui/
+	cp $(BUILD)/icon_ioniq_control*.png $(STAGE)/ui/
+	cp $(BUILD)/icon_ioniq_terminal*.png $(STAGE)/ui/
 	cp $(BUILD)/bar_precond.png $(STAGE)/ui/
 	cp $(BUILD)/bar_carplay.png $(STAGE)/ui/
 	cp systemd/ioniqapp.service $(STAGE)/systemd/

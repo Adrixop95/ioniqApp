@@ -266,14 +266,7 @@ emit_saved_json() {
     ' "$SAVED_FILE" 2>/dev/null || printf '{"ok":true,"networks":[]}\n'
 }
 
-# Change one key in settings.conf and keep the others
-save_setting() {
-    mkdir -p "$BASE" 2>/dev/null || true
-    _others=$(grep -v "^$1=" "$SETTINGS_FILE" 2>/dev/null)
-    { printf '%s=%s\n' "$1" "$2"; [ -z "$_others" ] || printf '%s\n' "$_others"; } > "$SETTINGS_FILE"
-    chmod 644 "$SETTINGS_FILE" 2>/dev/null || true
-    chsmack -a '_' "$SETTINGS_FILE" 2>/dev/null || true
-}
+# save_setting() is provided by backend/ioniq-lang.sh (atomic rename, skips unchanged writes, preserves VEHICLE=).
 
 cmd_set_lang() {
     l=${IQ_LANG:-en}
@@ -308,6 +301,38 @@ cmd_set_vehicle() {
     sync 2>/dev/null || true
     log "set_vehicle: setting=$VEHICLE_SETTING detected=$VEHICLE_TYPE ev=$VEHICLE_EV"
     printf '{"ok":true,"vehicle":"%s","message":"%s"}\n' "$_v" "$(msg vehicle_set)"
+}
+
+# Handle POST /api/settings/brand (IQ_EXTRA = "auto" | "hyundai" | "kia"):
+# runs detect_brand() ONLY when manually switching back to "auto"; preserves VEHICLE= and LANG=.
+cmd_set_brand() {
+    b=${IQ_EXTRA:-auto}
+    is_brand_mode "$b" || {
+        printf '{"ok":false,"error":"invalid_brand","message":"%s"}\n' "$(msg brand_invalid)"
+        return
+    }
+    if [ "$b" = "auto" ]; then
+        _det=$(detect_brand)
+        save_setting DETECTED_BRAND "$_det"
+    else
+        _det=$(get_detected_brand)
+    fi
+    save_setting BRAND "$b"
+    case "$b" in
+        kia|hyundai) _act="$b" ;;
+        *) _act="$_det" ;;
+    esac
+    sync_brand_assets "$_act"
+    sync 2>/dev/null || true
+    if [ "$b" = "auto" ]; then
+        _lbl="Auto ($(brand_name))"
+    elif [ "$b" = "kia" ]; then
+        _lbl="Kia"
+    else
+        _lbl="Hyundai"
+    fi
+    printf '{"ok":true,"brand_mode":"%s","detected_brand":"%s","active_brand":"%s","message":"%s"}\n' \
+        "$b" "$_det" "$_act" "$(msg brand_set "$_lbl")"
 }
 
 # Refuse electric-only commands on other cars: require_ev || return
@@ -567,6 +592,8 @@ evpanel_is_bound() {
 fast_read_settings_and_vehicle() {
     CUR_LANG="en"
     VEHICLE_SETTING="auto"
+    CUR_BRAND_MODE="auto"
+    CUR_DET_BRAND="hyundai"
     if [ -r "$SETTINGS_FILE" ]; then
         while IFS='=' read -r _sk _sv || [ -n "${_sk:-}" ]; do
             strip_ws_var _sk
@@ -578,9 +605,19 @@ fast_read_settings_and_vehicle() {
                 VEHICLE)
                     case "$_sv" in ev|other) VEHICLE_SETTING="$_sv" ;; *) VEHICLE_SETTING="auto" ;; esac
                     ;;
+                BRAND)
+                    case "$_sv" in auto|hyundai|kia) CUR_BRAND_MODE="$_sv" ;; *) CUR_BRAND_MODE="auto" ;; esac
+                    ;;
+                DETECTED_BRAND)
+                    case "$_sv" in hyundai|kia) CUR_DET_BRAND="$_sv" ;; *) CUR_DET_BRAND="hyundai" ;; esac
+                    ;;
             esac
         done < "$SETTINGS_FILE"
     fi
+    case "$CUR_BRAND_MODE" in
+        kia|hyundai) CUR_ACT_BRAND="$CUR_BRAND_MODE" ;;
+        *) CUR_ACT_BRAND="$CUR_DET_BRAND" ;;
+    esac
 
     VEH_PITCH=""
     _et_live=""
@@ -2871,8 +2908,8 @@ run_mock() {
             jesc_var CP_ULTRA; jesc_var CP_USTYLE; jesc_var CP_DOCK; jesc_var CP_CORNERS
             jesc_var _m_ip; jesc_var ssh_cmd_m; jesc_var _m_mode; jesc_var _m_ssid
             jesc_var _m_bssid; jesc_var _m_sec; jesc_var _m_gw; jesc_var hn
-            printf '{"ok":true,"mock":true,"settings":{"lang":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":true,"autostart":%s,"service_enabled":true,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":false,"wiredboot":false,"hudshim_loaded":true,"hudshim_active":%s,"hudshim_enabled":true,"ap_ssid":"IONIQ6-CarPlay","reboot_pending":%s,"ev_soc":"","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":true,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":true,"iface":"wlan0","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"fe80::292:a5ff:fe5d:5b5e","mac":"00:92:a5:5d:5b:5e","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":1843200,"tx_bytes":4920110},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"CE_E.EUR.S5W_L.001.001.260128","car_type":"55","lcd_type":"4"}}\n' \
-                "$CUR_LANG" "$cf_en" "$cf_bd" "$T12_JSON" \
+            printf '{"ok":true,"mock":true,"settings":{"lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":true,"autostart":%s,"service_enabled":true,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":false,"wiredboot":false,"hudshim_loaded":true,"hudshim_active":%s,"hudshim_enabled":true,"ap_ssid":"IONIQ6-CarPlay","reboot_pending":%s,"ev_soc":"","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":true,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":true,"iface":"wlan0","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"fe80::292:a5ff:fe5d:5b5e","mac":"00:92:a5:5d:5b:5e","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":1843200,"tx_bytes":4920110},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"CE_E.EUR.S5W_L.001.001.260128","car_type":"55","lcd_type":"4"}}\n' \
+                "$CUR_LANG" "$CUR_BRAND_MODE" "$CUR_DET_BRAND" "$CUR_ACT_BRAND" "$cf_en" "$cf_bd" "$T12_JSON" \
                 "$cp_auto_b" "$cp_shim_b" "$cp_ap_b" "$cp_ap_b" "$cp_ap_b" "$cp_rb_b" "$CP_WMODE" "$CP_EVPACK" "$CP_EVPLUG" "$CP_ULTRA" "$CP_USTYLE" "$CP_ULTRA_READY" "$CP_SPLIT" "$CP_DOCK" "$CP_CORNERS" \
                 "$ssh_b" "$SSH_PORT" "$_m_ip" "$ssh_cmd_m" \
                 "$_m_mode" "$conn" "$_m_ssid" "$_m_bssid" \
@@ -3006,6 +3043,9 @@ run_mock() {
             ;;
         set_vehicle)
             cmd_set_vehicle
+            ;;
+        set_brand)
+            cmd_set_brand
             ;;
         confirm_enable)
             cmd_confirm_enable
@@ -3636,8 +3676,8 @@ cmd_status() {
     jesc_var wifi_state; jesc_var wifi_sec; jesc_var wifi_gw
     jesc_var hn; jesc_var fw_ver; jesc_var car_type; jesc_var lcd_type
 
-    printf '{"ok":true,"mock":false,"settings":{"lang":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":%s,"autostart":%s,"service_enabled":%s,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":%s,"wiredboot":%s,"hudshim_loaded":%s,"hudshim_active":%s,"hudshim_enabled":%s,"ap_ssid":"%s","reboot_pending":%s,"ev_soc":"%s","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":%s,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":%s,"iface":"%s","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"%s","mac":"%s","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":%s,"tx_bytes":%s},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"%s","car_type":"%s","lcd_type":"%s"}}\n' \
-        "$CUR_LANG" "$cf_en" "$cf_bd" "$T12_JSON" \
+    printf '{"ok":true,"mock":false,"settings":{"lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":%s,"autostart":%s,"service_enabled":%s,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":%s,"wiredboot":%s,"hudshim_loaded":%s,"hudshim_active":%s,"hudshim_enabled":%s,"ap_ssid":"%s","reboot_pending":%s,"ev_soc":"%s","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s"},"ssh":{"running":%s,"port":%d,"binary_present":%s,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":%s,"iface":"%s","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"%s","mac":"%s","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":%s,"tx_bytes":%s},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"%s","car_type":"%s","lcd_type":"%s"}}\n' \
+        "$CUR_LANG" "$CUR_BRAND_MODE" "$CUR_DET_BRAND" "$CUR_ACT_BRAND" "$cf_en" "$cf_bd" "$T12_JSON" \
         "$cp_installed" "$cp_autostart" "$cp_svc" "$cp_shim" "$cp_iap2bt" "$ap_active" "$cp_starting" "$cp_wiredboot" \
         "$cp_hud_loaded" "$cp_hud_active" "$cp_hud_enabled" "$ap_ssid" "$cp_reboot_pending" "$ev_soc" "$CP_WMODE" "$CP_EVPACK" "$CP_EVPLUG" "$CP_ULTRA" "$CP_USTYLE" "$CP_ULTRA_READY" "$CP_SPLIT" "$CP_DOCK" "$CP_CORNERS" \
         "$ssh_run" "$SSH_PORT" "$ssh_bin" "$ssh_ip" "$ssh_cmd" \
@@ -4519,6 +4559,7 @@ case "$ACTION" in
     system_reboot)         cmd_system_reboot ;;
     set_lang)              cmd_set_lang ;;
     set_vehicle)           cmd_set_vehicle ;;
+    set_brand)             cmd_set_brand ;;
     confirm_enable)        cmd_confirm_enable ;;
     confirm_disable)       cmd_confirm_disable ;;
     fastboot_enable)       cmd_fastboot_enable ;;

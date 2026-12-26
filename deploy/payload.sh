@@ -202,8 +202,18 @@ if has_marker uninstall-ioniqapp || has_marker uninstall-all || has_marker unins
         "$BB" sync 2>/dev/null || sync 2>/dev/null || true
         mount -o remount,ro / 2>/dev/null || true
     fi
+    # Resolve brand name BEFORE deleting /rw_data/ioniqapp
+    _UNINST_TOOLS="IONIQ Tools"
+    _UNINST_APP="IONIQ Control"
+    if [ -f /rw_data/ioniqapp/bin/ioniq-lang.sh ]; then
+        SETTINGS_FILE=/rw_data/ioniqapp/settings.conf
+        LANG_DIR=/rw_data/ioniqapp/bin
+        . /rw_data/ioniqapp/bin/ioniq-lang.sh
+        _UNINST_TOOLS=$(brand_tools_name)
+        _UNINST_APP=$(brand_app_name)
+    fi
     if [ "$COMBINED_UNINSTALL" != "1" ]; then
-        notify_popup "IONIQ Tools - Uninstalled" "IONIQ Control & Terminal removed cleanly (100% factory stock, no reboot needed)."
+        notify_popup "$_UNINST_TOOLS - Uninstalled" "$_UNINST_APP & Terminal removed cleanly (100% factory stock, no reboot needed)."
     fi
     rm -rf /rw_data/ioniqapp
     if [ "$COMBINED_UNINSTALL" != "1" ]; then
@@ -472,10 +482,24 @@ if [ "$DO_DEPLOY" = "1" ]; then
 
     chmod 755 /rw_data/ioniqapp/bin/* /rw_data/ioniqapp/qml/* 2>/dev/null || true
     chmod 644 /rw_data/ioniqapp/ui/* /rw_data/ioniqapp/qml/*/* 2>/dev/null || true
+
+    # Auto-detect Hyundai vs Kia ONCE on install while preserving VEHICLE=, LANG=, and manual BRAND=.
+    _INST_TOOLS="IONIQ Tools"
+    _INST_APP="IONIQ Control"
+    if [ -f /rw_data/ioniqapp/bin/ioniq-lang.sh ]; then
+        SETTINGS_FILE=/rw_data/ioniqapp/settings.conf
+        LANG_DIR=/rw_data/ioniqapp/bin
+        . /rw_data/ioniqapp/bin/ioniq-lang.sh
+        sync_brand_once
+        _INST_TOOLS=$(brand_tools_name)
+        _INST_APP=$(brand_app_name)
+        log "brand detected=$(get_detected_brand) mode=$(get_brand_mode) active=$(get_brand)"
+    fi
+
     printf '0\n' > /rw_data/ioniqapp/boot_attempts 2>/dev/null || true
     chmod 644 /rw_data/ioniqapp/boot_attempts 2>/dev/null || true
     if command -v chsmack >/dev/null 2>&1; then
-        for _p in /rw_data/ioniqapp /rw_data/ioniqapp/bin /rw_data/ioniqapp/ui /rw_data/ioniqapp/qml /rw_data/ioniqapp/home /rw_data/ioniqapp/boot_attempts /rw_data/ioniqapp/bin/* /rw_data/ioniqapp/ui/* /rw_data/ioniqapp/qml/* /rw_data/ioniqapp/qml/*/*; do
+        for _p in /rw_data/ioniqapp /rw_data/ioniqapp/bin /rw_data/ioniqapp/ui /rw_data/ioniqapp/qml /rw_data/ioniqapp/home /rw_data/ioniqapp/boot_attempts /rw_data/ioniqapp/brand /rw_data/ioniqapp/settings.conf /rw_data/ioniqapp/bin/* /rw_data/ioniqapp/ui/* /rw_data/ioniqapp/qml/* /rw_data/ioniqapp/qml/*/*; do
             [ -e "$_p" ] && chsmack -a '_' "$_p" 2>/dev/null || true
         done
     fi
@@ -549,7 +573,7 @@ if [ "$DO_DEPLOY" = "1" ]; then
         log "$_skip_msg"
         printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo 0)" "$_skip_msg" >> "$usb_root/INSTALL.log" 2>/dev/null || true
         usb_fsync "$LOG" "$usb_root/INSTALL.log" "$usb_root/deploy-all.done" "$usb_root"
-        notify_popup "IONIQ Tools - Installed" "IONIQ Tools started live; wireless CarPlay/AA skipped (preflight refused — see INSTALL.log)."
+        notify_popup "$_INST_TOOLS - Installed" "$_INST_TOOLS started live; wireless CarPlay/AA skipped (preflight refused — see INSTALL.log)."
         exit 0
     fi
 
@@ -571,7 +595,7 @@ if [ "$DO_DEPLOY" = "1" ]; then
     log "daemon health: $health"
     pkill -x AppHomeScreen 2>/dev/null || true
     pkill -x Statusbar 2>/dev/null || true
-    notify_popup "IONIQ Tools - Installed" "IONIQ Control & Terminal installed live! Unplug USB stick and swipe to last Home page."
+    notify_popup "$_INST_TOOLS - Installed" "$_INST_APP & Terminal installed live! Unplug USB stick and swipe to last Home page."
     log "DONE: IONIQ Tools installed & Home Screen reloaded (no reboot needed; collect-ioniqapp armed)"
     cat /tmp/ioniqapp-boot.log >> "$LOG" 2>/dev/null || true
     "$BB" sync 2>/dev/null || sync 2>/dev/null || true

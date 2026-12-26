@@ -1,6 +1,7 @@
 import QtQuick 2.3
 import "I18n.js" as I18n
 import "Vehicle.js" as Vehicle
+import "Theme.js" as Theme
 
 /*
  * TouchKeyboard.qml - OOTB Hyundai Gen5W eco3.0 styled automotive touch keyboard (1920x720).
@@ -15,17 +16,21 @@ Rectangle {
     property bool smallScreen: false
     function fs(px) { return Vehicle.fontSize(px, smallScreen); }
 
-    property string cBg:          isDay ? "#EAEEF1" : "#151B22"
-    property string cBorder:      isDay ? "#C2CCD3" : "#2D3946"
-    property string cKeyBg:       isDay ? "#F8FAFB" : "#222B35"
-    property string cKeyBorder:   isDay ? "#C6CFD6" : "#364453"
-    property string cKeyFuncBg:   isDay ? "#DFE5EA" : "#1B232C"
-    property string cKeyPressed:  isDay ? "#CFEFF9" : "#16465C"
-    property string cKeyPressBdr: "#00A8E8"
-    property string cText:        isDay ? "#3E4A52" : "#E8EEF2"
-    property string cTextSub:     isDay ? "#6E7C85" : "#8FA0AE"
-    property string cAccent:      isDay ? "#00A4E4" : "#22B8EB"
-    property string cInputBg:     isDay ? "#FFFFFF" : "#0F141A"
+    property bool isKia: false
+    property var th: Theme.palette(isKia, isDay)
+    property string cBg:            th.kbBg
+    property string cBorder:        th.kbBorder
+    property string cKeyBg:         th.keyBg
+    property string cKeyBorder:     th.keyBorder
+    property string cKeyFuncBg:     th.keyFuncBg
+    property string cKeyPressed:    th.kbKeyPressed
+    property string cKeyPressBdr:   th.kbKeyPressBdr
+    property string cText:          th.text
+    property string cTextSub:       th.textSub
+    property string cAccent:        th.accent
+    property string cAccentPressed: th.accentPressed
+    property string cWarn:          th.warn
+    property string cInputBg:       th.kbInputBg
 
     color: cBg
     border.color: cBorder
@@ -202,7 +207,7 @@ Rectangle {
                     text: (kbRoot.minLength > 0 && kbRoot.text.length > 0 && kbRoot.text.length < kbRoot.minLength)
                           ? (kbRoot.text.length + "/" + kbRoot.minLength + "+")
                           : (kbRoot.text.length + "/" + kbRoot.maxLength)
-                    color: (kbRoot.text.length > 0 && !kbRoot.isValidInput()) ? "#D97706" : cTextSub
+                    color: (kbRoot.text.length > 0 && !kbRoot.isValidInput()) ? cWarn : cTextSub
                     font.family: "HKMC_FONT_R"
                     font.pixelSize: fs(20)
                 }
@@ -473,7 +478,7 @@ Rectangle {
                 height: 76
                 radius: 10
                 property bool canOk: kbRoot.isValidInput()
-                color: !canOk ? cKeyFuncBg : (okMa.pressed ? "#0089C2" : cAccent)
+                color: !canOk ? cKeyFuncBg : (okMa.pressed ? cAccentPressed : cAccent)
                 border.color: canOk ? cAccent : cKeyBorder
                 border.width: 1
                 Text {

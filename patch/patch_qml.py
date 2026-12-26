@@ -180,6 +180,7 @@ def patch_menu_page(src, ui_base="file:///rw_data/ioniqapp/ui"):
         (
             "    property var pageModel\n"
             "    property bool enableIoniqControlTile: false\n"
+            "    property string ioniqBrand: \"hyundai\"\n"
             "    property int ioniqControlSlot: -1\n"
             "    property int ioniqTermSlot: -1\n"
             "    function recomputeIoniqSlots() {\n"
@@ -247,7 +248,7 @@ def patch_menu_page(src, ui_base="file:///rw_data/ioniqapp/ui"):
                 width: 99
                 height: 99
                 smooth: true
-                source: itemContent.isTermTile ? "{ui_base}/icon_ioniq_terminal.png" : "{ui_base}/icon_ioniq_control.png"
+                source: itemContent.isTermTile ? (root.ioniqBrand === "kia" ? "{ui_base}/icon_ioniq_terminal_kia.png" : "{ui_base}/icon_ioniq_terminal_hyundai.png") : (root.ioniqBrand === "kia" ? "{ui_base}/icon_ioniq_control_kia.png" : "{ui_base}/icon_ioniq_control_hyundai.png")
             }}
 
             QText {{
@@ -261,7 +262,7 @@ def patch_menu_page(src, ui_base="file:///rw_data/ioniqapp/ui"):
                 font.pixelSize: 39
                 lineHeightMode: Text.FixedHeight
                 lineHeight: 39
-                text: itemContent.isTermTile ? "Terminal" : "IONIQ Control"
+                text: itemContent.isTermTile ? "Terminal" : (root.ioniqBrand === "kia" ? "Kia Control" : "IONIQ Control")
             }}
 
             MouseArea {{
@@ -294,8 +295,19 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "QRootScreen {\n"
             "    property bool ioniqControlOpen: false\n"
             "    property bool ioniqTerminalOpen: false\n"
+            "    property string ioniqHomeBrand: \"hyundai\"\n"
             "    property int ioniqStarLastCount: -1\n"
             "    property double ioniqBgTransitionTs: 0\n"
+            "    function ioniqRefreshBrand() {{\n"
+            "        var xhr = new XMLHttpRequest()\n"
+            "        xhr.onreadystatechange = function() {{\n"
+            "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
+            "            var b = (\"\" + xhr.responseText).replace(/\\s+/g, \"\").toLowerCase()\n"
+            "            if (b === \"kia\" || b === \"hyundai\") ioniqHomeBrand = b\n"
+            "        }}\n"
+            "        try {{ xhr.open(\"GET\", \"file:///rw_data/ioniqapp/brand\", true); xhr.send(null) }} catch (e) {{}}\n"
+            "    }}\n"
+            "    onIoniqControlOpenChanged: {{ if (!ioniqControlOpen) ioniqRefreshBrand() }}\n"
             "    function ioniqCountEmptySlots(p) {\n"
             "        var m = getPageDisplayListModel(p);\n"
             "        if (!m) return 0;\n"
@@ -320,6 +332,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
         (
             "                    pageIndex: allMenuIndex\n"
             "                    enableIoniqControlTile: (allMenuIndex === totalPagesNormalMode - 1)\n"
+            "                    ioniqBrand: ioniqHomeBrand\n"
         ),
         3,
         "QHMI_HomeScreenMain_Advanced.pageIndex",
@@ -389,6 +402,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
         active: ioniqControlOpen
         visible: ioniqControlOpen
         source: ioniqControlOpen ? "{ui_base}/IoniqControlApp.qml" : ""
+        onLoaded: {{ if (item && typeof item.initialBrand !== "undefined") item.initialBrand = ioniqHomeBrand }}
     }}
 
     Connections {{
@@ -404,6 +418,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
         active: ioniqTerminalOpen
         visible: ioniqTerminalOpen
         source: ioniqTerminalOpen ? "{ui_base}/IoniqTerminalApp.qml" : ""
+        onLoaded: {{ if (item && typeof item.initialBrand !== "undefined") item.initialBrand = ioniqHomeBrand }}
     }}
 
     Connections {{
@@ -426,6 +441,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             try {{
                 var d = JSON.parse(xhr.responseText)
                 if (!d || !d.ok) return
+                if (d.brand === "kia" || d.brand === "hyundai") ioniqHomeBrand = d.brand
                 var cnt = parseInt(d.count, 10)
                 var ts = parseInt(d.ts, 10)
                 if (isNaN(cnt)) return
@@ -455,6 +471,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
         triggeredOnStart: true
         running: !ioniqControlOpen && !ioniqTerminalOpen && !(typeof AppHomeModel !== "undefined" && AppHomeModel.isAtOtherApp)
         onTriggered: ioniqCheckStarKey()
+        Component.onCompleted: ioniqRefreshBrand()
     }}
 
     Canvas {{

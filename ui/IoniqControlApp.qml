@@ -2,6 +2,7 @@ import QtQuick 2.3
 import HMIEVENTS 1.0
 import "I18n.js" as I18n
 import "Vehicle.js" as Vehicle
+import "Theme.js" as Theme
 
 /*
  * IoniqControlApp.qml - Native OOTB Hyundai Gen5W eco3.0 styled app (1920x720, Qt 5.4).
@@ -28,28 +29,43 @@ Rectangle {
         return I18n.translate(appLang, text, Array.prototype.slice.call(arguments, 1));
     }
 
-    // Authentic Hyundai Gen5W eco3.0 Day & Night Color Tokens
-    property string cBg:            isDay ? "#F1F3F5" : "#14191F"
-    property string cTitleBg:       isDay ? "#EAECEF" : "#1B222A"
-    property string cRailBg:        isDay ? "#ECEFF2" : "#171D24"
-    property string cRailActiveBg:  isDay ? "#E2F2F8" : "#162A36"
-    property string cRowPressed:    isDay ? "#DCEEF6" : "#1C3240"
-    property string cCardBg:        isDay ? "#F8FAFB" : "#1C242D"
-    property string cDivider:       isDay ? "#CFD6DC" : "#2B3540"
-    property string cDividerStrong: isDay ? "#BFC8D0" : "#34414F"
-    property string cBtnBg:         isDay ? "#F4F6F8" : "#222B35"
-    property string cBtnBorder:     isDay ? "#BDC6CE" : "#3C4B5B"
-    property string cBtnPressed:    isDay ? "#D9EEF7" : "#1A3E52"
-    property string cText:          isDay ? "#49565E" : "#E8EEF2"
-    property string cTextStrong:    isDay ? "#333F47" : "#FFFFFF"
-    property string cTextSub:       isDay ? "#738088" : "#8FA0AE"
-    property string cAccent:        isDay ? "#00A4E4" : "#22B8EB"
-    property string cTeal:          isDay ? "#00B59A" : "#14D4B6"
-    property string cWarn:          isDay ? "#D97706" : "#F59E0B"
-    property string cDanger:        isDay ? "#C93B3B" : "#EF5350"
-    property string cSwitchOff:     isDay ? "#C4CDD4" : "#3A4652"
-    property string cToastBg:       isDay ? "#34414A" : "#243240"
-    property string cToastErrBg:    isDay ? "#9B2C2C" : "#7F1D1D"
+    // Automatic & manually overridable vehicle brand/theme (Hyundai Day/Night vs Kia Neon Dark).
+    // Precedence: manual brandMode override -> cached detectedBrand -> initialBrand (seeded by Home).
+    property string initialBrand: "hyundai"
+    property string brandMode: "auto"
+    property string detectedBrand: ""
+    property string activeBrand: (brandMode === "kia" || brandMode === "hyundai")
+                                 ? brandMode
+                                 : (detectedBrand.length ? detectedBrand : initialBrand)
+    property bool isKia: activeBrand === "kia"
+    property string brandAppName: isKia ? "Kia Control" : "IONIQ Control"
+    property string brandName: isKia ? "Kia" : "Hyundai"
+    property string brandConnect: isKia ? "Kia Connect" : "Bluelink"
+
+    // Centralized Hyundai/Kia color tokens (edit ui/Theme.js to retheme all QML surfaces).
+    property var th: Theme.palette(isKia, isDay)
+    property string cBg:            th.bg
+    property string cTitleBg:       th.titleBg
+    property string cRailBg:        th.railBg
+    property string cRailActiveBg:  th.railActiveBg
+    property string cRowPressed:    th.rowPressed
+    property string cCardBg:        th.cardBg
+    property string cDivider:       th.divider
+    property string cDividerStrong: th.dividerStrong
+    property string cBtnBg:         th.btnBg
+    property string cBtnBorder:     th.btnBorder
+    property string cBtnPressed:    th.btnPressed
+    property string cText:          th.text
+    property string cTextStrong:    th.textStrong
+    property string cTextSub:       th.textSub
+    property string cAccent:        th.accent
+    property string cAccentPressed: th.accentPressed
+    property string cTeal:          th.teal
+    property string cWarn:          th.warn
+    property string cDanger:        th.danger
+    property string cSwitchOff:     th.switchOff
+    property string cToastBg:       th.toastBg
+    property string cToastErrBg:    th.toastErrBg
 
     color: cBg
 
@@ -464,8 +480,16 @@ Rectangle {
                 }
             }
             mockMode = !!d.mock;
-            if (d.settings && d.settings.lang) {
-                appLang = I18n.isSupported(d.settings.lang) ? d.settings.lang : "en";
+            if (d.settings) {
+                if (d.settings.lang) {
+                    appLang = I18n.isSupported(d.settings.lang) ? d.settings.lang : "en";
+                }
+                if (d.settings.brand_mode === "auto" || d.settings.brand_mode === "hyundai" || d.settings.brand_mode === "kia") {
+                    brandMode = d.settings.brand_mode;
+                }
+                if (d.settings.detected_brand === "hyundai" || d.settings.detected_brand === "kia") {
+                    detectedBrand = d.settings.detected_brand;
+                }
             }
             if (d.confirm) {
                 confirmSkipEnabled = !!d.confirm.skip_enabled;
@@ -698,6 +722,36 @@ Rectangle {
             null,
             tr("Language set to English.")
         );
+    }
+
+    function setBrandMode(mode) {
+        if (busy || (mode !== "auto" && mode !== "hyundai" && mode !== "kia")) return;
+        brandMode = mode;
+        runAction(
+            tr("Updating brand theme..."),
+            "/api/settings/brand",
+            "extra=" + encodeURIComponent(mode),
+            function(err, d) {
+                if (!err && d && d.ok) {
+                    if (d.brand_mode === "auto" || d.brand_mode === "hyundai" || d.brand_mode === "kia") {
+                        brandMode = d.brand_mode;
+                    }
+                    if (d.detected_brand === "hyundai" || d.detected_brand === "kia") {
+                        detectedBrand = d.detected_brand;
+                    }
+                }
+            }
+        );
+    }
+
+    function readBrandFallback() {
+        var xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            var b = ("" + xhr.responseText).replace(/\s+/g, "").toLowerCase();
+            if (b === "kia" || b === "hyundai") initialBrand = b;
+        };
+        try { xhr.open("GET", "file:///rw_data/ioniqapp/brand", true); xhr.send(null); } catch (e) {}
     }
 
     function scanWifi() {
@@ -1107,12 +1161,12 @@ Rectangle {
     }
 
     function starActionDesc(m) {
-        if (m === "control") return tr("Opens IONIQ Control (set ★ to Home in car Settings)");
+        if (m === "control") return tr("Opens %1 (set ★ to Home in car Settings)", brandAppName);
         if (m === "carplay") return tr("Jumps to Apple CarPlay or Android Auto");
         if (m === "precond") return tr("Toggles battery pre-conditioning with native pop-up");
         if (m === "sli") return tr("Sends Speed Limit Info (ISLA mute) pulse + pop-up");
         if (m === "script") return tr("Runs star.sh from /rw_data/ioniqapp or USB stick");
-        return tr("Off — stock Hyundai setting only");
+        return tr("Off — stock %1 setting only", brandName);
     }
 
     function sliModeLabel(m) {
@@ -1557,7 +1611,7 @@ Rectangle {
         }
         if (key === "rc_log") {
             return {
-                title: tr("Bluelink Remote Climate Log"),
+                title: tr("%1 Remote Climate Log", brandConnect),
                 summary: tr("Records Bluelink TmsRemoteApp climate requests, CAN 0x4A2 HVAC frames, and duration extensions to remote-climate.log for diagnostics."),
                 options: [
                     { name: tr("ON"), desc: tr("Logs remote climate start/stop events and HVAC state transitions (viewable under Tools & Logs).") },
@@ -1831,6 +1885,7 @@ Rectangle {
     }
 
     Component.onCompleted: {
+        readBrandFallback();
         fetchStatus(true);
         fetchSavedWifi();
     }
@@ -1927,7 +1982,7 @@ Rectangle {
         // Centered OEM Bold Title
         Text {
             anchors.centerIn: parent
-            text: "IONIQ Control"
+            text: brandAppName
             color: cText
             font.family: "HKMC_FONT_B"
             font.pixelSize: 42
@@ -1968,7 +2023,7 @@ Rectangle {
         Rectangle {
             x: 0; y: 90; width: 1920; height: 8
             gradient: Gradient {
-                GradientStop { position: 0.0; color: isDay ? "#18000000" : "#40000000" }
+                GradientStop { position: 0.0; color: th.titleShadow }
                 GradientStop { position: 1.0; color: "#00000000" }
             }
         }
@@ -1990,7 +2045,7 @@ Rectangle {
             Repeater {
                 model: [
                     { title: "CarPlay & SSH", sub: tr("Wireless, OTA & boot") },
-                    { title: tr("Climate"), sub: tr("Auto-heat & Bluelink") },
+                    { title: tr("Climate"), sub: tr("Auto-heat & %1", brandConnect) },
                     { title: tr("Vehicle & Controls"), sub: evFeatures ? tr("Precond., buttons, bar") : tr("Buttons, SLI & bar") },
                     { title: tr("Wi-Fi Details"), sub: tr("IP, signal & channel") },
                     { title: tr("Wi-Fi Networks"), sub: tr("Scan & connect") },
@@ -2108,7 +2163,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.right: parent.right; anchors.rightMargin: 26
                 text: "OK"
-                color: "#7DD3FC"
+                color: th.toastOk
                 font.family: "HKMC_FONT_B"
                 font.pixelSize: fs(24)
             }
@@ -3239,8 +3294,8 @@ Rectangle {
                         }
                         Text {
                             text: otaEnabled
-                                  ? (tr("Blocked (client: %1) — Bluelink & SOS unaffected", otaClientState))
-                                  : tr("OTA allowed — Bluelink & SOS are never touched")
+                                  ? (tr("Blocked (client: %1) — %2 & SOS unaffected", otaClientState, brandConnect))
+                                  : tr("OTA allowed — %1 & SOS are never touched", brandConnect)
                             color: otaEnabled ? cTeal : cTextSub
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: fs(20)
@@ -3297,7 +3352,7 @@ Rectangle {
                                 runAction(
                                     tr("Enabling OTA block..."),
                                     "/api/ota/enable", "", null,
-                                    tr("OTA updates blocked (Bluelink & SOS unaffected).")
+                                    tr("OTA updates blocked (%1 & SOS unaffected).", brandConnect)
                                 );
                             }
                         }
@@ -3711,7 +3766,7 @@ Rectangle {
                         Repeater {
                             model: [
                                 { title: tr("Ignition & °C") },
-                                { title: tr("Bluelink Climate") }
+                                { title: tr("%1 Climate", brandConnect) }
                             ]
                             delegate: Rectangle {
                                 width: 290; height: 48; radius: 12
@@ -4306,7 +4361,7 @@ Rectangle {
                                           ? tr("Always — fresh-air fan only on every start (A/C & heater off unless Defrost)")
                                           : (rcVentOnly === "smart"
                                              ? tr("Smart — Max Heating runs Vent-Only when warm (≥ Seat Cool °C); Normal & Max Cool unchanged")
-                                             : tr("Off — standard Bluelink A/C cooling and cabin heating"))
+                                             : tr("Off — standard %1 A/C cooling and cabin heating", brandConnect))
                                     color: rcVentOnly !== "off" ? cAccent : cTextSub
                                     font.family: "HKMC_FONT_R"
                                     font.pixelSize: fs(19)
@@ -4477,8 +4532,8 @@ Rectangle {
                                     text: rcSeats === "auto"
                                           ? tr("Auto (< %1°C) — uses your Driver & Passenger temperature thresholds", Math.max(ahDrvT1, ahPasT1))
                                           : (rcSeats !== "off"
-                                             ? (tr("Auto-heats front seats (level %1) on cold Bluelink start", seatLevelLabel(rcSeats)))
-                                             : tr("Off — leave Bluelink remote seat heating off"))
+                                             ? (tr("Auto-heats front seats (level %1) on cold %2 start", seatLevelLabel(rcSeats), brandConnect))
+                                             : tr("Off — leave %1 remote seat heating off", brandConnect))
                                     color: rcSeats !== "off" ? cAccent : cTextSub
                                     font.family: "HKMC_FONT_R"
                                     font.pixelSize: fs(19)
@@ -4786,7 +4841,7 @@ Rectangle {
                                 spacing: 3
 
                                 Text {
-                                    text: tr("Bluelink Remote Climate Log")
+                                    text: tr("%1 Remote Climate Log", brandConnect)
                                     color: cTextStrong
                                     font.family: "HKMC_FONT_R"
                                     font.pixelSize: 29
@@ -4795,7 +4850,7 @@ Rectangle {
                                 Text {
                                     text: rcLogEnabled
                                           ? tr("Active — logs TmsRemoteApp requests & 0x4A2 frames in remote-climate.log")
-                                          : tr("Off — enable to inspect Bluelink remote climate events")
+                                          : tr("Off — enable to inspect %1 remote climate events", brandConnect)
                                     color: cTextSub
                                     font.family: "HKMC_FONT_R"
                                     font.pixelSize: fs(20)
@@ -4920,7 +4975,7 @@ Rectangle {
                         width: parent.width
                         text: appRoot.climateSubTab === 0
                               ? tr("Ignition auto-heat triggers once per cold startup based on outside temperature and live door boarding without overriding manual changes.")
-                              : tr("Smart Vent-Only flushes hot summer cabin air with fresh outside air (A/C & PTC off) on mild Bluelink starts while keeping Max Cooling (LO) A/C and winter heating active.")
+                              : tr("Smart Vent-Only flushes hot summer cabin air with fresh outside air (A/C & PTC off) on mild %1 starts while keeping Max Cooling (LO) A/C and winter heating active.", brandConnect)
                         color: cText
                         font.family: "HKMC_FONT_R"
                         font.pixelSize: fs(20)
@@ -5250,7 +5305,7 @@ Rectangle {
                                       ? (statusBarBound
                                          ? tr("Active — CarPlay & Battery icons bound in top status bar")
                                          : tr("Enabled — active on next app launch or reboot"))
-                                      : tr("Disabled — stock Hyundai status bar")
+                                      : tr("Disabled — stock %1 status bar", brandName)
                                 color: statusBarEnabled ? cAccent : cTextSub
                                 font.family: "HKMC_FONT_R"
                                 font.pixelSize: fs(20)
@@ -5893,7 +5948,7 @@ Rectangle {
 
                         Rectangle {
                             width: 215; height: 58; radius: 12
-                            color: scanMa.pressed ? "#0089C2" : cAccent
+                            color: scanMa.pressed ? cAccentPressed : cAccent
                             Text {
                                 anchors.centerIn: parent
                                 text: scanInProgress ? tr("Scanning...") : tr("Scan")
@@ -5947,7 +6002,7 @@ Rectangle {
                         anchors.right: parent.right; anchors.rightMargin: 20
                         anchors.verticalCenter: parent.verticalCenter
                         width: 340; height: 64; radius: 12
-                        color: stopApScanMa.pressed ? "#0089C2" : cAccent
+                        color: stopApScanMa.pressed ? cAccentPressed : cAccent
                         Text {
                             anchors.centerIn: parent
                             text: tr("Pause AP & Scan Wi-Fi")
@@ -6454,7 +6509,7 @@ Rectangle {
 
                             Rectangle {
                                 width: 218; height: 48; radius: 10
-                                color: logExpMa.pressed ? "#0089C2" : cAccent
+                                color: logExpMa.pressed ? cAccentPressed : cAccent
                                 Text { anchors.centerIn: parent; text: tr("Export All to USB"); color: "#FFFFFF"; font.family: "HKMC_FONT_B"; font.pixelSize: fs(21); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16 }
                                 MouseArea {
                                     id: logExpMa; anchors.fill: parent
@@ -6664,7 +6719,7 @@ Rectangle {
                             anchors.right: parent.right; anchors.rightMargin: 32
                             anchors.verticalCenter: parent.verticalCenter
                             height: 58; radius: 14
-                            color: canExpMa.pressed ? "#0089C2" : cAccent
+                            color: canExpMa.pressed ? cAccentPressed : cAccent
                             Text {
                                 anchors.centerIn: parent
                                 text: tr("Export CAN Captures & Logs to USB")
@@ -6897,7 +6952,7 @@ Rectangle {
                             anchors.right: parent.right; anchors.rightMargin: 18
                             anchors.verticalCenter: parent.verticalCenter
                             width: 240; height: 64; radius: 12
-                            color: selectedUsbPath.length ? (usbExecMa.pressed ? "#0089C2" : cAccent) : cSwitchOff
+                            color: selectedUsbPath.length ? (usbExecMa.pressed ? cAccentPressed : cAccent) : cSwitchOff
                             Text {
                                 anchors.centerIn: parent
                                 text: tr("Run as root")
@@ -7160,7 +7215,7 @@ Rectangle {
 
                         Rectangle {
                             width: (parent.width - 24) * 0.44; height: 62; radius: 14
-                            color: blUsbMa.pressed ? "#0089C2" : cAccent
+                            color: blUsbMa.pressed ? cAccentPressed : cAccent
                             Text {
                                 anchors.centerIn: parent
                                 text: tr("Import USB .mp4")
@@ -7426,7 +7481,7 @@ Rectangle {
                             height: 32; verticalAlignment: Text.AlignVCenter
                         }
                         Text {
-                            text: "IONIQ Control v2.8  ·  " + (sysFwVersion ? sysFwVersion : "Gen5W_L") + "  ·  Host: " + sysHostname
+                            text: brandAppName + " v2.8  ·  " + (sysFwVersion ? sysFwVersion : "Gen5W_L") + "  ·  Host: " + sysHostname
                             color: cTextSub
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: fs(23)
@@ -7435,7 +7490,7 @@ Rectangle {
                             fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
                         }
                         Text {
-                            text: tr("Active theme: %1", isDay ? tr("Day (automatic)") : tr("Night (automatic)")) + "  ·  Backend: " + (backendOnline ? "127.0.0.1:8787 OK" : "Offline")
+                            text: tr("Active theme: %1", isKia ? tr("Kia Dark (neon)") : (isDay ? tr("Day (automatic)") : tr("Night (automatic)"))) + "  ·  Backend: " + (backendOnline ? "127.0.0.1:8787 OK" : "Offline")
                             color: cTextSub
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: fs(22)
@@ -7472,12 +7527,74 @@ Rectangle {
 
                     Text {
                         width: parent.width
-                        text: tr("Select the display language for IONIQ Control.\n\nYour preference is saved in /rw_data/ioniqapp/settings.conf, applies immediately to all screens and the touch keyboard, and persists across reboots.")
+                        text: tr("Select the display language for %1.\n\nYour preference is saved in /rw_data/ioniqapp/settings.conf, applies immediately to all screens and the touch keyboard, and persists across reboots.", brandAppName)
                         color: cText
                         font.family: "HKMC_FONT_R"
                         font.pixelSize: fs(23)
                         lineHeightMode: Text.FixedHeight; lineHeight: 37
                         wrapMode: Text.WordWrap
+                    }
+
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: cDividerStrong
+                    }
+
+                    Text {
+                        text: tr("Vehicle Brand & Theme")
+                        color: cTextStrong
+                        font.family: "HKMC_FONT_B"
+                        font.pixelSize: fs(26)
+                    }
+
+                    Text {
+                        width: parent.width
+                        text: brandMode === "auto"
+                              ? tr("Auto-detected: %1", (detectedBrand.length ? detectedBrand : initialBrand) === "kia" ? "Kia (Neon Dark)" : "Hyundai (Day / Night)")
+                              : (brandMode === "kia"
+                                 ? tr("Manual override: Kia (Neon Dark)")
+                                 : tr("Manual override: Hyundai (Day / Night)"))
+                        color: cAccent
+                        font.family: "HKMC_FONT_R"
+                        font.pixelSize: fs(20)
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: 10
+
+                        Repeater {
+                            model: [
+                                { val: "auto",    label: tr("Auto|brand") },
+                                { val: "hyundai", label: "Hyundai" },
+                                { val: "kia",     label: "Kia" }
+                            ]
+                            delegate: Rectangle {
+                                width: (parent.width - 20) / 3
+                                height: 56
+                                radius: 12
+                                property bool sel: appRoot.brandMode === modelData.val
+                                color: sel ? cAccent : (brandMa.pressed ? cBtnPressed : cBtnBg)
+                                border.color: sel ? cAccent : cBtnBorder
+                                border.width: 1
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: parent.sel ? "#FFFFFF" : cText
+                                    font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                    font.pixelSize: fs(23)
+                                }
+
+                                MouseArea {
+                                    id: brandMa
+                                    anchors.fill: parent
+                                    onClicked: { playBeep(); setBrandMode(modelData.val); }
+                                }
+                            }
+                        }
                     }
 
                     Text {
@@ -7506,7 +7623,7 @@ Rectangle {
     Rectangle {
         visible: kbVisible
         anchors.fill: parent
-        color: isDay ? "#99202830" : "#B8000000"
+        color: th.scrimKb
         z: 200
 
         MouseArea {
@@ -7517,6 +7634,7 @@ Rectangle {
         TouchKeyboard {
             id: touchKb
             isDay: appRoot.isDay
+            isKia: appRoot.isKia
             lang: appRoot.appLang
             smallScreen: appRoot.smallScreen
             x: 36; y: 104
@@ -7563,7 +7681,7 @@ Rectangle {
     Rectangle {
         visible: ultraModalVisible
         anchors.fill: parent
-        color: isDay ? "#88202830" : "#B8000000"
+        color: th.scrimModal
         z: 255
 
         MouseArea { anchors.fill: parent; onClicked: {} }
@@ -7626,7 +7744,7 @@ Rectangle {
                     width: parent.width
                     text: "• " + tr("On iPhone: Settings → General → CarPlay → select your car → Forget This Car.") + "\n" +
                           "• " + tr("Delete the Bluetooth pairing on both the car and iPhone, then pair again once.") + "\n" +
-                          "• " + tr("You can switch back to Classic or Apps anytime in IONIQ Control.")
+                          "• " + tr("You can switch back to Classic or Apps anytime in %1.", brandAppName)
                     color: cText
                     font.family: "HKMC_FONT_R"; font.pixelSize: fs(21)
                     lineHeightMode: Text.FixedHeight; lineHeight: 32
@@ -7675,7 +7793,7 @@ Rectangle {
     Rectangle {
         visible: rebootModalVisible
         anchors.fill: parent
-        color: isDay ? "#88202830" : "#B8000000"
+        color: th.scrimModal
         z: 250
 
         MouseArea { anchors.fill: parent; onClicked: {} }
@@ -7748,7 +7866,7 @@ Rectangle {
     Rectangle {
         visible: busy
         anchors.fill: parent
-        color: isDay ? "#77202830" : "#A0000000"
+        color: th.scrimBusy
         z: 300
 
         MouseArea { anchors.fill: parent; onClicked: {} }

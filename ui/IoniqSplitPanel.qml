@@ -7,6 +7,7 @@
 // would load conflicting libssl inside AppNavi when Navigation hosts the split screen).
 import QtQuick 2.0
 import "../../../../rw_data/ioniqapp/ui/I18n.js" as I18n
+import "../../../../rw_data/ioniqapp/ui/Theme.js" as Theme
 
 Item {
     id: root
@@ -29,12 +30,15 @@ Item {
                        : (typeof ElectricityUseWidgetModelAW !== "undefined")
                          ? ElectricityUseWidgetModelAW.isDayLightTheme
                          : omDay
-    property color ink: day ? "#26363c" : "#e6edf2"
-    property color soft: day ? "#62797f" : "#b6c1c8"
-    property color mark: day ? "#7f9198" : "#8fa1ad"
-    property color into: day ? "#0b7f92" : "#4fd3e0"
-    property color plate: day ? "#12000000" : "#14ffffff"
-    property color line: day ? "#30000000" : "#30ffffff"
+    // Dual-brand palette: Kia stays always-dark neon purple; Hyundai follows split-screen day/night
+    property bool isKia: false
+    property var th: Theme.palette(isKia, day)
+    property color ink: th.splitInk
+    property color soft: th.splitSoft
+    property color mark: th.splitMark
+    property color into: th.splitInto
+    property color plate: th.splitPlate
+    property color line: th.splitLine
 
     function tr(text) {
         return I18n.translate(root.appLang, text, Array.prototype.slice.call(arguments, 1))
@@ -124,8 +128,20 @@ Item {
         try { xhr.open("GET", "file:///rw_data/ioniqapp/settings.conf", true); xhr.send(null) } catch (e) {}
     }
 
+    // Local file:// read (safe inside AppNavi; avoids HTTP libssl conflict)
+    function readBrandOnce() {
+        var xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            var b = ("" + xhr.responseText).replace(/\s+/g, "").toLowerCase()
+            if (b === "kia" || b === "hyundai") root.isKia = (b === "kia")
+        }
+        try { xhr.open("GET", "file:///rw_data/ioniqapp/brand", true); xhr.send(null) } catch (e) {}
+    }
+
     Component.onCompleted: {
         root.readLangOnce()
+        root.readBrandOnce()
         root.read(false)
     }
     onShownChanged: {

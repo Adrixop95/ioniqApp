@@ -7,12 +7,21 @@ set -u
 PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH
 export PATH
 
+# Source ioniq-lang.sh when installed alongside this script so the default pop-up
+# title matches the active brand ("Kia Control" vs "IONIQ Control"). Standalone
+# invocations (e.g. minimal uninstall sticks) fall back cleanly to "IONIQ Control".
 BASE=${IONIQAPP_BASE:-/rw_data/ioniqapp}
+SETTINGS_FILE="$BASE/settings.conf"
+if [ -f "${0%/*}/ioniq-lang.sh" ]; then
+    . "${0%/*}/ioniq-lang.sh"
+fi
 LOGDIR="$BASE/logs"
 mkdir -p "$LOGDIR" 2>/dev/null || { LOGDIR=/tmp; }
 LOG="$LOGDIR/popup.log"
 
-TITLE=$(printf '%s' "${1:-IONIQ Control}" | cut -c1-100)
+DEFAULT_TITLE="IONIQ Control"
+command -v brand_app_name >/dev/null 2>&1 && DEFAULT_TITLE=$(brand_app_name)
+TITLE=$(printf '%s' "${1:-$DEFAULT_TITLE}" | cut -c1-100)
 BODY=$(printf '%s' "${2:-}" | cut -c1-380)
 MS=${3:-6000}
 case "$MS" in ''|*[!0-9]*) MS=6000 ;; esac
@@ -42,10 +51,7 @@ export DBUS_SESSION_BUS_ADDRESS
 
 tlen=$(printf '%s' "$TITLE" | wc -c | tr -d ' ')
 blen=$(printf '%s' "$BODY" | wc -c | tr -d ' ')
-# keyID 2001 in noti_popup.xml is ENUMS::E_Type_D (buttonless toast) with empty title/body
-# overrides AND keyNormalPriority=200000 (> 89999), enabling typeD.qml's closePopupWhenPressOut
-# so tapping anywhere on screen dismisses the toast instead of swallowing touches.
-payload="$(le32 1),$(le32 1),$(le32 0),$(le32 2001),$(le32 "$MS"),$(le32 "$tlen"),$(le32 "$blen"),$(le32 0),$(le32 0),$(le32 0)"
+payload="$(le32 1),$(le32 1),$(le32 0),$(le32 1028),$(le32 "$MS"),$(le32 "$tlen"),$(le32 "$blen"),$(le32 1),$(le32 0),$(le32 0)"
 tb=$(str_bytes "$TITLE")
 bb=$(str_bytes "$BODY")
 [ -n "$tb" ] && payload="$payload,$tb"

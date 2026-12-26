@@ -373,6 +373,14 @@ do_start() {
     label_floor "$BASE" "$BASE/ui" "$BASE/qml" "$BASE/bin" "$BASE/home" "$BASE/logs" "$BASE/logs/can" /run/ioniqapp \
         "$BASE/ui"/* "$BASE/bin"/* || true
 
+    # Detect Hyundai vs Kia once on boot and cache only if changed (preserves VEHICLE= and manual BRAND=).
+    if [ -f "$BASE/bin/ioniq-lang.sh" ]; then
+        LANG_DIR="$BASE/bin"
+        . "$BASE/bin/ioniq-lang.sh"
+        sync_brand_once
+        log "boot brand: active=$(get_brand) (det=$(get_detected_brand) mode=$(get_brand_mode))"
+    fi
+
     # Start ioniqappd (:8787) and ioniqtermd (:8788) early so the backend is already listening
     # and pre-warming its status snapshot in parallel while QML bind-mounts & AppHomeScreen start.
     if [ ! -f "$PIDFILE" ] || ! kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
