@@ -72,4 +72,115 @@ grep -qF "com.lge.avn.applauncher.request.launch int32:30 string:AppNavi string:
 }
 [ ! -e "$TMP/held" ] || { echo "FAIL 4: HELD marker not cleaned up" >&2; exit 1; }
 
-echo "fastboot A/B navigation slot tests passed"
+# 5. Regression test for Issue #30: AppHomeScreen nice -5 boost MUST be restored to 0 immediately at Home ready
+#    (NOT left at -5 until release_navi_and_launch), and AppProjection / AppSetup must never be deprioritized.
+mkdir -p "$TMP/run5" "$TMP/bin5"
+cat > "$TMP/bin5/pidof" <<'EOF'
+#!/bin/sh
+case "$1" in
+    AppHomeScreen) echo 101 ;;
+    AppProjection) echo 102 ;;
+    AppSetup)      echo 103 ;;
+    TmsGuiApp)     echo 104 ;;
+    weston)        echo 105 ;;
+    *)             exit 1 ;;
+esac
+EOF
+cat > "$TMP/bin5/renice" <<EOF
+#!/bin/sh
+echo "renice \$*" >> "$TMP/renice5.log"
+EOF
+cat > "$TMP/bin5/sleep" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+cat > "$TMP/bin5/dbus-monitor" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+chmod 755 "$TMP/bin5/pidof" "$TMP/bin5/renice" "$TMP/bin5/sleep" "$TMP/bin5/dbus-monitor"
+: > "$TMP/prio5.log"
+: > "$TMP/renice5.log"
+echo 0 > "$TMP/tick5"
+
+DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake" \
+    IONIQAPP_BASE="$TMP/base" IONIQAPP_ACTIVE_NAVI_FILE="$TMP/update/activeNaviPath" \
+    IONIQAPP_NAVI_SLOTS="$TMP/navi/Bin/AppNavi $TMP/navi2/Bin/AppNavi" \
+    sh -c '
+        . "'"$TMP/fb_funcs.sh"'"
+        PATH="'"$TMP/bin5"':$PATH"; export PATH
+        RUNDIR="'"$TMP/run5"'"
+        MON="$RUNDIR/fastboot.mon"
+        PIDF="$RUNDIR/fastboot.pid"
+        HOMEUP="$RUNDIR/homeup"
+        ALT_HOMEUP="$RUNDIR/alt_homeup"
+        HELD="$RUNDIR/held"
+        LOG="'"$TMP/base/logs/fast-boot.log"'"
+        active_sign_bound() { return 0; }
+        any_navi_bound() { return 0; }
+        navi_pid() { echo ""; }
+        unmount_navi_binds() { :; }
+        setprio() { echo "setprio $1 $2 $3" >> "'"$TMP/prio5.log"'"; }
+        launcher_call() {
+            cp "'"$TMP/prio5.log"'" "'"$TMP/at_home_ready_prio5.log"'"
+            cp "'"$TMP/renice5.log"'" "'"$TMP/at_home_ready_renice5.log"'"
+            echo "HOME_READY_LAUNCHED" >> "'"$TMP/prio5.log"'"
+            echo "method return"
+        }
+        upn() {
+            _t=$(cat "'"$TMP/tick5"'")
+            _t=$((_t + 1))
+            echo "$_t" > "'"$TMP/tick5"'"
+            case "$_t" in
+                1) echo 19 ;;
+                2) printf "3 29\n" > "$HOMEUP"; echo 29 ;;
+                3) echo 45 ;;
+                *) echo 68 ;;
+            esac
+        }
+        release_navi_and_launch() {
+            echo "RELEASE_CALLED" >> "'"$TMP/prio5.log"'"
+            restore_all_prios
+        }
+        run_late
+    '
+
+# Before Home ready: AppHomeScreen (101) was boosted to -5, TmsGuiApp (104) mildly lowered to +3
+grep -q '^setprio 101 0 -5$' "$TMP/at_home_ready_prio5.log" || {
+    echo "FAIL 5a: AppHomeScreen was not boosted to -5 before Home ready" >&2
+    cat "$TMP/at_home_ready_prio5.log" >&2
+    exit 1
+}
+# Immediately at Home ready (BEFORE launcher_call / release_navi_and_launch): AppHomeScreen restored to 0!
+grep -q '^setprio 101 -5 0$' "$TMP/at_home_ready_prio5.log" || {
+    echo "FAIL 5b: AppHomeScreen nice -5 was NOT restored to 0 immediately at Home ready!" >&2
+    cat "$TMP/at_home_ready_prio5.log" >&2
+    exit 1
+}
+# run_late shell itself restored from -15 to 0 at Home ready
+grep -q '^renice 0 -p ' "$TMP/at_home_ready_renice5.log" || {
+    echo "FAIL 5c: run_late shell was NOT restored to nice 0 at Home ready!" >&2
+    cat "$TMP/at_home_ready_renice5.log" >&2
+    exit 1
+}
+# AppProjection (102) and AppSetup (103) must NEVER be touched (never deprioritized!)
+if grep -qE '^setprio (102|103) ' "$TMP/prio5.log"; then
+    echo "FAIL 5d: AppProjection (102) or AppSetup (103) was deprioritized during Fast Boot!" >&2
+    cat "$TMP/prio5.log" >&2
+    exit 1
+fi
+# AppHomeScreen must NOT be re-boosted after Home ready
+BOOST_CNT=$(grep -c '^setprio 101 0 -5$' "$TMP/prio5.log" || echo 0)
+[ "$BOOST_CNT" = "1" ] || {
+    echo "FAIL 5e: AppHomeScreen was boosted $BOOST_CNT times (expected 1)" >&2
+    cat "$TMP/prio5.log" >&2
+    exit 1
+}
+# Sanity: release_navi_and_launch ran after Home ready
+grep -q '^RELEASE_CALLED$' "$TMP/prio5.log" || {
+    echo "FAIL 5f: release_navi_and_launch was not reached" >&2
+    cat "$TMP/prio5.log" >&2
+    exit 1
+}
+
+echo "fastboot A/B navigation slot + priority tests passed"

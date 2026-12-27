@@ -7,10 +7,10 @@
 #   - Uses temporary RAM bind-mounts over /navi*/Bin/AppNavi.sign and /navi*/Bin/AppNavi during the
 #     first ~25 s of cold boot so AppLauncher does not block preloadcomplete on the 144 MB AppNavi
 #     signature check + startup (~10-15 s faster Home screen).
-#   - Temporarily boosts AppHomeScreen (-10) and mildly lowers non-audio background apps (+5)
-#     until Home finishes its initial 3 paints, immediately restores background app priorities to 0
-#     so ApplicationManager's 10 s watchdog never starves or restarts them, then unmounts the
-#     temporary binds and launches AppNavi in the background.
+#   - Temporarily boosts AppHomeScreen (-5) and mildly lowers non-audio background apps (+3)
+#     until Home finishes its initial 3 paints, immediately restores AppHomeScreen and background
+#     app priorities to 0 so AppLauncher's 10 s watchdog never starves or restarts them, then
+#     unmounts the temporary binds and launches AppNavi in the background.
 set -u
 
 PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH
@@ -39,7 +39,7 @@ HOME_APP=AppHomeScreen
 HOMEPRIO=-5
 LOWPRIO=3
 TRANS="ApplicationManager weston AppStandbyClock"
-LATER="AppSetup:60 TmsGuiApp:200 TmsFgApp:212 AppVH:40 TmsVcrmApp:209 BluetoothHMI:121"
+LATER="TmsGuiApp:200 TmsFgApp:212 AppVH:40 TmsVcrmApp:209 BluetoothHMI:121"
 
 up() { [ -r /proc/uptime ] && read _u _ < /proc/uptime 2>/dev/null && echo "$_u" || echo 0; }
 upn() { _u=$(up); echo "${_u%.*}"; }
@@ -130,6 +130,14 @@ setprio() {
     [ -n "$_ids" ] && renice "$_sp_to" -p $_ids >/dev/null 2>&1 || true
 }
 
+restore_home_prio() {
+    for _p in $(pidof "$HOME_APP" 2>/dev/null); do
+        setprio "$_p" "$HOMEPRIO" 0
+        setprio "$_p" -10 0
+    done
+    renice 0 -p $$ >/dev/null 2>&1 || true
+}
+
 restore_later_prios() {
     for _a in $LATER; do
         for _p in $(pidof "${_a%%:*}" 2>/dev/null); do
@@ -152,6 +160,7 @@ restore_all_prios() {
             setprio "$_p" 18 0
         done
     done
+    renice 0 -p $$ >/dev/null 2>&1 || true
 }
 
 hide_navi() {
@@ -400,7 +409,7 @@ run_late() {
         _now=$(upn)
         case "$_now" in ''|*[!0-9]*) _now=0 ;; esac
 
-        if [ "$_boosted_home" = "0" ]; then
+        if [ "$_boosted_home" = "0" ] && [ "$_told_navi" = "0" ]; then
             _hp=$(pidof "$HOME_APP" 2>/dev/null || echo "")
             if [ -n "$_hp" ] && any_navi_bound; then
                 for _p in $_hp; do setprio "$_p" 0 "$HOMEPRIO"; done
@@ -435,6 +444,7 @@ run_late() {
                 break
             fi
             if home_painted_3 || [ "$_now" -ge "$_cap" ]; then
+                restore_home_prio
                 restore_later_prios
                 _restored_later=1
                 if session_bus; then
@@ -445,15 +455,15 @@ run_late() {
                     # 260128 EV6 (AppNavi itself was never killed), until it gave up on
                     # AppProjection - no CarPlay/Android Auto that boot.
                     _lr=$(launcher_call /Inform com.lge.avn.applauncher.inform.launched int32:30 string:AppNavi)
-                    log_fb "Home ready (up=${_now}s) -> restored background priorities & signaled AppNavi launched ($_lr)"
+                    log_fb "Home ready (up=${_now}s) -> restored $HOME_APP & background priorities & signaled AppNavi launched ($_lr)"
                 else
-                    log_fb "Home ready (up=${_now}s) -> restored background priorities (session bus not ready)"
+                    log_fb "Home ready (up=${_now}s) -> restored $HOME_APP & background priorities (session bus not ready)"
                 fi
                 _told_navi=1
             fi
         fi
 
-        if [ "$_boosted_trans" = "0" ] && grep -q "member=preloadcomplete" "$MON" 2>/dev/null; then
+        if [ "$_told_navi" = "1" ] && [ "$_boosted_trans" = "0" ] && grep -q "member=preloadcomplete" "$MON" 2>/dev/null; then
             _boosted_trans=1
             _pre_at="$_now"
             for _tc in $TRANS; do
