@@ -238,6 +238,45 @@ Item {
 EOF2
 show "connecting page" 15
 
+# ---- Control before the first answer of the backend: covered, and in the language of the last time ----
+mkdir -p "$TMP/rw_data/ioniqapp"; printf 'DETECTED_LANG=de\nLANG=pl\nLANG_MODE=auto\n' > "$TMP/rw_data/ioniqapp/settings.conf"
+rm -rf "$TMP/app"; mkdir -p "$TMP/app"; cp "$UI"/*.qml "$UI"/*.js "$TMP/app/"
+# port 9: nobody answers there, also when an IONIQ Tools backend runs on this computer
+sed -e "s|file:///rw_data|file://$TMP/rw_data|g" -e 's|127\.0\.0\.1:8787|127.0.0.1:9|g' "$UI/IoniqControlApp.qml" > "$TMP/app/IoniqControlApp.qml"
+cat > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+Item {
+    id: top
+    width: 1920; height: 720
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    function cover() {
+        for (var i = 0; i < app.item.children.length; i++) if (app.item.children[i].objectName === "firstLoadCover") return app.item.children[i]
+        return null
+    }
+    Loader {
+        id: app; source: "IoniqControlApp.qml"
+        onLoaded: { item.initialLoadPending = true; check(cover() !== null && cover().visible && cover().y === 180, "covered before the first answer") }
+    }
+    Timer {
+        interval: 1500; running: true
+        onTriggered: {
+            app.item.initialLoadPending = true; app.item.readLangFallback()
+            after.start()
+        }
+    }
+    Timer {
+        id: after; interval: 200
+        onTriggered: {
+            check(app.item.appLang === "pl", "the language of the last time")
+            app.item.initialLoadPending = false
+            check(!cover().visible, "free after the answer")
+            Qt.quit()
+        }
+    }
+}
+EOF2
+show "Control, first frame" 3
+
 # ---- the status bar: both buttons, in the colours of each theme, on electric and other cars ----
 cat > "$M/ColorOverlay.qml" <<'EOF2'
 import QtQuick 2.0

@@ -117,7 +117,7 @@ mkdir -p "$USB/iap2"; echo 'ADDIO_VERSION=v1.2.65   # x' > "$USB/iap2/iap2_bridg
 printf '#!/bin/sh\nexit 0\n' > "$USB/iap2/payload.sh"
 got=$(first_popup)
 case "$got" in
-    "Installing IONIQ Tools v2.8.35 + addioCable v1.2.65 | "*"2-4 minutes, then the screen restarts by itself.") ;;
+    "Installing IONIQ Tools v2.8.35 | "*"2-4 minutes, then the screen restarts by itself. (+ addioCable v1.2.65)") ;;
     *) fail "with addioCable: $got" ;;
 esac
 [ ! -e "$RWDATA/ioniqapp" ] || fail "written to the unit before the checks"

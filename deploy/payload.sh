@@ -383,11 +383,12 @@ if [ "$DO_DEPLOY" = "1" ]; then
         _in_what="$(resolve_preinstall_tools_name) $(tr -d '\r\n' < "$usb_root/ioniqapp/bin/version.txt" 2>/dev/null)"
         _in_what=${_in_what% }
         _in_end=live
+        _in_plus=""
         [ "$DO_REBOOT" = "1" ] && _in_end=restart
         if { has_marker deploy || has_marker deploy-all; } && { [ "${IONIQAIO_NO_CHAIN:-0}" = "1" ] || has_carplay_payload; }; then
             _in_end=long
             _in_addio=$(sed -n 's/^ADDIO_VERSION=\([A-Za-z0-9._-]*\).*/\1/p' "$usb_root/iap2/iap2_bridge.sh" 2>/dev/null | head -n 1)
-            _in_what="$_in_what + addioCable${_in_addio:+ $_in_addio}"
+            _in_plus=" (+ addioCable${_in_addio:+ $_in_addio})"    # at the end: the title has room for one name
         fi
         _in_lang=en
         for _in_ls in "$BASE/bin/ioniq-lang.sh" "$usb_root/ioniqapp/bin/ioniq-lang.sh"; do
@@ -450,7 +451,7 @@ if [ "$DO_DEPLOY" = "1" ]; then
         # Nothing may be written to the unit before the checks: a first install has no log folder yet
         [ -d "$BASE/logs" ] || { IONIQAPP_BASE=/tmp/.iq-popup; export IONIQAPP_BASE; }
         case "$_in_end" in
-            long) notify_popup "$_in_t" "$_in_b $_in_long" 60000 ;;
+            long) notify_popup "$_in_t" "$_in_b $_in_long$_in_plus" 60000 ;;
             restart) notify_popup "$_in_t" "$_in_b $_in_restart" 15000 ;;
             *) notify_popup "$_in_t" "$_in_b $_in_live" 10000 ;;
         esac
