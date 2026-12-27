@@ -18,7 +18,7 @@ ask() { IQ_ACTION=carplay_wait IQ_EXTRA=$1 /bin/sh "$BASE/bin/ioniqapp-ctl.sh" <
 r=$(ask 100)
 case "$r" in '{"ok":true,"texts":{"phone":"Looking for the phone",'*'"close":"Close"}}') ;; *) fail "words: $r" ;; esac
 for l in de en es fr it pl sk sv tr; do
-    [ "$(grep -c '^opening_[a-z_]*=.' "$ROOT/backend/lang_$l.txt")" = 9 ] || fail "words in $l"
+    [ "$(grep -c '^opening_[a-z_]*=.' "$ROOT/backend/lang_$l.txt")" = 10 ] || fail "words in $l"
 done
 
 # ---- a tap that still shows Home ----
@@ -31,6 +31,9 @@ ask 9 >/dev/null; opens "open_when_ready 110" "CarPlay"
 ask 8 >/dev/null; opens "open_when_ready 111" "Android Auto"
 grep -qE '^\(20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]\)[0-9][0-9]:[0-9][0-9]:[0-9][0-9] tap 9$' "$L" || fail "format of the tap"
 [ "$(wc -l < "$L" | tr -d ' ')" = 2 ] || fail "not 2 taps"
+ask 101 >/dev/null; opens "open_when_ready 110" "CarPlay broke off"
+ask 102 >/dev/null; opens "open_cancel " "closed by the driver"
+[ "$(wc -l < "$L" | tr -d ' ')" = 2 ] || fail "these are no taps"
 i=0; while [ $i -lt 401 ]; do echo x; i=$((i + 1)); done > "$L"; ask 9 >/dev/null; opens "open_when_ready 110" "long log"
 [ "$(wc -l < "$L" | tr -d ' ')" = 200 ] || fail "size limit"
 

@@ -17,6 +17,7 @@ opening_link=Wi-Fi ile bağlanılıyor
 opening_link_ok=Bağlandı
 opening_picture=Telefondan görüntü bekleniyor
 opening_no_answer=Telefon yanıt vermiyor. Kilidini açın, araç denemeye devam ediyor.
+opening_lost=Bağlantı kesildi. CarPlay kendiliğinden geri gelecek.
 opening_no_phone=Henüz telefon yok. Bluetooth açık mı ve telefon araçta mı?
 opening_slow=Her zamankinden uzun sürüyor. Telefonda Wi-Fi açık mı?
 opening_close=Kapat

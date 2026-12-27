@@ -401,4 +401,14 @@ opened case15 'int32:304 int32:110 int32:41 int32:1 int32:0'
 connects case16; wait_case case16 '11\n' 111				# Android Auto wanted, CarPlay is there
 opened case16 ''
 
+# Case 17: the driver closes the page while it waits
+mkdir -p "$TMP/case17/run" "$TMP/case17/base"
+sleep 30 & waiter=$!
+echo "$waiter" > "$TMP/case17/run/autoproj.wait"
+cancel() { IONIQAPP_BASE="$TMP/case17/base" IONIQAPP_RUNDIR="$TMP/case17/run" sh "$SCRIPT" open_cancel; }
+cancel
+if [ -r /proc/self/cmdline ]; then kill -0 "$waiter" || fail "case17: stopped a process that is not ours"; fi
+kill "$waiter" 2>/dev/null || true
+echo junk > "$TMP/case17/run/autoproj.wait"; cancel; rm -f "$TMP/case17/run/autoproj.wait"; cancel
+
 echo "autoproj.sh tests: ALL PASSED"

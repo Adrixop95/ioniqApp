@@ -3,13 +3,14 @@ import QtQuick 2.0
 // Full screen on Home while CarPlay or Android Auto is on its way: what is done, what is still missing, and what
 // the driver can do. Loaded by the patched Home screen, which calls tapped() and sets homeGone.
 //  - after a tap on the tile that still shows Home after 0.6 s
+//  - when the session breaks off while CarPlay is in front: the car goes Home, and CarPlay comes back by itself
 //  - whenever the car waits for CarPlay's picture (/api/carplay/opening), so also after the star button
 // The projection comes in front of Home by itself. The page closes when it does, on Close, or after a minute.
 Item {
     id: page
     property bool homeGone: false
     property int tapId: 0           // 8 = Android Auto, 9 = CarPlay, 0 = no tap is open
-    property int phase: 0           // 1 = the car is opening CarPlay, 2 = the phone did not answer
+    property int phase: 0           // 1 = the car is opening CarPlay, 2 = the phone did not answer, 3 = it broke off
     property int stage: 0           // 0 = no phone, 1 = found, 2 = gets the Wi-Fi details, 3 = session is on
     property int seconds: 0
     property bool closed: false     // by the driver or the time limit, until the next press
@@ -35,10 +36,15 @@ Item {
         closed = false; seconds = 0; tapId = id
         tapDelay.restart(); noteDelay.restart()
     }
-    function close() { closed = true; tapId = 0; noteDelay.stop() }
+    function close() { closed = true; tapId = 0; noteDelay.stop(); linger.stop() }
+    function closeByDriver() { close(); get("/api/carplay/wait?extra=102", function(d) {}) }
     function took(d) {
         var p = d && d.opening ? d.opening : 0
         if (p > 0 && phase === 0 && !tapId) { closed = false; seconds = 0 }   // a new press, not from the tile
+        if (p === 3 && phase !== 3 && !tapId && !closed) {
+            seconds = 0
+            get("/api/carplay/wait?extra=101", function(d) {})
+        }
         if (p === 0 && phase > 0) linger.restart()    // the phone has the screen, CarPlay is drawn in a moment
         phase = p
         stage = d && d.stage ? d.stage : 0
@@ -124,7 +130,9 @@ Item {
                 width: 1300; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
                 height: 90
                 color: "#FFCC00"; font.pixelSize: 30
-                text: page.phase === 2 || (page.stage === 3 && page.seconds >= 12)
+                text: page.phase === 3 && page.seconds < 20
+                        ? page.say("lost", "The connection broke off. CarPlay comes back by itself.")
+                    : page.phase === 2 || (page.stage === 3 && page.seconds >= 12)
                         ? page.say("no_answer", "The phone is not answering. Unlock it, the car keeps trying.")
                     : page.stage === 0 && page.seconds >= 8
                         ? page.say("no_phone", "No phone yet. Is Bluetooth on, and is the phone in the car?")
@@ -141,7 +149,7 @@ Item {
             width: closeText.width + 80; height: 84; radius: 16
             color: closeArea.pressed ? "#505050" : "#262626"
             Text { id: closeText; anchors.centerIn: parent; text: page.say("close", "Close"); color: "#FFFFFF"; font.pixelSize: 30 }
-            MouseArea { id: closeArea; anchors.fill: parent; onClicked: page.close() }
+            MouseArea { id: closeArea; anchors.fill: parent; onClicked: page.closeByDriver() }
         }
     }
 }

@@ -1225,17 +1225,19 @@ run_bg() {
 }
 
 # From the Home screen (ui/IoniqOpening.qml), GET /api/carplay/wait: extra=8 or 9 is a tap on Android Auto or
-# CarPlay that still shows Home after 1.5 s, extra=100 asks for the words of that page.
+# CarPlay that still shows Home after 1.5 s, extra=100 asks for the words of that page, 101 = CarPlay broke off
+# while it was in front, 102 = the driver closed the page.
 cmd_carplay_wait() {
     case "${IQ_EXTRA:-}" in
         100)
-            printf '{"ok":true,"texts":{"phone":"%s","phone_ok":"%s","link":"%s","link_ok":"%s","picture":"%s","no_answer":"%s","no_phone":"%s","slow":"%s","close":"%s"}}\n' \
+            printf '{"ok":true,"texts":{"phone":"%s","phone_ok":"%s","link":"%s","link_ok":"%s","picture":"%s","no_answer":"%s","lost":"%s","no_phone":"%s","slow":"%s","close":"%s"}}\n' \
                 "$(jesc "$(msg opening_phone)")" \
                 "$(jesc "$(msg opening_phone_ok)")" \
                 "$(jesc "$(msg opening_link)")" \
                 "$(jesc "$(msg opening_link_ok)")" \
                 "$(jesc "$(msg opening_picture)")" \
                 "$(jesc "$(msg opening_no_answer)")" \
+                "$(jesc "$(msg opening_lost)")" \
                 "$(jesc "$(msg opening_no_phone)")" \
                 "$(jesc "$(msg opening_slow)")" \
                 "$(jesc "$(msg opening_close)")"
@@ -1243,6 +1245,17 @@ cmd_carplay_wait() {
             ;;
         8) _wa=111 ;;
         9) _wa=110 ;;
+        101)
+            log "carplay_wait: CarPlay broke off, opening it again when the phone is back"
+            [ "${IONIQAPP_MOCK:-0}" = "1" ] || run_bg /bin/sh "$(helper_path ioniq-autoproj.sh)" open_when_ready 110
+            printf '{"ok":true}\n'
+            return
+            ;;
+        102)
+            /bin/sh "$(helper_path ioniq-autoproj.sh)" open_cancel >/dev/null 2>&1 || true
+            printf '{"ok":true}\n'
+            return
+            ;;
         *) printf '{"ok":true}\n'; return ;;
     esac
     log "home tap: item $IQ_EXTRA, still on Home after 1.5 s"

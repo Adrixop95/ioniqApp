@@ -17,6 +17,7 @@ opening_link=Connecting over Wi-Fi
 opening_link_ok=Connected
 opening_picture=Waiting for the picture from the phone
 opening_no_answer=The phone is not answering. Unlock it, the car keeps trying.
+opening_lost=The connection broke off. CarPlay comes back by itself.
 opening_no_phone=No phone yet. Is Bluetooth on, and is the phone in the car?
 opening_slow=This takes longer than usual. Is Wi-Fi on in the phone?
 opening_close=Close

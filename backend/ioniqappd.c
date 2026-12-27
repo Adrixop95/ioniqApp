@@ -24,6 +24,7 @@
 #include <strings.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -795,7 +796,8 @@ static void handle_client(int cfd) {
     }
 
     /* Zero-fork as well, Home asks often: is the car waiting for CarPlay's picture? addioCable's shim writes
-     * "<1 opening | 2 the phone does not answer> <uptime in s>" while it is, whatever started it. */
+     * "<phase> <uptime in s>": 1 = opening, whatever started it, 2 = the phone does not answer, 3 = the session broke
+     * off while CarPlay was in front. */
     if (strcmp(path, "/api/carplay/opening") == 0) {
         if (!is_get) {
             send_json(cfd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}");
@@ -806,7 +808,7 @@ static void handle_client(int cfd) {
         const char *pf = getenv("IONIQAPP_OPENING_FILE");
         FILE *of = fopen(pf ? pf : "/run/iap2bt/cpaac.opening", "r");
         if (of) {
-            if (fscanf(of, "%d %lf", &phase, &at) != 2 || phase < 0 || phase > 2) phase = 0;
+            if (fscanf(of, "%d %lf", &phase, &at) != 2 || phase < 0 || phase > 3) phase = 0;
             fclose(of);
         }
         if (phase) {	/* a file left behind counts for 12 s at most */

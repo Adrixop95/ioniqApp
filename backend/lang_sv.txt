@@ -17,6 +17,7 @@ opening_link=Ansluter via Wi-Fi
 opening_link_ok=Ansluten
 opening_picture=Väntar på bilden från telefonen
 opening_no_answer=Telefonen svarar inte. Lås upp den, bilen fortsätter försöka.
+opening_lost=Anslutningen bröts. CarPlay kommer tillbaka av sig själv.
 opening_no_phone=Ingen telefon än. Är Bluetooth på och telefonen i bilen?
 opening_slow=Det tar längre tid än vanligt. Är Wi-Fi på i telefonen?
 opening_close=Stäng

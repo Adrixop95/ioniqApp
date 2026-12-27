@@ -17,6 +17,7 @@ opening_link=Pripája sa cez Wi-Fi
 opening_link_ok=Pripojené
 opening_picture=Čaká sa na obraz z telefónu
 opening_no_answer=Telefón neodpovedá. Odomknite ho, auto to skúša ďalej.
+opening_lost=Spojenie sa prerušilo. CarPlay sa vráti sám.
 opening_no_phone=Telefón zatiaľ nevidno. Má zapnutý Bluetooth a je v aute?
 opening_slow=Trvá to dlhšie ako zvyčajne. Má telefón zapnuté Wi-Fi?
 opening_close=Zavrieť

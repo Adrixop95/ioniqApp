@@ -447,6 +447,14 @@ case "${1:-state}" in
     stop)
         stop_watcher
         ;;
+    open_cancel)
+        # only our own waiting process, not what else may have its number by now
+        _p=$(tr -d '\r\n ' < "$WAITF" 2>/dev/null || echo "")
+        case "$_p" in ''|*[!0-9]*) exit 0 ;; esac
+        if [ ! -r "/proc/$_p/cmdline" ] || tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null | grep -q 'ioniq-autoproj.*open_when_ready'; then
+            kill -TERM "$_p" 2>/dev/null && log_ap "[button] the driver closed the page -> not opened"
+        fi
+        ;;
     open_when_ready)
         open_when_ready "${2:-}"
         ;;

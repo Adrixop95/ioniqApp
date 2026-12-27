@@ -225,6 +225,9 @@ Item {
                 p.took({ opening: 1, stage: 3 }); p.seconds = 59
             } else if (step === 4) {
                 check(!p.shown, "closes after a minute")
+                p.homeGone = true; p.homeGone = false; p.closed = false
+                p.took({ opening: 3, stage: 0 }); check(p.shown && p.seconds === 0, "CarPlay broke off")
+                p.closeByDriver(); p.took({ opening: 3, stage: 1 }); check(!p.shown, "the driver closed it")
                 p.took({ opening: 0, stage: 0 }); p.tapped(8)
             } else if (step === 5) {
                 check(p.shown, "a tap after that"); Qt.quit()
@@ -233,7 +236,7 @@ Item {
     }
 }
 EOF2
-show "connecting page" 13
+show "connecting page" 15
 
 # ---- the status bar: both buttons, in the colours of each theme, on electric and other cars ----
 cat > "$M/ColorOverlay.qml" <<'EOF2'
