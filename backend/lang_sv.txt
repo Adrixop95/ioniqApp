@@ -231,3 +231,7 @@ modekey_script=MODE på ratten -> Kör eget star.sh-skript.
 modekey_off=MODE på ratten -> Standardfunktion @BRAND@.
 swrc_swap_on=Spårreglaget på ratten omvänt (Upp = Nästa, Ner = Föregående).
 swrc_swap_off=Spårreglaget på ratten återställt till fabriksriktning.
+dual_nav_on=Dubbel navigering aktiverad (inbyggd + CarPlay / AA samtidigt).
+dual_nav_off=Dubbel navigering avaktiverad (standardbeteende).
+tbt_source_onboard=Köranvisningar i kluster / HUD inställda på Inbyggd navigering.
+tbt_source_phone=Köranvisningar i kluster / HUD inställda på Telefon (CarPlay / AA).

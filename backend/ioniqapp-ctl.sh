@@ -1067,6 +1067,8 @@ build_tier12_status_json() {
     sk_tg=false; [ -f "$BASE/star_toggle" ] && sk_tg=true
     sk_w=false; pidfile_running "$RUN_IQ/starkey.pgid" "ioniq-starkey" && sk_w=true
     sk_swap=false; [ -f "$BASE/swrc_swap" ] && sk_swap=true
+    dual_nav=false; [ -f "$BASE/dual_nav" ] && dual_nav=true
+    tbt_onboard=false; [ -f "$BASE/tbt_onboard" ] && tbt_onboard=true
     hudshim_active=false
     _mm_pids=$(pidof micommanager_userspace 2>/dev/null || true)
     _mmp=${_mm_pids%% *}
@@ -1215,13 +1217,13 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_el" \
         "$fb_en" "$fb_act" \
         "$ap_en" "$ap_w" \
         "$ota_en" "$ota_w" "$ota_cl" "$ota_last" \
-        "$hudshim_active" "$sk_swap" \
+        "$hudshim_active" "$sk_swap" "$dual_nav" "$tbt_onboard" \
         "$sk_mode" "$sk_wheel" "$sk_map" "$sk_modekey" "$sk_w" "$sk_tg" \
         "$sli_mode" "$sli_w" "$sli_last" \
         "$AH_JSON" \
@@ -2346,6 +2348,79 @@ cmd_swrc_swap() {
         on)  /bin/sh "$_h" swrc_swap on >/dev/null 2>&1; printf '{"ok":true,"swrc_swap":true,"message":"%s"}\n' "$(msg swrc_swap_on)" ;;
         off) /bin/sh "$_h" swrc_swap off >/dev/null 2>&1; printf '{"ok":true,"swrc_swap":false,"message":"%s"}\n' "$(msg swrc_swap_off)" ;;
         *)   printf '{"ok":false,"error":"invalid_mode"}\n' ;;
+    esac
+}
+
+sync_nav_flags() {
+    _ir=${IONIQAPP_IAP2_RUN:-/run/iap2bt}
+    mkdir -p "$_ir" 2>/dev/null || true
+    chmod 777 "$_ir" 2>/dev/null || true
+    chsmack -a '*' "$_ir" 2>/dev/null || true
+    if [ -f "$BASE/dual_nav" ]; then
+        if printf '1\n' > "$_ir/cpaac.dual_nav.tmp" 2>/dev/null; then
+            chmod 644 "$_ir/cpaac.dual_nav.tmp" 2>/dev/null || true
+            chsmack -a '*' "$_ir/cpaac.dual_nav.tmp" 2>/dev/null || true
+            mv -f "$_ir/cpaac.dual_nav.tmp" "$_ir/cpaac.dual_nav" 2>/dev/null || true
+        fi
+    else
+        rm -f "$_ir/cpaac.dual_nav" 2>/dev/null || true
+    fi
+    if [ -f "$BASE/tbt_onboard" ]; then
+        if printf '1\n' > "$_ir/tbt_onboard.tmp" 2>/dev/null; then
+            chmod 644 "$_ir/tbt_onboard.tmp" 2>/dev/null || true
+            chsmack -a '*' "$_ir/tbt_onboard.tmp" 2>/dev/null || true
+            mv -f "$_ir/tbt_onboard.tmp" "$_ir/tbt_onboard" 2>/dev/null || true
+        fi
+    else
+        rm -f "$_ir/tbt_onboard" 2>/dev/null || true
+    fi
+}
+
+cmd_dual_nav() {
+    case "${IQ_EXTRA:-}" in
+        on)
+            mkdir -p "$BASE" 2>/dev/null || true
+            printf '1\n' > "$BASE/dual_nav.tmp"
+            chmod 644 "$BASE/dual_nav.tmp" 2>/dev/null || true
+            chsmack -a '_' "$BASE/dual_nav.tmp" 2>/dev/null || true
+            mv -f "$BASE/dual_nav.tmp" "$BASE/dual_nav"
+            sync_nav_flags
+            sync 2>/dev/null || true
+            printf '{"ok":true,"dual_nav":true,"message":"%s"}\n' "$(msg dual_nav_on)"
+            ;;
+        off)
+            rm -f "$BASE/dual_nav" 2>/dev/null || true
+            sync_nav_flags
+            sync 2>/dev/null || true
+            printf '{"ok":true,"dual_nav":false,"message":"%s"}\n' "$(msg dual_nav_off)"
+            ;;
+        *)
+            printf '{"ok":false,"error":"invalid_mode"}\n'
+            ;;
+    esac
+}
+
+cmd_tbt_source() {
+    case "${IQ_EXTRA:-}" in
+        onboard|on)
+            mkdir -p "$BASE" 2>/dev/null || true
+            printf '1\n' > "$BASE/tbt_onboard.tmp"
+            chmod 644 "$BASE/tbt_onboard.tmp" 2>/dev/null || true
+            chsmack -a '_' "$BASE/tbt_onboard.tmp" 2>/dev/null || true
+            mv -f "$BASE/tbt_onboard.tmp" "$BASE/tbt_onboard"
+            sync_nav_flags
+            sync 2>/dev/null || true
+            printf '{"ok":true,"tbt_onboard":true,"message":"%s"}\n' "$(msg tbt_source_onboard)"
+            ;;
+        phone|off)
+            rm -f "$BASE/tbt_onboard" 2>/dev/null || true
+            sync_nav_flags
+            sync 2>/dev/null || true
+            printf '{"ok":true,"tbt_onboard":false,"message":"%s"}\n' "$(msg tbt_source_phone)"
+            ;;
+        *)
+            printf '{"ok":false,"error":"invalid_mode"}\n'
+            ;;
     esac
 }
 
@@ -3586,6 +3661,8 @@ run_mock() {
         mapkey_mode)       cmd_mapkey_mode ;;
         modekey_mode)      cmd_modekey_mode ;;
         swrc_swap)         cmd_swrc_swap ;;
+        dual_nav)          cmd_dual_nav ;;
+        tbt_source)        cmd_tbt_source ;;
         sli_mode)          cmd_sli_mode ;;
         sli_trigger)       cmd_sli_trigger ;;
         autoheat_set)      cmd_autoheat_set ;;
@@ -5144,6 +5221,8 @@ case "$ACTION" in
     mapkey_mode)           cmd_mapkey_mode ;;
     modekey_mode)          cmd_modekey_mode ;;
     swrc_swap)             cmd_swrc_swap ;;
+    dual_nav)              cmd_dual_nav ;;
+    tbt_source)            cmd_tbt_source ;;
     sli_mode)              cmd_sli_mode ;;
     sli_trigger)           cmd_sli_trigger ;;
     autoheat_set)          cmd_autoheat_set ;;

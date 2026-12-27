@@ -231,3 +231,7 @@ modekey_script=Direksiyon MODE -> Özel star.sh betiğini çalıştır.
 modekey_off=Direksiyon MODE -> Fabrika @BRAND@ işlevi.
 swrc_swap_on=Direksiyon parça tuşları ters çevrildi (Yukarı = Sonraki, Aşağı = Önceki).
 swrc_swap_off=Direksiyon parça tuşları fabrika yönüne döndürüldü.
+dual_nav_on=Çift Navigasyon etkinleştirildi (dahili + CarPlay / AA birlikte).
+dual_nav_off=Çift Navigasyon devre dışı (fabrika tek navigasyon davranışı).
+tbt_source_onboard=Gösterge / HUD yönlendirmeleri Dahili Navigasyon olarak ayarlandı.
+tbt_source_phone=Gösterge / HUD yönlendirmeleri Telefon (CarPlay / AA) olarak ayarlandı.

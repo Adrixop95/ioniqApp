@@ -662,6 +662,33 @@ do_start() {
 
     [ -z "$_detect_bg" ] || wait "$_detect_bg" 2>/dev/null || true
 
+    # Mirror Dual Navigation & Cluster/HUD TBT source flags to /run/iap2bt for addioCable (cpaac + iap2bt)
+    sync_nav_flags() {
+        _ir=${IONIQAPP_IAP2_RUN:-/run/iap2bt}
+        if [ -f "$BASE/dual_nav" ] || [ -f "$BASE/tbt_onboard" ] || [ -d "$_ir" ]; then
+            mkdir -p "$_ir" 2>/dev/null || true
+            chmod 777 "$_ir" 2>/dev/null || true
+            chsmack -a '*' "$_ir" 2>/dev/null || true
+            if [ -f "$BASE/dual_nav" ]; then
+                printf '1\n' > "$_ir/cpaac.dual_nav.tmp" 2>/dev/null && \
+                    chmod 644 "$_ir/cpaac.dual_nav.tmp" 2>/dev/null && \
+                    { chsmack -a '*' "$_ir/cpaac.dual_nav.tmp" 2>/dev/null || true; } && \
+                    mv -f "$_ir/cpaac.dual_nav.tmp" "$_ir/cpaac.dual_nav" 2>/dev/null || true
+            else
+                rm -f "$_ir/cpaac.dual_nav" 2>/dev/null || true
+            fi
+            if [ -f "$BASE/tbt_onboard" ]; then
+                printf '1\n' > "$_ir/tbt_onboard.tmp" 2>/dev/null && \
+                    chmod 644 "$_ir/tbt_onboard.tmp" 2>/dev/null && \
+                    { chsmack -a '*' "$_ir/tbt_onboard.tmp" 2>/dev/null || true; } && \
+                    mv -f "$_ir/tbt_onboard.tmp" "$_ir/tbt_onboard" 2>/dev/null || true
+            else
+                rm -f "$_ir/tbt_onboard" 2>/dev/null || true
+            fi
+        fi
+    }
+    sync_nav_flags
+
     run_addons start
 
     # Start persistent Tier 1 background watchers if armed

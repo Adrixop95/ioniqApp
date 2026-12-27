@@ -231,3 +231,7 @@ modekey_script=MODE na volante -> Spustiť vlastný skript star.sh.
 modekey_off=MODE na volante -> Pôvodná funkcia @BRAND@.
 swrc_swap_on=Prepínač skladieb na volante obrátený (Hore = Ďalšia, Dole = Predchádzajúca).
 swrc_swap_off=Prepínač skladieb na volante obnovený na pôvodný smer.
+dual_nav_on=Dvojitá navigácia zapnutá (vstavaná + CarPlay / AA súčasne).
+dual_nav_off=Dvojitá navigácia vypnutá (pôvodné správanie).
+tbt_source_onboard=Pokyny na prístrojovke / HUD nastavené na Vstavanú navigáciu.
+tbt_source_phone=Pokyny na prístrojovke / HUD nastavené na Telefón (CarPlay / AA).

@@ -713,5 +713,21 @@ var strings = {
     "Swaps the steering-wheel Seek/Track rocker so pushing Up skips to the Next track and pushing Down goes to the Previous track — for both short presses and long fast-forward/rewind.": "Odwraca przełącznik utworów na kierownicy tak, aby Góra wybierała Następny utwór, a Dół Poprzedni — zarówno dla krótkiego naciśnięcia, jak i przewijania.",
     "Up = Next Track / Fast-Forward, Down = Previous Track / Rewind across CarPlay, Android Auto, Radio, Bluetooth, and USB.": "Góra = Następny / Przewijanie w przód, Dół = Poprzedni / Przewijanie w tył w CarPlay, Android Auto, Radiu, Bluetooth i USB.",
     "Keeps Hyundai/Kia's factory rocker direction (Up = Previous, Down = Next).": "Zachowuje fabryczny kierunek Hyundai/Kia (Góra = Poprzedni, Dół = Następny).",
-    "Takes effect live with no reboot when addioCable is installed (reboot once after upgrading addioCable).": "Działa natychmiast bez restartu, gdy zainstalowano addioCable (po aktualizacji addioCable zrestartuj raz)."
+    "Takes effect live with no reboot when addioCable is installed (reboot once after upgrading addioCable).": "Działa natychmiast bez restartu, gdy zainstalowano addioCable (po aktualizacji addioCable zrestartuj raz).",
+    "Dual Navigation (Built-in + CarPlay / AA)": "Podwójna nawigacja (Auto + CarPlay / AA)",
+    "Enabled — built-in navigation and phone maps run together": "Włączona — nawigacja auta i mapy telefonu działają razem",
+    "Disabled — starting one navigation cancels the other": "Wyłączona — uruchomienie jednej nawigacji anuluje drugą",
+    "Updating navigation setting...": "Zapisywanie ustawienia nawigacji...",
+    "Cluster / HUD Directions Source": "Źródło wskazówek na Zegarach / HUD",
+    "Phone (CarPlay / AA)": "Telefon (CarPlay / AA)",
+    "Built-in Navigation": "Nawigacja wbudowana",
+    "Updating HUD directions source...": "Zapisywanie źródła wskazówek HUD...",
+    "Allows built-in Hyundai/Kia navigation (e.g. for EV battery preconditioning or speed cameras) and CarPlay / Android Auto navigation (Waze, Google Maps, Apple Maps) to run simultaneously without canceling each other.": "Pozwala równocześnie korzystać z wbudowanej nawigacji Hyundai/Kia (np. podgrzewanie baterii EV lub fotoradary) oraz CarPlay / Android Auto (Waze, Mapy Google, Mapy Apple) bez wzajemnego anulowania tras.",
+    "Keeps both routes active at the same time.": "Utrzymuje obie trasy aktywne jednocześnie.",
+    "Factory behavior: starting navigation in one cancels the other.": "Zachowanie fabryczne: start jednej nawigacji przerywa drugą.",
+    "Requires addioCable installed (takes effect live for wireless & wired projection).": "Wymaga zainstalowanego addioCable (działa od razu bezprzewodowo i przewodowo).",
+    "Chooses which navigation system draws Turn-by-Turn arrows and distance in the instrument cluster and Head-Up Display.": "Wybiera, która nawigacja wyświetla strzałki zakrętów i odległość na zegarach oraz na ekranie HUD.",
+    "Displays Apple Maps / Google Maps directions from CarPlay / Android Auto on the cluster and HUD.": "Wyświetla wskazówki Map Apple / Google z CarPlay / Android Auto na zegarach i HUD.",
+    "Keeps factory Hyundai/Kia navigation arrows on the cluster and HUD (ideal when using Dual Navigation or Waze).": "Zachowuje fabryczne strzałki nawigacji Hyundai/Kia na zegarach i HUD (idealne dla Podwójnej nawigacji lub Waze).",
+    "Requires addioCable installed (takes effect live with no reboot).": "Wymaga zainstalowanego addioCable (działa natychmiast bez restartu)."
 };

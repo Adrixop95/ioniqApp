@@ -231,3 +231,7 @@ modekey_script=Lenkrad-MODE -> Eigenes Skript star.sh ausführen.
 modekey_off=Lenkrad-MODE -> Werkseinstellung @BRAND@.
 swrc_swap_on=Lenkrad-Titelwippe umgekehrt (Hoch = Weiter, Runter = Zurück).
 swrc_swap_off=Lenkrad-Titelwippe auf Werksrichtung zurückgesetzt.
+dual_nav_on=Doppel-Navigation aktiviert (Bordnavi + CarPlay / AA gleichzeitig).
+dual_nav_off=Doppel-Navigation deaktiviert (Werksverhalten).
+tbt_source_onboard=Kombiinstrument / HUD-Pfeile auf Bordnavigation gestellt.
+tbt_source_phone=Kombiinstrument / HUD-Pfeile auf Smartphone (CarPlay / AA) gestellt.

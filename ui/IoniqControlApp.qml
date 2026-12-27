@@ -149,6 +149,8 @@ Rectangle {
     property bool starKeyWatcher: false
     property bool swrcSwap: false
     property bool hudshimActive: false
+    property bool dualNavEnabled: false
+    property bool tbtOnboard: false
     property string sliMode: "off"
     property bool sliWatcher: false
     property string sliLastEvent: "none"
@@ -593,6 +595,8 @@ Rectangle {
             }
             if (typeof d.hudshim_active === "boolean") hudshimActive = d.hudshim_active;
             if (typeof d.swrc_swap === "boolean") swrcSwap = d.swrc_swap;
+            if (typeof d.dual_nav === "boolean") dualNavEnabled = d.dual_nav;
+            if (typeof d.tbt_onboard === "boolean") tbtOnboard = d.tbt_onboard;
             if (d.starkey) {
                 starKeyMode = d.starkey.mode || "off";
                 wheelKeyMode = d.starkey.wheel_mode || "off";
@@ -1743,6 +1747,28 @@ Rectangle {
                     { name: tr("Disabled"), desc: tr("Keeps projection connected in the background on the Home screen until you tap CarPlay / Android Auto.") }
                 ],
                 note: ""
+            };
+        }
+        if (key === "dual_nav") {
+            return {
+                title: tr("Dual Navigation (Built-in + CarPlay / AA)"),
+                summary: tr("Allows built-in Hyundai/Kia navigation (e.g. for EV battery preconditioning or speed cameras) and CarPlay / Android Auto navigation (Waze, Google Maps, Apple Maps) to run simultaneously without canceling each other."),
+                options: [
+                    { name: tr("Enabled"), desc: tr("Keeps both routes active at the same time.") },
+                    { name: tr("Disabled"), desc: tr("Factory behavior: starting navigation in one cancels the other.") }
+                ],
+                note: tr("Requires addioCable installed (takes effect live for wireless & wired projection).")
+            };
+        }
+        if (key === "tbt_source") {
+            return {
+                title: tr("Cluster / HUD Directions Source"),
+                summary: tr("Chooses which navigation system draws Turn-by-Turn arrows and distance in the instrument cluster and Head-Up Display."),
+                options: [
+                    { name: tr("Phone (CarPlay / AA)"), desc: tr("Displays Apple Maps / Google Maps directions from CarPlay / Android Auto on the cluster and HUD.") },
+                    { name: tr("Built-in Navigation"), desc: tr("Keeps factory Hyundai/Kia navigation arrows on the cluster and HUD (ideal when using Dual Navigation or Waze).") }
+                ],
+                note: tr("Requires addioCable installed (takes effect live with no reboot).")
             };
         }
         if (key === "fast_boot") {
@@ -3533,6 +3559,160 @@ Rectangle {
                                 );
                             }
                         }
+                    }
+                }
+
+                // Row 3a2: Dual Navigation (Built-in + CarPlay / AA) (#146)
+                Rectangle {
+                    width: parent.width; height: 96
+                    color: appRoot.helpTopic === "dual_nav" ? cRailActiveBg : ((rowDualNavHelpMa.pressed || rowDualNavMa.pressed) ? cRowPressed : "transparent")
+                    Rectangle { visible: appRoot.helpTopic === "dual_nav"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        anchors.right: dualNavSwitch.left; anchors.rightMargin: 24
+                        spacing: 0
+
+                        Text {
+                            text: tr("Dual Navigation (Built-in + CarPlay / AA)")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: 29
+                            height: 40; verticalAlignment: Text.AlignVCenter
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 22
+                            width: parent.width
+                        }
+                        Text {
+                            text: dualNavEnabled
+                                  ? tr("Enabled — built-in navigation and phone maps run together")
+                                  : tr("Disabled — starting one navigation cancels the other")
+                            color: dualNavEnabled ? cAccent : cTextSub
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: fs(20)
+                            height: 32; verticalAlignment: Text.AlignVCenter
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 17
+                            elide: Text.ElideRight
+                            width: parent.width
+                        }
+                    }
+
+                    Rectangle {
+                        id: dualNavSwitch
+                        anchors.right: parent.right; anchors.rightMargin: 36
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 104; height: 50; radius: 25
+                        color: dualNavEnabled ? cAccent : cSwitchOff
+
+                        Rectangle {
+                            width: 40; height: 40; radius: 20
+                            y: 5
+                            x: dualNavEnabled ? 59 : 5
+                            color: "#FFFFFF"
+                            Behavior on x { NumberAnimation { duration: 150 } }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        height: 1; color: cDivider
+                    }
+
+                    MouseArea {
+                        id: rowDualNavHelpMa
+                        anchors.left: parent.left; anchors.right: rowDualNavMa.left
+                        anchors.top: parent.top; anchors.bottom: parent.bottom
+                        onClicked: appRoot.selectHelp("dual_nav")
+                    }
+
+                    MouseArea {
+                        id: rowDualNavMa
+                        width: 168
+                        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        onClicked: {
+                            playBeep();
+                            runAction(tr("Updating navigation setting..."), "/api/dual_nav", "extra=" + (dualNavEnabled ? "off" : "on"));
+                        }
+                    }
+                }
+
+                // Row 3a3: Cluster / HUD Directions Source (#146)
+                Rectangle {
+                    width: parent.width; height: 126
+                    color: appRoot.helpTopic === "tbt_source" ? cRailActiveBg : (tbtSrcHelpMa.pressed ? cRowPressed : "transparent")
+                    Rectangle { visible: appRoot.helpTopic === "tbt_source"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                    MouseArea { id: tbtSrcHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("tbt_source") }
+
+                    Row {
+                        anchors.top: parent.top; anchors.topMargin: 14
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        anchors.right: parent.right; anchors.rightMargin: 32
+                        spacing: 14
+
+                        Text {
+                            id: tbtSrcTitle
+                            text: tr("Cluster / HUD Directions Source")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: 29
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - tbtSrcTitle.width - 14
+                            text: tbtOnboard ? tr("Built-in Navigation") : tr("Phone (CarPlay / AA)")
+                            color: cAccent
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: fs(19)
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 17
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Row {
+                        anchors.bottom: parent.bottom; anchors.bottomMargin: 14
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        spacing: 10
+
+                        Repeater {
+                            model: [
+                                { val: "phone",   label: tr("Phone (CarPlay / AA)"), w: 340 },
+                                { val: "onboard", label: tr("Built-in Navigation"),  w: 340 }
+                            ]
+                            delegate: Rectangle {
+                                width: modelData.w; height: 48; radius: 10
+                                property bool sel: (modelData.val === "onboard") ? appRoot.tbtOnboard : !appRoot.tbtOnboard
+                                color: sel ? cAccent : (tbtSrcMa.pressed ? cBtnPressed : cBtnBg)
+                                border.color: sel ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: parent.sel ? "#FFFFFF" : cText
+                                    font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                    font.pixelSize: fs(21)
+                                    width: parent.width - 16; height: parent.height
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
+                                }
+                                MouseArea {
+                                    id: tbtSrcMa; anchors.fill: parent
+                                    onClicked: {
+                                        playBeep();
+                                        runAction(tr("Updating HUD directions source..."), "/api/tbt_source", "extra=" + modelData.val);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        height: 1; color: cDivider
                     }
                 }
 

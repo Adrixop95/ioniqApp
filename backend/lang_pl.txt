@@ -231,3 +231,7 @@ modekey_script=MODE na kierownicy -> Uruchom własny skrypt star.sh.
 modekey_off=MODE na kierownicy -> Fabryczne działanie @BRAND@.
 swrc_swap_on=Przełącznik utworów na kierownicy odwrócony (Góra = Następny, Dół = Poprzedni).
 swrc_swap_off=Przywrócono fabryczny kierunek przełącznika utworów na kierownicy.
+dual_nav_on=Podwójna nawigacja włączona (fabryczna + CarPlay / AA razem).
+dual_nav_off=Podwójna nawigacja wyłączona (zachowanie fabryczne).
+tbt_source_onboard=Wskazówki na zegarach / HUD ustawione na Nawigację wbudowaną.
+tbt_source_phone=Wskazówki na zegarach / HUD ustawione na Telefon (CarPlay / AA).

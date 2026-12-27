@@ -231,3 +231,7 @@ modekey_script=MODE au volant -> Exécuter le script star.sh.
 modekey_off=MODE au volant -> Comportement d’origine @BRAND@.
 swrc_swap_on=Commandes de piste au volant inversées (Haut = Suivant, Bas = Précédent).
 swrc_swap_off=Commandes de piste au volant restaurées d’origine.
+dual_nav_on=Double navigation activée (GPS intégré + CarPlay / AA ensemble).
+dual_nav_off=Double navigation désactivée (comportement d’origine).
+tbt_source_onboard=Flèches compteur / HUD réglées sur la Navigation intégrée.
+tbt_source_phone=Flèches compteur / HUD réglées sur Téléphone (CarPlay / AA).

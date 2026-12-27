@@ -231,3 +231,7 @@ modekey_script=Steering-wheel MODE -> Run custom star.sh script.
 modekey_off=Steering-wheel MODE -> Stock @BRAND@ behavior.
 swrc_swap_on=Steering-wheel track rocker reversed (Up = Next, Down = Previous).
 swrc_swap_off=Steering-wheel track rocker restored to factory direction.
+dual_nav_on=Dual Navigation enabled (built-in + CarPlay / AA run together).
+dual_nav_off=Dual Navigation disabled (factory single-navigation behavior).
+tbt_source_onboard=Cluster / HUD directions set to Built-in Navigation.
+tbt_source_phone=Cluster / HUD directions set to Phone (CarPlay / AA).
