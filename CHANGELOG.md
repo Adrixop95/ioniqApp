@@ -4,6 +4,29 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.38] — 2026-12-27 — Clean "Loading…" Startup Cover in IONIQ Control, Compact USB Install Pop-up Title & IONIQ 5 (`260820`) Verification (`#78`)
+
+- **No more flashing wrong switches or English text when opening IONIQ Control (`#78`, contributed by `@Adrixop95`):**
+  - Opening **IONIQ Control** now shows a clean **"Loading…"** cover over the controls (leaving the top **Home** bar always tappable) until the first real status arrives from the car, so switches never flash "off" or react to an accidental early tap. Your saved language is also loaded immediately on the very first frame instead of briefly flashing English.
+  - Fails open automatically if the backend is unavailable (instantly on connection error, or after the existing 12-second watchdog timeout).
+- **Compact USB install pop-up title (`#78`, contributed by `@Adrixop95`):**
+  - During All-in-One installs (`IONIQ Tools` + `addioCable`), the pop-up title now stays short so it never gets cut off on screen, placing `(+ addioCable vX.Y.Z)` cleanly at the end of the message body across all 9 languages.
+- **Car-verified on Hyundai IONIQ 5 (`NE` MY22 EU, firmware `260820`):**
+  - Updated the tested vehicles table in `README.md` following car verification on a 2022 EU **Hyundai IONIQ 5** running `260820` (`addioCable#140`, reported by `@sbabaff`).
+
+<details>
+<summary>Technical details</summary>
+
+- `ui/IoniqControlApp.qml`, `tests/qml-load.sh` (`#78`):
+  - Adds `readLangFallback()` (`GET file:///rw_data/ioniqapp/settings.conf`, matching `readBrandFallback()`) on `Component.onCompleted` and `firstLoadCover` (`objectName: "firstLoadCover"`, `y: 180, height: 540, z: 9, visible: initialLoadPending`), leaving the OEM title bar (`y: 90..180`) uncovered and guaranteed fail-open via `fetchStatus()` (`initialLoadPending = false` on reply/error) and `statusWatchdog` (`12 s`). Adds 3 Qt 5 `qmlscene` checks in `tests/qml-load.sh`.
+- `deploy/payload.sh`, `tests/payload-sums.sh` (`#78`):
+  - Moves `(+ addioCable <ver>)` from `_in_what` (popup title) to `_in_plus` (appended to popup body) so all 9 language titles fit cleanly without truncation.
+- `README.md`:
+  - Marks **Hyundai IONIQ 5 (`NE`, incl. MY22 EU)** explicitly as car-verified on `260128` / `260820` (`addioCable#140`).
+</details>
+
+---
+
 ## [v2.8.37] — 2026-12-27 — Race-Free Star (★) Toggle Back to Home, Faster Parallel Boot, Boot-Timing & Instant Diagnostic Summary (`#72`–`#76`)
 
 - **Rock-solid Star (★) toggle back to Home even when stock ★ is assigned to Home or CarPlay (`#72`, contributed by `@Adrixop95`):**
