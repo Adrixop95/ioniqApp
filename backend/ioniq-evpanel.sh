@@ -214,7 +214,7 @@ digest() {
         }
         function power(  i){
             if (V["st"] + 0 || V["dc"] + 0) return
-            i = int(tm / 5); PS[i] += V["kw"] + (V["clw"] + V["elw"] + V["bcw"] + V["htw"]) / 1000; PN[i]++
+            i = int(tm / 5); PS[i] += got("kw") + (got("clw") + got("elw") + got("bcw") + got("htw")) / 1000; PN[i]++
         }
         function got(k){ return (k in V) ? V[k] : 0 }
         function rest(){ return got("cl") + got("el") + got("bc") + got("ht") }
@@ -307,7 +307,7 @@ digest() {
             f = ENVIRON["NEWST"]
             for (i = j - 59; i <= j; i++) if (i in PN) print "P", i, PS[i], PN[i] > f
             for (k in KM) if (k > V["Kk"] - 31 && k < V["Kk"]) print "K", k, KM[k] > f
-            for (k in V) if (V[k] != "") { av = (k in A) ? A[k] : ""; print k, V[k], av > f }
+            for (k in V) if ((V[k] "") != "") { av = (k in A) ? A[k] : ""; print k, V[k], av > f }
             for (i = 1; i <= hn; i++) print "H", HT[i], HE[i], HO[i] > f
             close(f)
             print line
