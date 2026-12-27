@@ -101,6 +101,7 @@ release: daemon termd qmlpatch autoheat carinfo avatar check-abi check-i18n icon
 	chmod 755 $(STAGE)/bin/*
 	cp ui/IoniqControlApp.qml $(STAGE)/ui/
 	cp ui/IoniqTerminalApp.qml $(STAGE)/ui/
+	cp ui/IoniqOpening.qml $(STAGE)/ui/
 	cp ui/IoniqSplitPanel.qml $(STAGE)/ui/
 	cp ui/IoniqFuelPanel.qml $(STAGE)/ui/
 	cp ui/TouchKeyboard.qml $(STAGE)/ui/

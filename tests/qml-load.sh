@@ -196,6 +196,45 @@ printf 'NAME=Sample App\nPAGE=Main.qml\nICON=icon.png\n' > "$TMP/addons/sample/a
 printf 'import QtQuick 2.0\nItem {}\n' > "$TMP/addons/sample/Main.qml"; printf 'PNG' > "$TMP/addons/sample/icon.png"
 run "with an add-on" "$TMP/addons"
 
+# ---- the "connecting" page: when it is there, and when it is not ----
+cat > "$TMP/app/main.qml" <<EOF2
+import QtQuick 2.0
+Item {
+    width: 1920; height: 720
+    property int step: 0
+    property var p: loader.item
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    Loader { id: loader; anchors.fill: parent; source: "file://$UI/IoniqOpening.qml" }
+    Timer {
+        interval: 900; repeat: true; running: true
+        onTriggered: {
+            step = step + 1
+            if (step === 1) {
+                check(loader.status === Loader.Ready && !p.shown, "loads, and stays hidden")
+                p.tapped(5); check(p.tapId === 0, "another tile")
+                p.tapped(9); check(!p.shown, "not at once, CarPlay may just open")
+            } else if (step === 2) {
+                check(p.shown, "a tap that still shows Home")
+                p.homeGone = true; check(!p.shown, "CarPlay came in front")
+                p.homeGone = false; check(!p.shown, "back on Home later")
+                p.took({ opening: 1, stage: 3 }); check(p.shown && p.stage === 3, "star button")
+                p.close(); p.took({ opening: 2, stage: 3 }); check(!p.shown, "stays closed for this press")
+                p.took({ opening: 0, stage: 3 }); check(!p.shown, "nothing goes on")
+                p.took({ opening: 1, stage: 3 }); check(p.shown, "the next press")
+                p.took({ opening: 0, stage: 3 }); check(p.shown, "Home does not flash before CarPlay is drawn")
+                p.took({ opening: 1, stage: 3 }); p.seconds = 59
+            } else if (step === 4) {
+                check(!p.shown, "closes after a minute")
+                p.took({ opening: 0, stage: 0 }); p.tapped(8)
+            } else if (step === 5) {
+                check(p.shown, "a tap after that"); Qt.quit()
+            }
+        }
+    }
+}
+EOF2
+show "connecting page" 13
+
 # ---- the status bar: both buttons, in the colours of each theme, on electric and other cars ----
 cat > "$M/ColorOverlay.qml" <<'EOF2'
 import QtQuick 2.0

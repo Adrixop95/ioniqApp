@@ -365,7 +365,8 @@ wait_case() {  # name, screens as printf text; the auto-open setting is off
     PATH="$MOCKBIN:$PATH" DBUS_SESSION_BUS_ADDRESS="unix:abstract=/tmp/dbus-mock" MOCK_DBUS_DIR="$CASE_DIR/dbus" \
         MOCK_IAP2_STATE="$CASE_DIR/iap2.state" IONIQAPP_IAP2_STATE="$CASE_DIR/iap2.state" \
         IONIQAPP_BASE="$CASE_DIR/base" IONIQAPP_RUNDIR="$CASE_DIR/run" IONIQAPP_AA_ACTIVE="$CASE_DIR/aa.active" IONIQAPP_TCP_PROC="$CASE_DIR/tcp" \
-        IONIQ_AUTOPROJ_POLL_SLEEP=0.01 IONIQ_AUTOPROJ_SETTLE_SLEEP=0.01 IONIQ_AUTOPROJ_WAIT_STEPS=8 sh "$SCRIPT" open_when_ready
+        IONIQ_AUTOPROJ_POLL_SLEEP=0.01 IONIQ_AUTOPROJ_SETTLE_SLEEP=0.01 IONIQ_AUTOPROJ_WAIT_STEPS=8 \
+        IONIQAPP_APPMGR_LOG="$CASE_DIR/am.log" sh "$SCRIPT" open_when_ready "${3:-}"
     WAIT_LOG="$CASE_DIR/base/logs/autoproj.log"
     [ ! -e "$CASE_DIR/run/autoproj.wait" ] || fail "$1: the wait file is left behind"
 }
@@ -385,5 +386,19 @@ wait_case case10 '11\n'					# no phone comes
 opened case10 ''; grep -q 'nothing connected in time' "$WAIT_LOG" || fail "case10: log"
 connects case11; wait_case case11 '11\n110\n'		# it opened by itself
 opened case11 ''; grep -q 'already open (app 110)' "$WAIT_LOG" || fail "case11: log"
+
+# ---- Cases 13-16: a tap on a tile, with ApplicationManager's own log beside it ----
+am() { mkdir -p "$TMP/$1"; printf 'LWP[1]: requestShow AppId[X][%s] reason[41] display[1] | (2026-12-27)%s.062 \n' "$2" "$3" >> "$TMP/$1/am.log"; }
+back() { printf 'LWP[1]: X ResponseHandler::rollbackTransition [1][11][110] X | (2026-12-27)%s.062 \n' "$2" >> "$TMP/$1/am.log"; }
+now=$(date '+%H:%M:%S')
+connects case13; am case13 110 "$now"; wait_case case13 '11\n' 110	# the car waits for the picture already
+opened case13 ''; grep -q 'the car is opening it already' "$WAIT_LOG" || fail "case13: log"
+connects case14; am case14 110 "$now"; back case14 "$now"; wait_case case14 '11\n' 110	# it gave up
+opened case14 'int32:304 int32:110 int32:41 int32:1 int32:0'
+old=$(date -v-1M '+%H:%M:%S' 2>/dev/null || date -d '-1 minute' '+%H:%M:%S' 2>/dev/null || date -d "@$(($(date +%s) - 60))" '+%H:%M:%S')
+connects case15; am case15 110 "$old"; wait_case case15 '11\n' 110	# an old request without an end
+opened case15 'int32:304 int32:110 int32:41 int32:1 int32:0'
+connects case16; wait_case case16 '11\n' 111				# Android Auto wanted, CarPlay is there
+opened case16 ''
 
 echo "autoproj.sh tests: ALL PASSED"
