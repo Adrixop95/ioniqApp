@@ -68,6 +68,7 @@
 #include <linux/can.h>
 #include <linux/can/raw.h>
 #include <net/if.h>
+#include <sys/prctl.h>
 #include <sys/xattr.h>
 #endif
 
@@ -2988,6 +2989,107 @@ static int cmd_candump(int secs) {
 }
 
 /* ============================================================================
+ * Recording of can1 while a CAN log runs (`canrec <max_bytes>`)
+ *
+ * ioniq-canlog.sh reads the head unit's trace, which holds can0 only. can1 has hundreds of frames a
+ * second, so a frame is written only when its data differs from the last one written for that ID, and
+ * at most twice a second per ID. Lines look like those of the trace: "HH:MM:SS.mmm  RX   0x2B0  .."
+ * ============================================================================ */
+
+#define CANREC_MAX_IDS 256
+#define CANREC_GAP_MS  500
+
+typedef struct {
+    uint32_t raw_id;
+    uint8_t dlc;
+    uint8_t data[8];
+    int64_t at_ms;
+} CanRecId;
+
+/* 1 = write this frame. A full table drops new IDs, never known ones. */
+static int canrec_wanted(CanRecId *tab, int max_n, int *cur_n, uint32_t raw_id, uint8_t dlc,
+                         const uint8_t *data, int64_t now_ms) {
+    if (can_id_needs_payload_redact(raw_id)) return 0;
+    if (dlc > 8) dlc = 8;
+    CanRecId *e = NULL;
+    for (int i = 0; i < *cur_n && !e; i++) {
+        if (tab[i].raw_id == raw_id) e = &tab[i];
+    }
+    if (!e) {
+        if (*cur_n >= max_n) return 0;
+        e = &tab[(*cur_n)++];
+        e->raw_id = raw_id;
+    } else if ((e->dlc == dlc && memcmp(e->data, data, dlc) == 0) || now_ms - e->at_ms < CANREC_GAP_MS) {
+        return 0;
+    }
+    e->dlc = dlc;
+    memcpy(e->data, data, dlc);
+    e->at_ms = now_ms;
+    return 1;
+}
+
+static int cmd_canrec(long max_bytes) {
+#ifdef __linux__
+    prctl(PR_SET_PDEATHSIG, SIGTERM); /* never outlive the logger */
+    unsigned int ifidx = if_nametoindex("can1");
+    if (!ifidx) {
+        printf("# can1 not found\n");
+        return 1;
+    }
+    int s = socket(PF_CAN, SOCK_RAW | SOCK_CLOEXEC, CAN_RAW);
+    struct sockaddr_can addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.can_family = AF_CAN;
+    addr.can_ifindex = (int)ifidx;
+    if (s < 0 || bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        printf("# can1 cannot be read (err=%d)\n", errno);
+        if (s >= 0) close(s);
+        return 1;
+    }
+    int rcvbuf = 262144;
+    (void)setsockopt(s, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
+    signal(SIGTERM, on_term_sig);
+    signal(SIGINT, on_term_sig);
+
+    static CanRecId tab[CANREC_MAX_IDS];
+    int n_ids = 0;
+    long written = 0;
+    while (!g_stop_flag && written < max_bytes) {
+        struct pollfd pfd = {.fd = s, .events = POLLIN};
+        if (poll(&pfd, 1, 1000) <= 0) continue;
+        struct can_frame f;
+        while (recv(s, &f, sizeof(f), MSG_DONTWAIT) == (ssize_t)sizeof(f)) {
+            if (f.can_id & (CAN_RTR_FLAG | CAN_ERR_FLAG)) continue;
+            if (!canrec_wanted(tab, CANREC_MAX_IDS, &n_ids, f.can_id, f.can_dlc, f.data, monotonic_ms())) continue;
+            struct timespec ts;
+            struct tm tmv;
+            clock_gettime(CLOCK_REALTIME, &ts);
+            localtime_r(&ts.tv_sec, &tmv);
+            int n = printf("%02d:%02d:%02d.%03ld  RX   0x%x  ", tmv.tm_hour, tmv.tm_min, tmv.tm_sec,
+                           ts.tv_nsec / 1000000L, f.can_id & CAN_EFF_MASK);
+            if (n > 0) written += n;
+            for (int b = 0; b < f.can_dlc && b < 8; b++) {
+                n = printf("%s%02x", b ? " " : "", f.data[b]);
+                if (n > 0) written += n;
+            }
+            putchar('\n');
+            written++;
+        }
+        if (fflush(stdout) != 0) break; /* storage full */
+        usleep(40000);                  /* one wake-up for many frames */
+    }
+    if (written >= max_bytes) printf("# size cap reached - can1 stopped\n");
+    fflush(stdout);
+    close(s);
+    return 0;
+#else
+    (void)max_bytes;
+    printf("# can1 not found\n");
+    return 1;
+#endif
+}
+
+/* ============================================================================
  * Built-In Deterministic Self-Test (`--selftest`)
  * ============================================================================ */
 
@@ -3335,6 +3437,17 @@ static int run_selftest(void) {
         CHECK(st_n == 1 && st_tab[0].count == 2 && st_tab[0].minb[2] == 84 && st_tab[0].maxb[2] == 86,
               "candump_record_stat aggregates min/max per byte");
 
+        CanRecId rt[2];
+        int rn = 0;
+        CHECK(canrec_wanted(rt, 2, &rn, 0x2B0u, 8, d_a, 1000), "canrec writes the first frame of an ID");
+        CHECK(!canrec_wanted(rt, 2, &rn, 0x2B0u, 8, d_a, 9000), "canrec leaves out unchanged data");
+        CHECK(canrec_wanted(rt, 2, &rn, 0x2B0u, 8, d_b, 9000), "canrec writes changed data");
+        CHECK(!canrec_wanted(rt, 2, &rn, 0x2B0u, 8, d_a, 9499), "canrec holds an ID to two lines a second");
+        CHECK(canrec_wanted(rt, 2, &rn, 0x2B0u, 8, d_a, 9500), "canrec writes again after the gap");
+        CHECK(!canrec_wanted(rt, 2, &rn, 0x7E8u, 8, d_a, 9500) && rn == 1, "canrec leaves out diagnostics");
+        CHECK(canrec_wanted(rt, 2, &rn, 0x386u, 8, d_a, 9500), "canrec second ID");
+        CHECK(!canrec_wanted(rt, 2, &rn, 0x100u, 8, d_a, 9500) && rn == 2, "canrec table full");
+
         char dp[PATH_MAX];
         snprintf(dp, sizeof(dp), "%s/autoheat.doors", test_rd);
         unlink(dp);
@@ -3361,12 +3474,16 @@ int main(int argc, char **argv) {
         int secs = (argc > 2) ? atoi(argv[2]) : 3;
         return cmd_candump(secs);
     }
+    if (strcmp(cmd, "canrec") == 0) {
+        long cap = (argc > 2) ? atol(argv[2]) : 0;
+        return cmd_canrec(cap > 0 ? cap : 20971520L);
+    }
     if (strcmp(cmd, "trigger") == 0) {
         return cmd_trigger((argc > 2) ? argv[2] : "manual_test");
     }
     if (strcmp(cmd, "watch") == 0) {
         return cmd_watch();
     }
-    fprintf(stderr, "Usage: %s {watch|trigger [reason]|probe|candump [secs]|--selftest}\n", argv[0]);
+    fprintf(stderr, "Usage: %s {watch|trigger [reason]|probe|candump [secs]|canrec [max_bytes]|--selftest}\n", argv[0]);
     return 2;
 }

@@ -2855,7 +2855,7 @@ cmd_logs_delete() {
     _h_can=$(helper_path ioniq-canlog.sh)
     if [ -x "$_h_can" ] && [ "$(/bin/sh "$_h_can" state 2>/dev/null)" = "on" ]; then
         _cur_can=$(cat /run/ioniqapp/canlog.cur 2>/dev/null || echo "")
-        if [ "$_p" = "$_cur_can" ]; then
+        if [ "$_p" = "$_cur_can" ] || [ "$_p" = "${_cur_can%.txt}-can1.txt" ]; then
             printf '{"ok":false,"error":"in_use","message":"%s"}\n' "$(msg canlog_in_use)"
             return
         fi
