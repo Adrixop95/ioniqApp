@@ -35,8 +35,22 @@ else
     has_ev_features() { return 0; }
 fi
 
+# With the uptime, as in the logs of addioCable: at boot the clock is not set yet, and has whole seconds only.
+UPTIME_FILE=${UPTIME_FILE:-/proc/uptime}
+uptime_s() {	# sets _up to "12.34", without a process
+    _up=""
+    read -r _up _up_rest 2>/dev/null < "$UPTIME_FILE" || true
+}
 log() {
-    printf '[%s] %s\n' "$(date '+%H:%M:%S' 2>/dev/null || echo 00:00:00)" "$*" >> "$LOG" 2>/dev/null || true
+    uptime_s
+    printf '[%s%s] %s\n' "$(date '+%H:%M:%S' 2>/dev/null || echo 00:00:00)" "${_up:+ up $_up}" "$*" >> "$LOG" 2>/dev/null || true
+}
+# How long a step held up the boot: log_took <uptime at its start> <text>
+log_took() {
+    uptime_s
+    case "$1$_up" in ''|*[!0-9.]*) return 0 ;; esac
+    [ -n "$1" ] && [ -n "$_up" ] || return 0
+    log "$2 after $(T0="$1" T1="$_up" LC_ALL=C awk 'BEGIN { printf "%.1f", ENVIRON["T1"] - ENVIRON["T0"] }') s"
 }
 
 is_mounted() {
@@ -461,6 +475,7 @@ do_start() {
         log "disabled marker present - skipping"
         return 0
     fi
+    uptime_s; _start_up=$_up
 
     mkdir -p "$BASE/qml" "$BASE/home" "$BASE/logs" "$BASE/logs/can" /run/ioniqapp 2>/dev/null || true
     rm -rf /tmp/ioniqapp-wifi.lock 2>/dev/null || true
@@ -660,6 +675,7 @@ do_start() {
     [ -x "$BASE/bin/ioniq-evpanel.sh" ] && /bin/sh "$BASE/bin/ioniq-evpanel.sh" restart >/dev/null 2>&1 || true
     # After ioniq-evpanel.sh, whose restart clears /tmp/ioniq_panel on every car
     [ -x "$BASE/bin/ioniq-carinfo.sh" ] && /bin/sh "$BASE/bin/ioniq-carinfo.sh" restart >/dev/null 2>&1 || true
+    log_took "$_start_up" "start done, the launcher can go on"
     return 0
 }
 

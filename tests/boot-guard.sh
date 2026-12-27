@@ -16,6 +16,19 @@ log() { echo "$*" >> "$LOG"; }
 sync() { :; }
 . "$tmp/boot.sh"
 
+# 0. a log line has the clock and the uptime, and a step its duration
+for f in uptime_s log log_took; do grab systemd/ioniqapp-boot.sh $f; done > "$tmp/log.sh"
+(
+    . "$tmp/log.sh"; UPTIME_FILE="$tmp/uptime"; date() { echo 00:00:04; }
+    echo '4.12 6.00' > "$UPTIME_FILE"; log "started ioniqappd pid=1 mock=[]"; uptime_s; t=$_up
+    echo '8.40 9.00' > "$UPTIME_FILE"; log_took "$t" "start done"; log_took "" "never"
+    rm "$UPTIME_FILE"; log "no uptime"; log_took "$t" "never"
+)
+[ "$(cat "$LOG")" = "[00:00:04 up 4.12] started ioniqappd pid=1 mock=[]
+[00:00:04 up 8.40] start done after 4.3 s
+[00:00:04] no uptime" ] || fail "log lines: $(cat "$LOG")"
+: > "$LOG"
+
 # 1. boots: ok = Home stays up, bad = it crashes with the tiles, cut = ignition off before 35 s
 GUARD_WAIT=0; ATTEMPTS_FILE="$tmp/boot_attempts"; RETRIES_FILE="$tmp/boot_retries"
 boot() {
