@@ -142,6 +142,7 @@ Rectangle {
     property string otaClientState: "unknown"
     property string otaLastCheck: "none"
     property string starKeyMode: "off"
+    property bool starKeyToggle: false
     property string wheelKeyMode: "off"
     property bool starKeyWatcher: false
     property string sliMode: "off"
@@ -590,6 +591,7 @@ Rectangle {
                 starKeyMode = d.starkey.mode || "off";
                 wheelKeyMode = d.starkey.wheel_mode || "off";
                 starKeyWatcher = !!d.starkey.watcher;
+                starKeyToggle = !!d.starkey.toggle;
             }
             if (d.sli) {
                 sliMode = d.sli.mode || "off";
@@ -1852,6 +1854,14 @@ Rectangle {
                     { name: tr("App / CarPlay / AA"), desc: tr("Opens IONIQ Control or switches immediately to CarPlay / Android Auto.") },
                     { name: tr("Pre-cond. / SLI / Script"), desc: tr("Toggles battery pre-conditioning, sends an ISLA speed-limit mute pulse, or runs star.sh.") }
                 ],
+                note: ""
+            };
+        }
+        if (key === "star_toggle") {
+            return {
+                title: tr("Press Star (★) Again for Home"),
+                summary: tr("Works with ★ buttons set to App or CarPlay / AA. If that screen is already open, the button goes back to Home."),
+                options: [],
                 note: ""
             };
         }
@@ -5533,6 +5543,80 @@ Rectangle {
                             anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
                             anchors.leftMargin: 32; anchors.rightMargin: 32
                             height: 1; color: cDivider
+                        }
+                    }
+
+                    // Row 4c: Star (★) buttons go back to Home on the second press
+                    Rectangle {
+                        width: parent.width; height: 90
+                        color: appRoot.helpTopic === "star_toggle" ? cRailActiveBg : ((rowStarTgHelpMa.pressed || rowStarTgMa.pressed) ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "star_toggle"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: starTgSwitch.left; anchors.rightMargin: 24
+                            spacing: 0
+
+                            Text {
+                                text: tr("Press Star (★) Again for Home")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 30
+                                height: 40; verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                text: starKeyToggle
+                                      ? tr("Enabled — a second press leaves IONIQ Control or CarPlay / AA")
+                                      : tr("Disabled — the button only opens its screen")
+                                color: starKeyToggle ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                height: 32; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                                elide: Text.ElideRight
+                                width: parent.width
+                            }
+                        }
+
+                        Rectangle {
+                            id: starTgSwitch
+                            anchors.right: parent.right; anchors.rightMargin: 36
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 104; height: 50; radius: 25
+                            color: starKeyToggle ? cAccent : cSwitchOff
+
+                            Rectangle {
+                                width: 40; height: 40; radius: 20
+                                y: 5
+                                x: starKeyToggle ? 59 : 5
+                                color: "#FFFFFF"
+                                Behavior on x { NumberAnimation { duration: 150 } }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+
+                        MouseArea {
+                            id: rowStarTgHelpMa
+                            anchors.left: parent.left; anchors.right: rowStarTgMa.left
+                            anchors.top: parent.top; anchors.bottom: parent.bottom
+                            onClicked: appRoot.selectHelp("star_toggle")
+                        }
+
+                        MouseArea {
+                            id: rowStarTgMa
+                            width: 168
+                            anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            onClicked: {
+                                playBeep();
+                                runAction(tr("Configuring Star button..."), "/api/starkey/toggle", "extra=" + (starKeyToggle ? "off" : "on"));
+                            }
                         }
                     }
 

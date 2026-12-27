@@ -1052,6 +1052,7 @@ build_tier12_status_json() {
         [ "$_skw" = "precond" ] && [ "$VEHICLE_EV" != "true" ] && _skw="off"
         case "$_skw" in control|carplay|precond|sli|script) sk_wheel="$_skw" ;; esac
     fi
+    sk_tg=false; [ -f "$BASE/star_toggle" ] && sk_tg=true
     sk_w=false; pidfile_running "$RUN_IQ/starkey.pgid" "ioniq-starkey" && sk_w=true
 
     sli_mode="off"
@@ -1193,13 +1194,13 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"starkey":{"mode":"%s","wheel_mode":"%s","watcher":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"starkey":{"mode":"%s","wheel_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_el" \
         "$fb_en" "$fb_act" \
         "$ap_en" "$ap_w" \
         "$ota_en" "$ota_w" "$ota_cl" "$ota_last" \
-        "$sk_mode" "$sk_wheel" "$sk_w" \
+        "$sk_mode" "$sk_wheel" "$sk_w" "$sk_tg" \
         "$sli_mode" "$sli_w" "$sli_last" \
         "$AH_JSON" \
         "$rc_seats" "$rc_seats" "$rc_vent" "$rc_vonly" "$rc_vfan" "$rc_recirc" "$rc_minm" "$rc_maxm" "$rc_ext" "$rc_log" "$rc_w" \
@@ -2184,6 +2185,15 @@ cmd_starkey_mode() {
         sli)     printf '{"ok":true,"mode":"sli","message":"%s"}\n' "$(msg star_sli)" ;;
         script)  printf '{"ok":true,"mode":"script","message":"%s"}\n' "$(msg star_script)" ;;
         *)       printf '{"ok":true,"mode":"off","message":"%s"}\n' "$(msg star_off)" ;;
+    esac
+}
+
+cmd_starkey_toggle() {
+    _h=$(helper_path ioniq-starkey.sh)
+    case "${IQ_EXTRA:-}" in
+        on)  /bin/sh "$_h" toggle on >/dev/null 2>&1; printf '{"ok":true,"toggle":true,"message":"%s"}\n' "$(msg star_toggle_on)" ;;
+        off) /bin/sh "$_h" toggle off >/dev/null 2>&1; printf '{"ok":true,"toggle":false,"message":"%s"}\n' "$(msg star_toggle_off)" ;;
+        *)   printf '{"ok":false,"error":"invalid_mode"}\n' ;;
     esac
 }
 
@@ -3437,6 +3447,7 @@ run_mock() {
         ota_enable)        cmd_ota_enable ;;
         ota_disable)       cmd_ota_disable ;;
         starkey_mode)      cmd_starkey_mode ;;
+        starkey_toggle)    cmd_starkey_toggle ;;
         wheelkey_mode)     cmd_wheelkey_mode ;;
         sli_mode)          cmd_sli_mode ;;
         sli_trigger)       cmd_sli_trigger ;;
@@ -4990,6 +5001,7 @@ case "$ACTION" in
     ota_enable)            cmd_ota_enable ;;
     ota_disable)           cmd_ota_disable ;;
     starkey_mode)          cmd_starkey_mode ;;
+    starkey_toggle)        cmd_starkey_toggle ;;
     wheelkey_mode)         cmd_wheelkey_mode ;;
     sli_mode)              cmd_sli_mode ;;
     sli_trigger)           cmd_sli_trigger ;;

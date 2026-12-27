@@ -10,9 +10,11 @@
 #   sli      -> sends Speed Limit Info (ISLA mute / SLI) command + native Hyundai pop-up
 #   script   -> runs /rw_data/ioniqapp/star.sh or star.sh from USB stick + native Hyundai pop-up
 #   off      -> stock Hyundai behavior only
+# With "toggle on", a press of a control/carplay button goes back to Home when that screen is already open.
 # Usage:
 #   ioniq-starkey.sh {control|carplay|precond|sli|script|off|state|wheel_state|watcher_state|watch|restart|simulate [panel|wheel]}
 #   ioniq-starkey.sh wheel {control|carplay|precond|sli|script|off}
+#   ioniq-starkey.sh toggle {on|off}
 set -u
 
 PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH
@@ -36,6 +38,8 @@ SETTINGS_FILE="$BASE/settings.conf"
 LOG="$LOGDIR/starkey.log"
 FLAG="$BASE/starkey_mode"
 WFLAG="$BASE/wheelkey_mode"
+TFLAG="$BASE/star_toggle"
+DBUS_SEND=${IONIQ_DBUS_SEND:-dbus-send}
 PGF="$RUNDIR/starkey.pgid"
 CNT="$RUNDIR/starkey.n"
 
@@ -154,6 +158,23 @@ run_star_script() {
     ) </dev/null >/dev/null 2>&1 &
 }
 
+# In toggle mode: 0 when CarPlay (110) or Android Auto (111) is on the front screen and Home (11) was asked for.
+back_home() {
+    [ -f "$TFLAG" ] && command -v "$DBUS_SEND" >/dev/null 2>&1 || return 1
+    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+        [ -s /tmp/session_appmgr.env ] && . /tmp/session_appmgr.env 2>/dev/null
+        [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || DBUS_SESSION_BUS_ADDRESS=$(head -n 1 /tmp/session_appmgr 2>/dev/null | tr -d '\r\n')
+        [ -n "$DBUS_SESSION_BUS_ADDRESS" ] || return 1
+        export DBUS_SESSION_BUS_ADDRESS
+    fi
+    _fr=$("$DBUS_SEND" --session --print-reply --reply-timeout=1000 --dest=com.lge.hyundai.avn.appmanager /Information \
+        com.lge.avn.appmanager.info.ask_drawing_application int32:1 2>/dev/null | tail -n 1)
+    case "$_fr" in *"int32 110"|*"int32 111") ;; *) return 1 ;; esac
+    "$DBUS_SEND" --session --print-reply --reply-timeout=2500 --dest=com.lge.hyundai.avn.appmanager /transition \
+        com.lge.avn.appmanager.screentransition.request int32:304 int32:11 int32:30 int32:1 int32:0 >/dev/null 2>&1 || true
+    return 0
+}
+
 dispatch_action() {
     _which=$1
     _act=$2
@@ -162,6 +183,10 @@ dispatch_action() {
             bump_control_counter "$_which"
             ;;
         carplay)
+            if back_home; then
+                log_sk "$_which star pressed, app${_fr##*int32} is open -> back to Home"
+                return 0
+            fi
             _ctl=$(helper_bin ioniqapp-ctl.sh)
             log_sk "$_which star pressed -> switch to CarPlay / Android Auto"
             if [ -x "$_ctl" ] || [ -f "$_ctl" ]; then
@@ -257,6 +282,16 @@ case "${1:-state}" in
     wheel)
         apply_mode_file "$WFLAG" "wheel" "${2:-off}"
         ;;
+    toggle)
+        case "${2:-}" in
+            on) : > "$TFLAG"; chmod 644 "$TFLAG" 2>/dev/null || true; chsmack -a '_' "$TFLAG" 2>/dev/null || true ;;
+            off) rm -f "$TFLAG" ;;
+            *) echo "invalid" >&2; exit 2 ;;
+        esac
+        sync 2>/dev/null || true
+        log_sk "toggle set to: $2"
+        echo "$2"
+        ;;
     state)
         get_mode
         ;;
@@ -308,7 +343,7 @@ case "${1:-state}" in
         log_sk "watcher ended (dbus-monitor exited)"
         ;;
     *)
-        echo "Usage: $0 {control|carplay|precond|sli|script|off|wheel <mode>|state|wheel_state|watcher_state|watch|restart|simulate [panel|wheel]}" >&2
+        echo "Usage: $0 {control|carplay|precond|sli|script|off|wheel <mode>|toggle {on,off}|state|wheel_state|watcher_state|watch|restart|simulate [panel|wheel]}" >&2
         exit 2
         ;;
 esac

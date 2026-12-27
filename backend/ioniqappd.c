@@ -753,8 +753,9 @@ static void handle_client(int cfd) {
         int armed = starkey_mode_file_armed("/rw_data/ioniqapp/starkey_mode") ||
                     starkey_mode_file_armed("/rw_data/ioniqapp/wheelkey_mode");
         char sbuf[192];
-        snprintf(sbuf, sizeof(sbuf), "{\"ok\":true,\"count\":%ld,\"ts\":%ld,\"armed\":%s,\"brand\":\"%s\"}",
-                 cnt, ts, armed ? "true" : "false", brand);
+        snprintf(sbuf, sizeof(sbuf), "{\"ok\":true,\"count\":%ld,\"ts\":%ld,\"armed\":%s,\"toggle\":%s,\"brand\":\"%s\"}",
+                 cnt, ts, armed ? "true" : "false",
+                 access("/rw_data/ioniqapp/star_toggle", F_OK) == 0 ? "true" : "false", brand);
         send_json(cfd, 200, "OK", sbuf);
         return;
     }
@@ -845,6 +846,8 @@ static void handle_client(int cfd) {
         action = "ota_disable";
     } else if (strcmp(path, "/api/starkey/mode") == 0) {
         action = "starkey_mode";
+    } else if (strcmp(path, "/api/starkey/toggle") == 0) {
+        action = "starkey_toggle";
     } else if (strcmp(path, "/api/starkey/wheel") == 0) {
         action = "wheelkey_mode";
     } else if (strcmp(path, "/api/sli/mode") == 0) {
