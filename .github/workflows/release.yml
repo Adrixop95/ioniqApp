@@ -42,6 +42,7 @@ jobs:
           sh tests/fastboot.sh
           sh tests/boot-guard.sh
           sh tests/brand-lang.sh
+          sh tests/home-wait.sh
           sh tests/carinfo.sh
           sh tests/drives.sh
           sh tests/evpanel.sh

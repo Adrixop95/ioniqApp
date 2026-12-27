@@ -123,6 +123,10 @@ fi
 # Issue #54: leaving HomeScreen (AppHomeModel.isAtOtherApp) must close overlays cleanly
 grep -q 'if (AppHomeModel.isAtOtherApp)' "$TMP/out_c_plain/QHMI_HomeScreenMain_Advanced.qml" || fail "missing isAtOtherApp close guard in HomeScreen"
 
+# A tap on a stock icon starts the check for the waiting notice, on all three page layouts
+[ "$(grep -c 'ioniqWait.tapped(_itemID)' "$TMP/out_c_plain/QHMI_HomeScreenMain_Advanced.qml")" -eq 3 ] || fail "expected 3 tap hooks for the waiting notice"
+grep -q 'id: ioniqWait$' "$TMP/out_c_plain/QHMI_HomeScreenMain_Advanced.qml" || fail "missing waiting notice in HomeScreen"
+
 # Mode B: With add-on present (Python + C must succeed and match byte-for-byte)
 python3 "$REPO/patch/patch_qml.py" "$TMP/stock" "$TMP/out_py_addon" "" "" "$UI_BASE" "$TMP/addons" >/dev/null
 "$TMP/ioniq-qmlpatch" "$TMP/stock" "$TMP/out_c_addon" "" "" "$UI_BASE" "$TMP/addons" >/dev/null
