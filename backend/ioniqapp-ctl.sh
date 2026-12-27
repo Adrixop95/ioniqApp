@@ -2695,6 +2695,62 @@ cmd_logs_export() {
         printf '{"ok":false,"error":"no_usb","message":"%s"}\n' "$(msg export_no_usb)"
         return
     fi
+
+    # Shared POSIX USB export lock (same path as deploy/payload.sh & addioCable payload.sh)
+    # so USB-insert log collection and IONIQ Control UI export never write concurrently or
+    # pop up "Safe to unplug" while an active UI export is still flushing to USB.
+    _elock=${IONIQ_USB_EXPORT_LOCK:-/tmp/ioniq-usb-export.lock}
+    _elock_held=0
+    _elock_release() {
+        if [ "${_elock_held:-0}" = "1" ]; then
+            _cpid=$(cat "$_elock/pid" 2>/dev/null || echo "")
+            if [ -z "$_cpid" ] || [ "$_cpid" = "$$" ]; then
+                rm -rf "$_elock" 2>/dev/null || true
+            fi
+            _elock_held=0
+        fi
+    }
+    _usb_fsync() {
+        _fsb=""
+        if [ -n "${BIN_DIR:-}" ] && [ -x "$BIN_DIR/ioniq-qmlpatch" ]; then
+            _fsb="$BIN_DIR/ioniq-qmlpatch"
+        else
+            _cand=$(helper_path ioniq-qmlpatch 2>/dev/null || echo "")
+            [ -n "$_cand" ] && [ -x "$_cand" ] && _fsb="$_cand"
+        fi
+        if [ -n "$_fsb" ]; then
+            "$_fsb" --fsync "$@" 2>/dev/null || true
+        fi
+        sync 2>/dev/null || true
+    }
+    _elock_wait=0
+    _elock_max=${IONIQ_USB_EXPORT_LOCK_WAIT:-90}
+    while [ "$_elock_wait" -lt "$_elock_max" ]; do
+        if mkdir "$_elock" 2>/dev/null; then
+            printf '%s\n' "$$" > "$_elock/pid" 2>/dev/null || true
+            _elock_held=1
+            break
+        fi
+        _lpid=$(cat "$_elock/pid" 2>/dev/null || echo "")
+        case "$_lpid" in
+            ''|*[!0-9]*)
+                if [ "$_elock_wait" -ge 2 ] && [ ! -s "$_elock/pid" ]; then
+                    rm -rf "$_elock" 2>/dev/null || true
+                    continue
+                fi
+                ;;
+            *)
+                if ! kill -0 "$_lpid" 2>/dev/null; then
+                    rm -rf "$_elock" 2>/dev/null || true
+                    continue
+                fi
+                ;;
+        esac
+        sleep 1
+        _elock_wait=$((_elock_wait + 1))
+    done
+    [ "$_elock_held" = "1" ] && trap '_elock_release' EXIT INT TERM
+
     _h_can=$(helper_path ioniq-canlog.sh)
     if [ -x "$_h_can" ]; then
         /bin/sh "$_h_can" flush >/dev/null 2>&1 || true
@@ -2703,6 +2759,7 @@ cmd_logs_export() {
     if [ -z "$_sel" ] && [ -f "$_col" ]; then
         # Export any full CAN capture .txt files FIRST and atomically (.tmp -> mv) so an active or
         # multi-file CAN session is written immediately and can never leave a 0-byte file on USB.
+        _cdest=""
         if ls "$LOG_DIR"/can/*.txt >/dev/null 2>&1; then
             _cdest="$_usb/ioniq-can-$(date '+%Y%m%d-%H%M%S' 2>/dev/null || echo 0)"
             mkdir -p "$_cdest" 2>/dev/null || true
@@ -2716,16 +2773,22 @@ cmd_logs_export() {
                     rm -f "$_ctmp" 2>/dev/null || true
                 fi
             done
+            # Tuxera texfat.ko requires per-file + dir fsync(2) to commit ValidDataLength & SCSI barrier
+            _usb_fsync "$_cdest"/* "$_cdest" "$_usb"
         fi
         # Generate full privacy-redacted ioniqApp-bugreport.txt + ioniqApp-logs.tar.gz + IONIQAPP-LOGS-READY.txt
         if ! COLLECT_NO_POPUP=1 /bin/sh "$_col" "$_usb" >/dev/null 2>&1; then
             log "logs_export: collect_logs.sh failed - no new report on $_usb"
+            _elock_release
+            trap - EXIT INT TERM 2>/dev/null || true
             printf '{"ok":false,"error":"export_failed","message":"%s"}\n' "$(msg export_failed)"
             return
         fi
-        sync 2>/dev/null || true
+        [ -n "$_cdest" ] && _usb_fsync "$_cdest"/* "$_cdest" "$_usb" || sync 2>/dev/null || true
         _kb=$(( ($(wc -c < "$_usb/ioniqApp-bugreport.txt" 2>/dev/null | tr -d ' ' || echo 0) + 1023) / 1024 ))
         log "logs_export: wrote privacy-redacted ioniqApp-bugreport.txt (${_kb} KB) + ioniqApp-logs.tar.gz to $_usb"
+        _elock_release
+        trap - EXIT INT TERM 2>/dev/null || true
         printf '{"ok":true,"count":2,"kb":%d,"folder":"ioniqApp-bugreport.txt","message":"%s"}\n' "$_kb" "$(msg export_report_saved "$_kb")"
         return
     fi
@@ -2773,9 +2836,11 @@ cmd_logs_export() {
             done
         fi
     fi
-    sync 2>/dev/null || true
+    _usb_fsync "$_dest"/*/* "$_dest"/* "$_dest" "$_usb"
     _dir_short=${_dest#"$_usb"/}
     log "logs_export: copied $_n files (${_kb} KB) to $_dest"
+    _elock_release
+    trap - EXIT INT TERM 2>/dev/null || true
     printf '{"ok":true,"count":%d,"kb":%d,"folder":"%s","message":"%s"}\n' "$_n" "$_kb" "$(jesc "$_dir_short")" "$(msg export_files_saved "$_n" "$_kb" "$(jesc "$_dir_short")")"
 }
 

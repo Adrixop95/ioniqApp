@@ -73,11 +73,14 @@ diff -r "$tmp/out1/logs" "$tmp/out3/logs" > /dev/null || fail "background filter
 grep -q 'psk=<PSK-REDACTED>' "$tmp/out3/logs/iap2bt.log" || fail "no redacted line"
 if grep -rq 'MadeUp-Pass42' "$tmp/out1" "$tmp/out3"; then fail "password in the logs"; fi
 
-# 4. The app's export passes a collector failure on instead of reporting success.
+# 4. The app's export passes a collector failure on instead of reporting success, fsyncs CAN
+#    exports, serializes via IONIQ_USB_EXPORT_LOCK, and recovers from stale lock PIDs.
 mkdir -p "$tmp/ctl"
 cp backend/*.sh backend/lang_*.txt "$tmp/ctl/"
 # Only the export function is under test: give it a stick, no CAN helper, and a collector that fails.
 sed -n '/^cmd_logs_export() {/,/^}/p' backend/ioniqapp-ctl.sh > "$tmp/export.sh"
+export IONIQ_USB_EXPORT_LOCK="$tmp/usb-export.lock"
+export IONIQ_USB_EXPORT_LOCK_WAIT=10
 for want in 1 0; do
     printf '#!/bin/sh\n[ %s = 0 ] && echo report > "$1/ioniqApp-bugreport.txt"\nexit %s\n' "$want" "$want" > "$tmp/ctl/collect_logs.sh"
     out=$(
@@ -94,5 +97,67 @@ for want in 1 0; do
         0:*'"ok":true'*) ;;
         *) fail "collector exit $want gave: $out" ;;
     esac
+    [ ! -d "$IONIQ_USB_EXPORT_LOCK" ] || fail "export lock leaked after collector exit $want"
 done
+
+# 5. Stale lock recovery (dead PID) + live lock serialization + CAN capture --fsync verification.
+mkdir -p "$IONIQ_USB_EXPORT_LOCK"
+echo 999999 > "$IONIQ_USB_EXPORT_LOCK/pid"
+mkdir -p "$tmp/iq/logs/can"
+echo "can0 2FC [8] 00 00 18 00 00 00 00 A0" > "$tmp/iq/logs/can/sample.txt"
+cat > "$tmp/ctl/ioniq-qmlpatch" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$tmp/fsync.calls"
+EOF
+chmod 755 "$tmp/ctl/ioniq-qmlpatch"
+cat > "$tmp/ctl/collect_logs.sh" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = "--redact-stdin" ]; then cat; exit 0; fi
+echo report > "$1/ioniqApp-bugreport.txt"
+exit 0
+EOF
+chmod 755 "$tmp/ctl/collect_logs.sh"
+out=$(
+    BIN_DIR="$tmp/ctl"; LOG_DIR="$tmp/iq/logs"; IQ_EXTRA=""
+    find_writable_usb() { echo "$tmp/usb"; }
+    helper_path() { case "$1" in (collect_logs.sh|ioniq-qmlpatch) echo "$tmp/ctl/$1" ;; (*) echo /nonexistent ;; esac; }
+    msg() { echo "$1"; }
+    log() { :; }
+    . "$tmp/export.sh"
+    cmd_logs_export
+)
+case "$out" in
+    *'"ok":true'*) ;;
+    *) fail "stale lock recovery failed: $out" ;;
+esac
+[ ! -d "$IONIQ_USB_EXPORT_LOCK" ] || fail "lock left behind after stale recovery"
+grep -q -- '--fsync .*ioniq-can-.*sample.txt' "$tmp/fsync.calls" || fail "CAN capture export was not fsynced via ioniq-qmlpatch --fsync"
+
+# Live holder blocks concurrent cmd_logs_export until released
+mkdir -p "$IONIQ_USB_EXPORT_LOCK"
+(
+    sleep 2
+    rm -rf "$IONIQ_USB_EXPORT_LOCK"
+) &
+holder=$!
+printf '%s\n' "$holder" > "$IONIQ_USB_EXPORT_LOCK/pid"
+t0=$(date +%s)
+out=$(
+    BIN_DIR="$tmp/ctl"; LOG_DIR="$tmp/iq/logs"; IQ_EXTRA=""
+    find_writable_usb() { echo "$tmp/usb"; }
+    helper_path() { case "$1" in (collect_logs.sh|ioniq-qmlpatch) echo "$tmp/ctl/$1" ;; (*) echo /nonexistent ;; esac; }
+    msg() { echo "$1"; }
+    log() { :; }
+    . "$tmp/export.sh"
+    cmd_logs_export
+)
+t1=$(date +%s)
+wait "$holder" 2>/dev/null || true
+case "$out" in
+    *'"ok":true'*) ;;
+    *) fail "serialized export failed: $out" ;;
+esac
+[ $((t1 - t0)) -ge 1 ] || fail "export did not wait for active lock holder (elapsed=$((t1 - t0))s)"
+[ ! -d "$IONIQ_USB_EXPORT_LOCK" ] || fail "lock left behind after serialized export"
+
 echo "logs-export: ok"

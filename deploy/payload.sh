@@ -45,6 +45,47 @@ usb_fsync() {
     fi
     "$BB" sync 2>/dev/null || sync 2>/dev/null || true
 }
+USB_EXPORT_LOCK=${IONIQ_USB_EXPORT_LOCK:-/tmp/ioniq-usb-export.lock}
+USB_EXPORT_LOCK_HELD=0
+usb_export_lock_release() {
+    if [ "${USB_EXPORT_LOCK_HELD:-0}" = "1" ]; then
+        _ulp=$(cat "$USB_EXPORT_LOCK/pid" 2>/dev/null || echo "")
+        if [ -z "$_ulp" ] || [ "$_ulp" = "$$" ]; then
+            rm -rf "$USB_EXPORT_LOCK" 2>/dev/null || true
+        fi
+        USB_EXPORT_LOCK_HELD=0
+    fi
+}
+usb_export_lock_acquire() {
+    _ulw=0
+    _ulm=${IONIQ_USB_EXPORT_LOCK_WAIT:-90}
+    while [ "$_ulw" -lt "$_ulm" ]; do
+        if mkdir "$USB_EXPORT_LOCK" 2>/dev/null; then
+            printf '%s\n' "$$" > "$USB_EXPORT_LOCK/pid" 2>/dev/null || true
+            USB_EXPORT_LOCK_HELD=1
+            trap 'usb_export_lock_release' EXIT INT TERM
+            return 0
+        fi
+        _ulp=$(cat "$USB_EXPORT_LOCK/pid" 2>/dev/null || echo "")
+        case "$_ulp" in
+            ''|*[!0-9]*)
+                if [ "$_ulw" -ge 2 ] && [ ! -s "$USB_EXPORT_LOCK/pid" ]; then
+                    rm -rf "$USB_EXPORT_LOCK" 2>/dev/null || true
+                    continue
+                fi
+                ;;
+            *)
+                if ! kill -0 "$_ulp" 2>/dev/null; then
+                    rm -rf "$USB_EXPORT_LOCK" 2>/dev/null || true
+                    continue
+                fi
+                ;;
+        esac
+        sleep 1
+        _ulw=$((_ulw + 1))
+    done
+    return 1
+}
 log() {
     printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo 0)" "$*" >> "$LOG"
     "$BB" sync 2>/dev/null || sync 2>/dev/null || true
@@ -248,6 +289,7 @@ elif has_marker collect || has_marker logs || has_marker collect-keep; then
 fi
 
 if [ "$WANT_IQ_COLLECT" = "1" ]; then
+    usb_export_lock_acquire || log "WARN: USB export lock busy after timeout; continuing collect"
     COLLECTOR=""
     for _c in \
         "$usb_root/ioniqapp/bin/collect_logs.sh" \
@@ -293,6 +335,8 @@ if [ "$WANT_IQ_COLLECT" = "1" ]; then
     if [ "$COLLECT_OK" = "1" ] && [ "$COMBINED_COLLECT" != "1" ]; then
         /bin/sh "$COLLECTOR" --popup-only "$usb_root" >/dev/null 2>&1 || true
     fi
+    # Release before chain_next so addioCable's payload.carplay.sh can acquire the same lock cleanly
+    usb_export_lock_release
     if ! has_marker deploy-ioniqapp && ! has_marker deploy-ioniqapp-reboot && ! has_marker deploy-all; then
         chain_next
         exit $?
