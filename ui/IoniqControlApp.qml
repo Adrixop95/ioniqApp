@@ -8529,12 +8529,21 @@ Rectangle {
             Item {
                 x: 951; y: 0; width: 589; height: parent.height
 
-                Column {
+                Flickable {
+                    id: appPrefsFlick
                     visible: appRoot.helpTopic === ""
-                    anchors.top: parent.top; anchors.topMargin: 22
-                    anchors.left: parent.left; anchors.leftMargin: 36
-                    anchors.right: parent.right; anchors.rightMargin: 36
-                    spacing: 16
+                    anchors.fill: parent
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    contentWidth: width
+                    contentHeight: appPrefsCol.height + 44
+                    interactive: contentHeight > height
+
+                    Column {
+                        id: appPrefsCol
+                        x: 36; y: 22
+                        width: appPrefsFlick.width - 72
+                        spacing: 16
 
                     Text {
                         text: tr("App Preferences")
@@ -8624,6 +8633,18 @@ Rectangle {
                         font.pixelSize: fs(19)
                         wrapMode: Text.WordWrap
                     }
+                    }
+                }
+
+                // Subtle scroll indicator when App Preferences overflows vertically
+                Rectangle {
+                    visible: appRoot.helpTopic === "" && appPrefsFlick.contentHeight > appPrefsFlick.height
+                    anchors.right: parent.right; anchors.rightMargin: 8
+                    width: 6; radius: 3
+                    color: cDividerStrong
+                    opacity: appPrefsFlick.moving ? 0.9 : 0.45
+                    height: Math.max(40, (appPrefsFlick.height / Math.max(1, appPrefsFlick.contentHeight)) * (appPrefsFlick.height - 24))
+                    y: 12 + Math.max(0, Math.min(1, appPrefsFlick.contentY / Math.max(1, appPrefsFlick.contentHeight - appPrefsFlick.height))) * (appPrefsFlick.height - 24 - height)
                 }
 
                 Loader {
