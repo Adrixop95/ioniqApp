@@ -92,4 +92,34 @@ fi
 [ -s "$USB/IONIQAPP-INSTALL-FAILED.txt" ] || fail "missing IONIQAPP-INSTALL-FAILED.txt on failure"
 grep -q "USB Copy Incomplete" "$TMP/popup.calls" || fail "missing on-screen popup notification on failure"
 
+# 7. The first message says what is being installed, in the car's language, and how it ends
+cp "$TMP/orig.sums" "$USB/ioniqapp/SHA256SUMS"
+printf 'v2.8.35\n' > "$USB/ioniqapp/bin/version.txt"
+cp "$ROOT/backend/ioniq-lang.sh" "$ROOT"/backend/lang_*.txt "$USB/ioniqapp/bin/"
+# first call of a run; the checks fail on the extra files, which is no matter here
+IONIQ_MAPS_FILE="$TMP/maps"; export IONIQ_MAPS_FILE    # BusyBox does not export "VAR=x function"
+first_popup() {
+    rm -f "$TMP/popup.calls"
+    run_check > /dev/null 2>&1 || true
+    _n=0; while ! grep -q 'v2.8.35' "$TMP/popup.calls" 2>/dev/null && [ $_n -lt 10 ]; do sleep 1; _n=$((_n + 1)); done
+    grep 'v2.8.35' "$TMP/popup.calls" 2>/dev/null || cat "$TMP/popup.calls"
+}
+: > "$TMP/maps"
+got=$(first_popup)
+[ "$got" = "Installing IONIQ Tools v2.8.35 | Please do not touch anything, unplug the USB stick or switch the car off. A message shows when it is done." ] || fail "live install: $got"
+for l in de es fr it pl sk sv tr; do
+    echo "7f00 r-xp 0 /app/share/AppHomeScreen/translation_$l.qm" > "$TMP/maps"
+    got=$(first_popup)
+    case "$got" in *'Tools v2.8.35'*'do not'*|'') fail "$l: $got" ;; *'Tools v2.8.35'*) ;; *) fail "$l: $got" ;; esac
+done
+: > "$TMP/maps"
+mkdir -p "$USB/iap2"; echo 'ADDIO_VERSION=v1.2.65   # x' > "$USB/iap2/iap2_bridge.sh"
+printf '#!/bin/sh\nexit 0\n' > "$USB/iap2/payload.sh"
+got=$(first_popup)
+case "$got" in
+    "Installing IONIQ Tools v2.8.35 + addioCable v1.2.65 | "*"2-4 minutes, then the screen restarts by itself.") ;;
+    *) fail "with addioCable: $got" ;;
+esac
+[ ! -e "$RWDATA/ioniqapp" ] || fail "written to the unit before the checks"
+
 echo "payload-sums: ok"
