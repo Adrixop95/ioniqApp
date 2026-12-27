@@ -61,4 +61,5 @@ if command -v cc >/dev/null 2>&1; then
     printf "$boot$dial" > "$RUN/state"; touch -t 202601010000 "$RUN/state"; [ "$("$TMP/s")" = 0 ] || fail "the last stage is long ago"
     printf '\000\001x\n{}' > "$RUN/state"; [ "$("$TMP/s")" = 0 ] || fail "damaged file"
 fi
+grep -q '"\\"installed\\":%s"' "$ROOT/backend/ioniqappd.c" || grep -q '\\"installed\\":%s' "$ROOT/backend/ioniqappd.c" || fail "missing installed field in /api/carplay/opening"
 echo "home-wait.sh: ALL PASS"

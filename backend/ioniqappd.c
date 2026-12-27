@@ -806,18 +806,24 @@ static void handle_client(int cfd) {
         int phase = 0;
         double at = 0, up = 0;
         const char *pf = getenv("IONIQAPP_OPENING_FILE");
+        const char *ip = getenv("IONIQAPP_IAP2_DIR");
+        int installed = (pf != NULL) ||
+                        (access(ip ? ip : "/rw_data/om/iap2", F_OK) == 0) ||
+                        (access("/run/iap2bt", F_OK) == 0);
         FILE *of = fopen(pf ? pf : "/run/iap2bt/cpaac.opening", "r");
         if (of) {
             if (fscanf(of, "%d %lf", &phase, &at) != 2 || phase < 0 || phase > 3) phase = 0;
             fclose(of);
         }
         if (phase) {	/* a file left behind counts for 12 s at most */
+            installed = 1;
             FILE *uf = fopen("/proc/uptime", "r");
             if (!uf || fscanf(uf, "%lf", &up) != 1 || up - at > 12 || at - up > 2) phase = 0;
             if (uf) fclose(uf);
         }
-        char obuf[64];
-        snprintf(obuf, sizeof(obuf), "{\"ok\":true,\"opening\":%d,\"stage\":%d}", phase, link_stage());
+        char obuf[96];
+        snprintf(obuf, sizeof(obuf), "{\"ok\":true,\"installed\":%s,\"opening\":%d,\"stage\":%d}",
+                 installed ? "true" : "false", phase, link_stage());
         send_json(cfd, 200, "OK", obuf);
         return;
     }

@@ -929,15 +929,15 @@ def patch_statusbar(src, ui_base="file:///rw_data/ioniqapp/ui", with_precond=Tru
     def bar_btn(name, x_expr, img_name, path, body):
         if is_eco3:
             color_expr = (
-                f"iqBar{name}Area.pressed\n"
-                f"                   ? (AppStatusbarModel.dayNightMode ? SttBar_ConstantModel.TextColorEco3DayPress : SttBar_ConstantModel.TextColorEco3NightPress)\n"
-                f"                   : (AppStatusbarModel.dayNightMode ? SttBar_ConstantModel.TextColorEco3DayNormal : SttBar_ConstantModel.TextColorEco3NightNormal)"
+                f"iqBar{name}Area.pressed"
+                f" ? (AppStatusbarModel.dayNightMode ? SttBar_ConstantModel.TextColorEco3DayPress : SttBar_ConstantModel.TextColorEco3NightPress)"
+                f" : (AppStatusbarModel.dayNightMode ? SttBar_ConstantModel.TextColorEco3DayNormal : SttBar_ConstantModel.TextColorEco3NightNormal)"
             )
         elif is_new2:
             color_expr = (
-                f"AppStatusbarModel.getBuyer === 0\n"
-                f"                   ? (iqBar{name}Area.pressed ? SttBar_ConstantModel.TextColorNewGui4ThPress : SttBar_ConstantModel.TextColorNewNightNormal)\n"
-                f"                   : (AppStatusbarModel.dayNightMode ? (iqBar{name}Area.pressed ? SttBar_ConstantModel.TextColorNewGui4ThPress : SttBar_ConstantModel.TextColorNewDayNormal) : (iqBar{name}Area.pressed ? SttBar_ConstantModel.TextColorNewGui4ThPress : SttBar_ConstantModel.TextColorNewNightNormal))"
+                f"AppStatusbarModel.getBuyer === 0"
+                f" ? (iqBar{name}Area.pressed ? SttBar_ConstantModel.TextColorNewGui4ThPress : SttBar_ConstantModel.TextColorNewNightNormal)"
+                f" : (AppStatusbarModel.dayNightMode ? (iqBar{name}Area.pressed ? SttBar_ConstantModel.TextColorNewGui4ThPress : SttBar_ConstantModel.TextColorNewDayNormal) : (iqBar{name}Area.pressed ? SttBar_ConstantModel.TextColorNewGui4ThPress : SttBar_ConstantModel.TextColorNewNightNormal))"
             )
         else:
             color_expr = "SttBar_ConstantModel.TextColorGenesisNormal"
@@ -1020,7 +1020,8 @@ def patch_statusbar(src, ui_base="file:///rw_data/ioniqapp/ui", with_precond=Tru
         id: iqBarOpeningTimer
         interval: iqBarOpening.phase > 0 ? 1000 : 2000
         repeat: true
-        running: iqBarCarplay.visible
+        property bool bridgeInstalled: true
+        running: iqBarCarplay.visible && bridgeInstalled
         property var asked: null
         property int age: 0
         onTriggered: {
@@ -1039,7 +1040,15 @@ def patch_statusbar(src, ui_base="file:///rw_data/ioniqapp/ui", with_precond=Tru
                 if (xhr.readyState !== XMLHttpRequest.DONE || iqBarOpeningTimer.asked !== xhr) return
                 iqBarOpeningTimer.asked = null
                 var p = 0
-                try { p = JSON.parse(xhr.responseText).opening || 0 } catch (e) {}
+                try {
+                    var d = JSON.parse(xhr.responseText)
+                    if (d && d.installed === false) {
+                        iqBarOpeningTimer.bridgeInstalled = false
+                        iqBarOpening.phase = 0
+                        return
+                    }
+                    p = (d && d.opening) ? d.opening : 0
+                } catch (e) {}
                 iqBarOpening.phase = p
             }
             try { xhr.open("GET", "http://127.0.0.1:8787/api/carplay/opening", true); xhr.send(null) } catch (e) { asked = null; iqBarOpening.phase = 0 }

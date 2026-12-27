@@ -152,4 +152,38 @@ ADDON_CLOSE_CNT=$(grep -c 'ioniqTerminalOpen = false; ioniqAddonOpen = -1' "$TMP
 grep -q 'ioniqControlOpen = !(ioniqStarToggle && ioniqControlOpen)' "$TMP/out_c_plain/QHMI_HomeScreenMain_Advanced.qml" || fail "missing Star toggle"
 grep -q 'running: ioniqStarArmed && (ioniqStarToggle || !ioniqControlOpen) && ' "$TMP/out_c_plain/QHMI_HomeScreenMain_Advanced.qml" || fail "Star poll stops while Control is open"
 
+# Mode C: Statusbar C/Python byte-for-byte parity + standalone bridgeInstalled backoff
+mkdir -p "$TMP/sbar"
+cat > "$TMP/sbar/main.qml" <<'EOF'
+import QtQuick 2.0
+Item {
+    id: root
+    property color stock: SttBar_ConstantModel.TextColorEco3DayNormal
+    Text {
+        id:                     date
+        x: 1200; text: "27 Dec"
+    }
+    Item { id: voiceBTN; visible: false; width: 80; height: 72
+        anchors.left: parent.left
+        anchors.leftMargin:         ST_DEVICE_WIDTH !== 1920 ? 788 : 1116
+    }
+    Item { id: rightList; x: 1600; width: 300; height: 72 }
+}
+EOF
+python3 "$REPO/patch/patch_qml.py" "$TMP/stock" "$TMP/out_py_bar" "" "$TMP/sbar" "$UI_BASE" "$TMP/empty_addons" >/dev/null
+"$TMP/ioniq-qmlpatch" "$TMP/stock" "$TMP/out_c_bar" "" "$TMP/sbar" "$UI_BASE" "$TMP/empty_addons" >/dev/null
+for f in Statusbar_main.qml Statusbar_main_noev.qml; do
+    cmp -s "$TMP/out_py_bar/$f" "$TMP/out_c_bar/$f" || {
+        diff -u "$TMP/out_py_bar/$f" "$TMP/out_c_bar/$f" >&2 || true
+        fail "statusbar C/Python mismatch in $f"
+    }
+    grep -q 'property bool bridgeInstalled: true' "$TMP/out_c_bar/$f" || fail "missing bridgeInstalled backoff in $f"
+done
+
+# Bottom pill sanity (non-blocking, no full-screen black cover)
+grep -q 'objectName: "openingPill"' "$REPO/ui/IoniqOpening.qml" || fail "missing openingPill in IoniqOpening.qml"
+if grep -q 'color: "#000000"' "$REPO/ui/IoniqOpening.qml"; then
+    fail "unexpected full-screen black background in IoniqOpening.qml"
+fi
+
 echo "qmlpatch-addons.sh: ALL PASS"

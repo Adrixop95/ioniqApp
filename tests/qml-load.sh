@@ -196,7 +196,7 @@ printf 'NAME=Sample App\nPAGE=Main.qml\nICON=icon.png\n' > "$TMP/addons/sample/a
 printf 'import QtQuick 2.0\nItem {}\n' > "$TMP/addons/sample/Main.qml"; printf 'PNG' > "$TMP/addons/sample/icon.png"
 run "with an add-on" "$TMP/addons"
 
-# ---- the "connecting" page: when it is there, and when it is not ----
+# ---- the "connecting" bottom pill: when it is there, when it stays hidden, and standalone backoff ----
 cat > "$TMP/app/main.qml" <<EOF2
 import QtQuick 2.0
 Item {
@@ -204,6 +204,10 @@ Item {
     property int step: 0
     property var p: loader.item
     function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    function pill() {
+        for (var i = 0; i < p.children.length; i++) if (p.children[i].objectName === "openingPill") return p.children[i]
+        return null
+    }
     Loader { id: loader; anchors.fill: parent; source: "file://$UI/IoniqOpening.qml" }
     Timer {
         interval: 900; repeat: true; running: true
@@ -211,24 +215,24 @@ Item {
             step = step + 1
             if (step === 1) {
                 check(loader.status === Loader.Ready && !p.shown, "loads, and stays hidden")
+                check(pill() !== null && pill().height < 180 && pill().y > 400, "compact non-blocking bottom pill")
                 p.tapped(5); check(p.tapId === 0, "another tile")
                 p.tapped(9); check(!p.shown, "not at once, CarPlay may just open")
             } else if (step === 2) {
                 check(p.shown, "a tap that still shows Home")
+                p.took({ opening: 1, stage: 3 }); p.took({ opening: 0, stage: 3 })
+                check(p.shown, "lingers briefly before CarPlay is drawn")
                 p.homeGone = true; check(!p.shown, "CarPlay came in front")
                 p.homeGone = false; check(!p.shown, "back on Home later")
-                p.took({ opening: 1, stage: 3 }); check(p.shown && p.stage === 3, "star button")
-                p.close(); p.took({ opening: 2, stage: 3 }); check(!p.shown, "stays closed for this press")
-                p.took({ opening: 0, stage: 3 }); check(!p.shown, "nothing goes on")
-                p.took({ opening: 1, stage: 3 }); check(!p.shown, "the car goes on with the same press")
-                p.tapped(9); p.homeGone = true; p.homeGone = false
-                p.took({ opening: 1, stage: 3 }); check(p.shown, "the next press")
-                p.took({ opening: 0, stage: 3 }); check(p.shown, "Home does not flash before CarPlay is drawn")
-                p.took({ opening: 1, stage: 3 }); p.seconds = 59
+                p.took({ opening: 1, stage: 3 }); check(!p.shown && p.stage === 3, "untapped cold boot stays hidden on Home")
+                p.took({ opening: 2, stage: 3 }); check(!p.shown, "untapped phase 2 stays hidden on Home")
+                p.took({ opening: 0, stage: 3 }); check(!p.shown, "untapped finish does not flash pill")
+                p.took({ opening: 3, stage: 0 }); check(p.shown && p.seconds === 0, "CarPlay broke off mid-drive")
+                p.seconds = 59
             } else if (step === 4) {
                 check(!p.shown, "closes after a minute")
                 p.homeGone = true; p.homeGone = false; p.closed = false
-                p.took({ opening: 3, stage: 0 }); check(p.shown && p.seconds === 0, "CarPlay broke off")
+                p.took({ opening: 3, stage: 0 }); check(p.shown && p.seconds === 0, "CarPlay broke off again")
                 p.closeByDriver(); p.took({ opening: 3, stage: 1 }); check(!p.shown, "the driver closed it")
                 p.homeGone = true; p.homeGone = false; p.took({ opening: 3, stage: 1 }); check(!p.shown, "still closed after IONIQ Tools")
                 var stuck = { n: 0, abort: function() { stuck.n++ } }
@@ -238,13 +242,16 @@ Item {
                 p.poll(); check(p.pollXhr !== stuck && stuck.n === 1, "a question without an answer is given up")
                 p.took({ opening: 0, stage: 0 }); p.tapped(8)
             } else if (step === 5) {
-                check(p.shown, "a tap after that"); Qt.quit()
+                check(p.shown, "a tap after that")
+                p.took({ installed: false, opening: 0, stage: 0 })
+                check(!p.bridgeInstalled && !p.shown, "standalone unit stops polling")
+                Qt.quit()
             }
         }
     }
 }
 EOF2
-show "connecting page" 19
+show "connecting pill" 20
 
 # ---- Control before the first answer of the backend: covered, and in the language of the last time ----
 mkdir -p "$TMP/rw_data/ioniqapp"; printf 'DETECTED_LANG=de\nLANG=pl\nLANG_MODE=auto\n' > "$TMP/rw_data/ioniqapp/settings.conf"
