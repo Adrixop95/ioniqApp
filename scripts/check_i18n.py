@@ -73,6 +73,17 @@ compare("backend/lang_en.txt", {k: english.get(k, "") for k in used}, english,
 for code, catalog in sh_files.items():
     compare(f"backend/lang_{code}.txt", english, catalog, lambda t: re.findall(r"%.", t))
 
+# Guard against hardcoded Italian toast messages slipping back into backend/*.sh JSON replies
+italian_re = re.compile(
+    r"non trovato|Impossibile|nessun riavvio|disattivato|attivato|inserisci la password|mancante|Riavvio dell",
+    re.I,
+)
+for sh_path in sorted((ROOT / "backend").glob("*.sh")):
+    for lineno, line in enumerate(sh_path.read_text("utf-8").splitlines(), 1):
+        for m in re.finditer(r'"message":"([^"]*)"', line):
+            if italian_re.search(m.group(1)):
+                errors.append(f"{sh_path.name}:{lineno}: hardcoded Italian JSON message {m.group(1)!r} (use msg <key>)")
+
 # Both sides and the Settings menu must offer the same languages
 listed = set(re.findall(r'\{ code: "(\w+)"', (ROOT / "ui/I18n.js").read_text("utf-8")))
 if not listed == set(sh_files) == set(ui_files) | {"en"}:

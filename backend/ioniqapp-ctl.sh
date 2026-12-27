@@ -3281,7 +3281,7 @@ run_mock() {
             M_WIFI_SIG=-42
             M_WIFI_SEC="WPA2-PSK"
             mock_save
-            printf '{"ok":true,"reboot_required":false,"message":"CarPlay Wireless attivo LIVE (nessun riavvio richiesto!)."}\n'
+            printf '{"ok":true,"reboot_required":false,"message":"%s"}\n' "$(msg cp_live_on)"
             ;;
         carplay_disable|carplay_live_off)
             M_CP_AP=0
@@ -3295,26 +3295,26 @@ run_mock() {
                 M_WIFI_SEC=""
             fi
             mock_save
-            printf '{"ok":true,"reboot_required":false,"message":"CarPlay AP in pausa (nessun riavvio). wlan0 libero per Wi-Fi!"}\n'
+            printf '{"ok":true,"reboot_required":false,"message":"%s"}\n' "$(msg cp_live_off)"
             ;;
         carplay_autostart_on)
             M_CP_AUTO=1
             mock_save
-            printf '{"ok":true,"message":"Avvio automatico CarPlay al boot: ATTIVO."}\n'
+            printf '{"ok":true,"message":"%s"}\n' "$(msg cp_autostart_on)"
             ;;
         carplay_autostart_off)
             M_CP_AUTO=0
             mock_save
-            printf '{"ok":true,"message":"Avvio automatico CarPlay al boot: DISATTIVO."}\n'
+            printf '{"ok":true,"message":"%s"}\n' "$(msg cp_autostart_off)"
             ;;
         carplay_hudshim_on)
-            printf '{"ok":true,"hudshim_enabled":true,"message":"Filtro TBT Cluster/HUD attivato."}\n'
+            printf '{"ok":true,"hudshim_enabled":true,"message":"%s"}\n' "$(msg cp_hudshim_on)"
             ;;
         carplay_hudshim_off)
-            printf '{"ok":true,"hudshim_enabled":false,"message":"Filtro TBT Cluster/HUD disattivato (pass-through)."}\n'
+            printf '{"ok":true,"hudshim_enabled":false,"message":"%s"}\n' "$(msg cp_hudshim_off)"
             ;;
         carplay_switch)
-            printf '{"ok":true,"message":"[VM Mock] Switch CarPlay inviato a %s."}\n' "$(jesc "${IQ_EXTRA:-}")"
+            printf '{"ok":true,"message":"%s"}\n' "$(jesc "$(msg cp_switch_sent "${IQ_EXTRA:-}")")"
             ;;
         carplay_mode)
             cmd_carplay_mode
@@ -3325,17 +3325,17 @@ run_mock() {
         ssh_enable)
             M_SSH=1
             mock_save
-            printf '{"ok":true,"running":true,"port":%d,"ip":"%s","message":"Dropbear SSH attivo sulla porta %d (nessun riavvio)."}\n' \
-                "$SSH_PORT" "$(jesc "$M_WIFI_IP")" "$SSH_PORT"
+            printf '{"ok":true,"running":true,"port":%d,"ip":"%s","message":"%s"}\n' \
+                "$SSH_PORT" "$(jesc "$M_WIFI_IP")" "$(msg ssh_enabled "$SSH_PORT")"
             ;;
         ssh_disable)
             M_SSH=0
             mock_save
-            printf '{"ok":true,"running":false,"port":%d,"message":"Dropbear SSH disattivato."}\n' "$SSH_PORT"
+            printf '{"ok":true,"running":false,"port":%d,"message":"%s"}\n' "$SSH_PORT" "$(msg ssh_disabled)"
             ;;
         wifi_scan)
             if [ "$M_WIFI_MODE" = "ap" ]; then
-                printf '{"ok":true,"ap_active":true,"message":"wlan0 e in modalita CarPlay AP. Metti in pausa AP per cercare reti Wi-Fi.","networks":[]}\n'
+                printf '{"ok":true,"ap_active":true,"message":"%s","networks":[]}\n' "$(msg wifi_ap_busy)"
                 return
             fi
             s1=false; saved_has "Casa_5G" && s1=true
@@ -3355,7 +3355,7 @@ run_mock() {
             ssid=${IQ_SSID:-}
             psk=${IQ_PSK:-}
             if [ -z "$ssid" ]; then
-                printf '{"ok":false,"error":"empty_ssid","message":"Inserisci il nome della rete (SSID)."}\n'
+                printf '{"ok":false,"error":"empty_ssid","message":"%s"}\n' "$(msg wifi_empty_ssid)"
                 return
             fi
             M_CP_AP=0
@@ -3369,8 +3369,8 @@ run_mock() {
             M_WIFI_SEC="$( [ -n "$psk" ] && echo WPA2-PSK || echo OPEN )"
             saved_put "$ssid" "$psk" "$M_WIFI_SEC"
             mock_save
-            printf '{"ok":true,"ssid":"%s","ipv4":"%s","message":"Connesso a %s (%s)."}\n' \
-                "$(jesc "$ssid")" "$M_WIFI_IP" "$(jesc "$ssid")" "$M_WIFI_IP"
+            printf '{"ok":true,"ssid":"%s","ipv4":"%s","message":"%s"}\n' \
+                "$(jesc "$ssid")" "$M_WIFI_IP" "$(jesc "$(msg wifi_connected "$ssid" "$M_WIFI_IP")")"
             ;;
         wifi_disconnect)
             M_WIFI_MODE=disconnected
@@ -3381,14 +3381,14 @@ run_mock() {
             M_WIFI_SIG=0
             M_WIFI_SEC=""
             mock_save
-            printf '{"ok":true,"message":"Wi-Fi disconnesso."}\n'
+            printf '{"ok":true,"message":"%s"}\n' "$(msg wifi_disconnected)"
             ;;
         wifi_forget)
             saved_del "${IQ_SSID:-}"
-            printf '{"ok":true,"message":"Rete rimossa dalle reti salvate."}\n'
+            printf '{"ok":true,"message":"%s"}\n' "$(msg wifi_forgot_saved)"
             ;;
         system_reboot)
-            printf '{"ok":true,"message":"[VM Mock] Riavvio simulato (nessun reboot reale in mock mode)."}\n'
+            printf '{"ok":true,"message":"%s"}\n' "$(msg reboot_mock)"
             ;;
         set_lang)
             cmd_set_lang
@@ -4109,7 +4109,7 @@ ensure_iap2_fifos() {
 # Start CarPlay Wireless LIVE (zero reboot if libcpaac.so shim is already bound at boot!)
 cmd_carplay_live_on() {
     if [ ! -x /rw_data/om/iap2/iap2_bridge.sh ]; then
-        printf '{"ok":false,"error":"not_installed","message":"Bundle ioniq6-carplay non trovato in /rw_data/om/iap2."}\n'
+        printf '{"ok":false,"error":"not_installed","message":"%s"}\n' "$(msg cp_not_installed)"
         return
     fi
 
@@ -4161,26 +4161,26 @@ cmd_carplay_live_on() {
 
     if [ "$ap_up" != "1" ] && ! kill -0 "$br_pid" 2>/dev/null; then
         log "carplay_live_on: AP failed to start"
-        printf '{"ok":false,"error":"ap_start_failed","message":"Impossibile avviare AP CarPlay. Controlla /tmp/ioniqapp.log."}\n'
+        printf '{"ok":false,"error":"ap_start_failed","message":"%s"}\n' "$(msg cp_ap_start_failed)"
         return
     fi
 
     if shim_is_loaded; then
-        printf '{"ok":true,"reboot_required":false,"message":"CarPlay Wireless riavviato LIVE (audio AAC pronto, nessun riavvio!)."}\n'
+        printf '{"ok":true,"reboot_required":false,"message":"%s"}\n' "$(msg cp_live_on)"
     else
-        printf '{"ok":true,"reboot_required":true,"message":"AP CarPlay avviato. Per audio AAC wireless riavvia una volta (auto avviata senza shim)."}\n'
+        printf '{"ok":true,"reboot_required":true,"message":"%s"}\n' "$(msg cp_live_on_reboot)"
     fi
 }
 
 cmd_carplay_live_off() {
     stop_carplay_ap_live
     log "carplay_live_off: AP paused, wlan0 ready for Wi-Fi client"
-    printf '{"ok":true,"reboot_required":false,"message":"CarPlay Wireless in pausa (nessun riavvio). wlan0 libero per Wi-Fi!"}\n'
+    printf '{"ok":true,"reboot_required":false,"message":"%s"}\n' "$(msg cp_live_off)"
 }
 
 cmd_carplay_autostart_on() {
     if [ ! -x /rw_data/om/iap2/iap2_bridge.sh ]; then
-        printf '{"ok":false,"error":"not_installed","message":"Bundle addioCable non installato."}\n'
+        printf '{"ok":false,"error":"not_installed","message":"%s"}\n' "$(msg cp_not_installed)"
         return
     fi
     mkdir -p /rw_data/om/iap2 2>/dev/null
@@ -4191,13 +4191,13 @@ cmd_carplay_autostart_on() {
     reset_trial_if_untripped /rw_data/om/iap2/hudshim.trial
     ensure_carplay_service_enabled
     sync 2>/dev/null || true
-    printf '{"ok":true,"message":"Avvio automatico CarPlay al boot: ATTIVO."}\n'
+    printf '{"ok":true,"message":"%s"}\n' "$(msg cp_autostart_on)"
 }
 
 cmd_carplay_autostart_off() {
     rm -f /rw_data/om/iap2/autostart 2>/dev/null
     sync 2>/dev/null || true
-    printf '{"ok":true,"message":"Avvio automatico CarPlay al boot: DISATTIVO."}\n'
+    printf '{"ok":true,"message":"%s"}\n' "$(msg cp_autostart_off)"
 }
 
 cmd_carplay_hudshim_on() {
@@ -4206,7 +4206,7 @@ cmd_carplay_hudshim_on() {
     reset_trial_if_untripped /rw_data/om/iap2/hudshim.trial
     sync 2>/dev/null || true
     log "carplay_hudshim_on: enabled (loaded=$(hudshim_is_loaded && echo 1 || echo 0))"
-    printf '{"ok":true,"hudshim_enabled":true,"message":"Filtro TBT Cluster/HUD attivato."}\n'
+    printf '{"ok":true,"hudshim_enabled":true,"message":"%s"}\n' "$(msg cp_hudshim_on)"
 }
 
 cmd_carplay_hudshim_off() {
@@ -4219,13 +4219,13 @@ cmd_carplay_hudshim_off() {
     rm -f /run/om_hud_own 2>/dev/null || true
     sync 2>/dev/null || true
     log "carplay_hudshim_off: live pass-through active + nohudshim set"
-    printf '{"ok":true,"hudshim_enabled":false,"message":"Filtro TBT Cluster/HUD disattivato (pass-through live)."}\n'
+    printf '{"ok":true,"hudshim_enabled":false,"message":"%s"}\n' "$(msg cp_hudshim_off)"
 }
 
 cmd_carplay_switch() {
     addr=${IQ_EXTRA:-}
     if [ -z "$addr" ]; then
-        printf '{"ok":false,"error":"empty_addr","message":"Indirizzo Bluetooth mancante."}\n'
+        printf '{"ok":false,"error":"empty_addr","message":"%s"}\n' "$(msg cp_switch_no_addr)"
         return
     fi
     enc_addr=$(printf '%s' "$addr" | sed 's/:/%3A/g')
@@ -4233,21 +4233,21 @@ cmd_carplay_switch() {
     if [ -x "$BASE/bin/busybox" ]; then WGET="$BASE/bin/busybox wget"
     elif command -v wget >/dev/null 2>&1; then WGET="wget"; fi
     if [ -z "$WGET" ]; then
-        printf '{"ok":false,"error":"no_wget","message":"wget non disponibile per contattare iap2bt :7099."}\n'
+        printf '{"ok":false,"error":"no_wget","message":"%s"}\n' "$(msg cp_switch_no_wget)"
         return
     fi
     res=$($WGET -qO- -T 3 "http://127.0.0.1:7099/switch?addr=$enc_addr" 2>/dev/null || echo "")
     if [ -n "$res" ]; then
         log "carplay_switch: addr=$addr res=$res"
-        printf '{"ok":true,"message":"Switch CarPlay inviato a %s."}\n' "$(jesc "$addr")"
+        printf '{"ok":true,"message":"%s"}\n' "$(jesc "$(msg cp_switch_sent "$addr")")"
     else
-        printf '{"ok":false,"error":"switch_failed","message":"iap2bt (:7099) non raggiungibile."}\n'
+        printf '{"ok":false,"error":"switch_failed","message":"%s"}\n' "$(msg cp_switch_failed)"
     fi
 }
 cmd_ssh_enable() {
     DB=$(find_dropbear)
     if [ -z "$DB" ]; then
-        printf '{"ok":false,"error":"no_dropbear","message":"dropbearmulti non trovato in /rw_data/lan o /rw_data/ioniqapp/bin."}\n'
+        printf '{"ok":false,"error":"no_dropbear","message":"%s"}\n' "$(msg ssh_no_dropbear)"
         return
     fi
 
@@ -4327,11 +4327,11 @@ cmd_ssh_enable() {
         chmod 644 "$BASE/ssh_enabled" 2>/dev/null || true
         chsmack -a '_' "$BASE/ssh_enabled" 2>/dev/null || true
         log "ssh_enable: listening on 0.0.0.0:$SSH_PORT (key-only -s, ip=$ip4)"
-        printf '{"ok":true,"running":true,"port":%d,"ip":"%s","message":"SSH attivo su porta %d (nessun riavvio richiesto)."}\n' \
-            "$SSH_PORT" "$(jesc "$ip4")" "$SSH_PORT"
+        printf '{"ok":true,"running":true,"port":%d,"ip":"%s","message":"%s"}\n' \
+            "$SSH_PORT" "$(jesc "$ip4")" "$(msg ssh_enabled "$SSH_PORT")"
     else
         log "ssh_enable: failed to start dropbear"
-        printf '{"ok":false,"running":false,"error":"start_failed","message":"Impossibile avviare dropbear. Controlla /tmp/ioniqapp.log."}\n'
+        printf '{"ok":false,"running":false,"error":"start_failed","message":"%s"}\n' "$(msg ssh_start_failed)"
     fi
 }
 
@@ -4346,7 +4346,7 @@ cmd_ssh_disable() {
     close_ssh_fw
     sleep 1
     log "ssh_disable: stopped"
-    printf '{"ok":true,"running":false,"port":%d,"message":"SSH disattivato."}\n' "$SSH_PORT"
+    printf '{"ok":true,"running":false,"port":%d,"message":"%s"}\n' "$SSH_PORT" "$(msg ssh_disabled)"
 }
 
 parse_iw_scan() {
@@ -4639,7 +4639,7 @@ cmd_wifi_scan() {
     fi
 
     log "wifi_scan: no networks found (iw + wpa_cli empty, type=$(iw dev "$W" info 2>/dev/null | awk '/type/{print $2}'))"
-    printf '{"ok":true,"ap_active":false,"message":"Nessuna rete trovata. Riprova tra 2 secondi o usa + Rete manuale.","networks":[]}\n'
+    printf '{"ok":true,"ap_active":false,"message":"%s","networks":[]}\n' "$(msg wifi_no_networks)"
 }
 
 cmd_wifi_saved() {
@@ -4652,24 +4652,24 @@ cmd_wifi_connect() {
     use_saved=${IQ_USE_SAVED:-0}
 
     if [ -z "$ssid" ]; then
-        printf '{"ok":false,"error":"empty_ssid","message":"Nome rete (SSID) mancante."}\n'
+        printf '{"ok":false,"error":"empty_ssid","message":"%s"}\n' "$(msg wifi_empty_ssid)"
         return
     fi
     ssid_bytes=$(printf '%s' "$ssid" | wc -c | tr -d ' ')
     if [ "$ssid_bytes" -gt 32 ]; then
-        printf '{"ok":false,"error":"invalid_ssid","message":"Nome rete (SSID) troppo lungo (max 32 byte)."}\n'
+        printf '{"ok":false,"error":"invalid_ssid","message":"%s"}\n' "$(msg wifi_ssid_too_long)"
         return
     fi
 
     if [ "$use_saved" = "1" ] && [ -z "$psk" ]; then
         if ! saved_has "$ssid"; then
-            printf '{"ok":false,"error":"missing_psk","message":"Rete non salvata: inserisci la password."}\n'
+            printf '{"ok":false,"error":"missing_psk","message":"%s"}\n' "$(msg wifi_not_saved_psk)"
             return
         fi
         psk=$(saved_get_psk "$ssid" || echo "")
         ssec=$(saved_get_sec "$ssid" || echo "")
         if [ -z "$psk" ] && [ "$ssec" != "OPEN" ]; then
-            printf '{"ok":false,"error":"missing_psk","message":"Password salvata mancante: inserisci la password."}\n'
+            printf '{"ok":false,"error":"missing_psk","message":"%s"}\n' "$(msg wifi_saved_psk_missing)"
             return
         fi
     fi
@@ -4678,11 +4678,11 @@ cmd_wifi_connect() {
     if [ -n "$psk" ]; then
         psk_len=${#psk}
         if [ "$psk_len" -lt 8 ] || [ "$psk_len" -gt 64 ]; then
-            printf '{"ok":false,"error":"invalid_psk","message":"Password Wi-Fi non valida (minimo 8, massimo 63 caratteri)."}\n'
+            printf '{"ok":false,"error":"invalid_psk","message":"%s"}\n' "$(msg wifi_psk_len_invalid)"
             return
         fi
         if [ "$psk_len" -eq 64 ] && ! printf '%s' "$psk" | grep -qE '^[0-9a-fA-F]{64}$'; then
-            printf '{"ok":false,"error":"invalid_psk","message":"Password Wi-Fi non valida (max 63 caratteri oppure 64 cifre esadecimali)."}\n'
+            printf '{"ok":false,"error":"invalid_psk","message":"%s"}\n' "$(msg wifi_psk_hex_invalid)"
             return
         fi
     fi
@@ -4842,9 +4842,9 @@ EOF
             fi
         fi
         if [ "$hs_fail" = "1" ]; then
-            printf '{"ok":false,"error":"assoc_failed","ap_was_running":%s,"message":"Password errata per %s."}\n' "$ap_was_running" "$(jesc "$ssid")"
+            printf '{"ok":false,"error":"assoc_failed","ap_was_running":%s,"message":"%s"}\n' "$ap_was_running" "$(jesc "$(msg wifi_wrong_psk "$ssid")")"
         else
-            printf '{"ok":false,"error":"assoc_failed","ap_was_running":%s,"message":"Connessione a %s fallita (password errata, WPA3-only o segnale assente)."}\n' "$ap_was_running" "$(jesc "$ssid")"
+            printf '{"ok":false,"error":"assoc_failed","ap_was_running":%s,"message":"%s"}\n' "$ap_was_running" "$(jesc "$(msg wifi_assoc_failed "$ssid")")"
         fi
         return
     fi
@@ -4885,17 +4885,17 @@ EOF
     log "wifi_connect: connected to [$ssid] ip=[$ip4]"
 
     if [ -n "$ip4" ]; then
-        printf '{"ok":true,"ssid":"%s","ipv4":"%s","message":"Connesso a %s (IP %s)."}\n' \
-            "$(jesc "$ssid")" "$(jesc "$ip4")" "$(jesc "$ssid")" "$(jesc "$ip4")"
+        printf '{"ok":true,"ssid":"%s","ipv4":"%s","message":"%s"}\n' \
+            "$(jesc "$ssid")" "$(jesc "$ip4")" "$(jesc "$(msg wifi_connected "$ssid" "$ip4")")"
     else
-        printf '{"ok":true,"ssid":"%s","ipv4":"","message":"Associato a %s, ma nessun IP DHCP ricevuto."}\n' \
-            "$(jesc "$ssid")" "$(jesc "$ssid")"
+        printf '{"ok":true,"ssid":"%s","ipv4":"","message":"%s"}\n' \
+            "$(jesc "$ssid")" "$(jesc "$(msg wifi_no_dhcp "$ssid")")"
     fi
 }
 
 cmd_wifi_disconnect() {
     if ap_is_actually_running; then
-        printf '{"ok":false,"error":"ap_active","message":"CarPlay AP e attivo su wlan0. Usa il toggle CarPlay per spegnerlo."}\n'
+        printf '{"ok":false,"error":"ap_active","message":"%s"}\n' "$(msg wifi_disconnect_ap_active)"
         return
     fi
     W=$(first_wl)
@@ -4910,13 +4910,13 @@ cmd_wifi_disconnect() {
     [ -n "$W" ] && ip route del default dev "$W" 2>/dev/null || true
     [ -n "$W" ] && ip -4 addr flush dev "$W" 2>/dev/null || true
     log "wifi_disconnect: done"
-    printf '{"ok":true,"message":"Wi-Fi disconnesso."}\n'
+    printf '{"ok":true,"message":"%s"}\n' "$(msg wifi_disconnected)"
 }
 
 cmd_wifi_forget() {
     ssid=${IQ_SSID:-}
     saved_del "$ssid"
-    printf '{"ok":true,"message":"Rete %s rimossa."}\n' "$(jesc "$ssid")"
+    printf '{"ok":true,"message":"%s"}\n' "$(jesc "$(msg wifi_forgot_name "$ssid")")"
 }
 
 cmd_system_reboot() {
@@ -4927,7 +4927,7 @@ cmd_system_reboot() {
     else
         ( eval "$_rb_cmd" ) </dev/null >/dev/null 2>&1 &
     fi
-    printf '{"ok":true,"message":"Riavvio dell unita in corso..."}\n'
+    printf '{"ok":true,"message":"%s"}\n' "$(msg reboot_starting)"
 }
 
 case "$ACTION" in
