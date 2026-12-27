@@ -33,14 +33,37 @@ Item {
     function tapped(id) {
         tapId = 0; noteDelay.stop()
         if (id !== 8 && id !== 9) return
-        closed = false; seconds = 0; tapId = id
+        closed = false; hold.stop(); seconds = 0; tapId = id
         tapDelay.restart(); noteDelay.restart()
     }
-    function close() { closed = true; tapId = 0; noteDelay.stop(); linger.stop() }
+    // One at a time: with a backend that hangs they would queue up in front of the taps
+    property var pollXhr: null
+    property int pollAge: 0
+    function poll() {
+        if (pollXhr) {
+            pollAge = pollAge + 1
+            if (pollAge < 7) return
+            var old = pollXhr
+            pollXhr = null
+            try { old.abort() } catch (e) {}
+        }
+        pollAge = 0
+        var xhr = new XMLHttpRequest()
+        pollXhr = xhr
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE || pollXhr !== xhr) return
+            pollXhr = null
+            var d = null
+            try { d = JSON.parse(xhr.responseText) } catch (e) {}
+            if (d && !homeGone) took(d)
+        }
+        try { xhr.open("GET", "http://127.0.0.1:8787/api/carplay/opening", true); xhr.send(null) } catch (e) { pollXhr = null }
+    }
+    function close() { closed = true; hold.restart(); tapId = 0; noteDelay.stop(); linger.stop() }
     function closeByDriver() { close(); get("/api/carplay/wait?extra=102", function(d) {}) }
     function took(d) {
         var p = d && d.opening ? d.opening : 0
-        if (p > 0 && phase === 0 && !tapId) { closed = false; seconds = 0 }   // a new press, not from the tile
+        if (p > 0 && phase === 0 && !tapId && !hold.running) { closed = false; seconds = 0 }   // a new press, not from the tile
         if (p === 3 && phase !== 3 && !tapId && !closed) {
             seconds = 0
             get("/api/carplay/wait?extra=101", function(d) {})
@@ -50,12 +73,13 @@ Item {
         stage = d && d.stage ? d.stage : 0
     }
 
-    onHomeGoneChanged: if (homeGone) { tapId = 0; phase = 0; noteDelay.stop(); linger.stop() }
+    onHomeGoneChanged: if (homeGone) { tapId = 0; if (!closed) phase = 0; noteDelay.stop(); linger.stop() }
     onShownChanged: if (shown) loadWords()
     Component.onCompleted: loadWords()
 
     Timer { id: tapDelay; interval: 600 }
     Timer { id: linger; interval: 2500 }
+    Timer { id: hold; interval: 15000 }     // closed: what the car still does for the same press does not open it again
     Timer {
         // The backend notes the tap and opens the projection as soon as it is ready
         id: noteDelay; interval: 1500
@@ -63,11 +87,11 @@ Item {
     }
     Timer {
         interval: 700; repeat: true; running: !page.homeGone
-        onTriggered: page.get("/api/carplay/opening", function(d) { if (d && !page.homeGone) page.took(d) })
+        onTriggered: page.poll()
     }
     Timer {
         interval: 1000; repeat: true; running: page.shown
-        onTriggered: { page.seconds = page.seconds + 1; if (page.seconds >= page.limit) page.close() }
+        onTriggered: { page.seconds = page.seconds + 1; if (page.seconds >= page.limit) page.closeByDriver() }
     }
 
     Rectangle {
