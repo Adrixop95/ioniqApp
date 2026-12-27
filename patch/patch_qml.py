@@ -603,12 +603,12 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
 
     Rectangle {{
         id: ioniqWait
-        // A tap that still shows Home after 1.5 s: say so while the phone is connecting or CarPlay is starting
+        // A tap on Android Auto (8) or Apple CarPlay / Phone Projection (9) that still shows Home after 1.5 s
         property string text: ""
         property int tapId: 0
         property int taps: 0
         property int polls: 0
-        function tapped(id) {{ text = ""; tapId = id; taps = taps + 1; polls = 0; ioniqWaitTimer.interval = 1500; ioniqWaitTimer.restart() }}
+        function tapped(id) {{ text = ""; taps = taps + 1; ioniqWaitTimer.stop(); if (id !== 8 && id !== 9) return; tapId = id; polls = 0; ioniqWaitTimer.interval = 1500; ioniqWaitTimer.restart() }}
         function homeGone() {{ return ioniqControlOpen || ioniqTerminalOpen || (typeof AppHomeModel !== "undefined" && !!AppHomeModel.isAtOtherApp) }}
         function ask() {{
             var mine = taps
