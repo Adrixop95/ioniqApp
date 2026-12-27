@@ -13,7 +13,7 @@ cleanup() {
     fi
     if [ -f "$TMP/evstats/pid" ]; then
         _kp=$(cat "$TMP/evstats/pid" 2>/dev/null || true)
-        [ -n "$_kp" ] && kill "$_kp" 2>/dev/null || true
+        [ -n "$_kp" ] && { kill -TERM "-$_kp" 2>/dev/null || kill "$_kp" 2>/dev/null || true; }
     fi
     rm -rf "$TMP"
 }

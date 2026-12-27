@@ -307,7 +307,7 @@ digest() {
             f = ENVIRON["NEWST"]
             for (i = j - 59; i <= j; i++) if (i in PN) print "P", i, PS[i], PN[i] > f
             for (k in KM) if (k > V["Kk"] - 31 && k < V["Kk"]) print "K", k, KM[k] > f
-            for (k in V) if (V[k] != "") print k, V[k], (k in A) ? A[k] : "" > f
+            for (k in V) if (V[k] != "") { av = (k in A) ? A[k] : ""; print k, V[k], av > f }
             for (i = 1; i <= hn; i++) print "H", HT[i], HE[i], HO[i] > f
             close(f)
             print line
