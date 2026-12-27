@@ -24,6 +24,7 @@
 #include <strings.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -613,6 +614,40 @@ static int read_http_request(int cfd, char *req, size_t req_cap,
     return 0;
 }
 
+/* How far the phone is, from iap2bt's milestones ("9.1 tunnel_start"): 0 = no phone, 1 = found, 2 = it gets the
+ * Wi-Fi details, 3 = the session is on. A start that has not moved for 45 s is given up. */
+static int link_stage(void)
+{
+    static const struct { const char *name; int stage; } marks[] = {
+        { "phone_bt_connected", 1 }, { "connect_after_bt", 1 }, { "connect_early", 1 }, { "redial", 1 },
+        { "spp_connected", 1 }, { "session_start", 1 }, { "wifi_config_sent", 2 }, { "carplay_start_sent", 2 },
+        { "aa_wpp_start", 2 }, { "tunnel_start", 3 }, { "aa_projection_active", 3 },
+        { "tunnel_end", 0 }, { "tunnel_session_closed", 0 }, { "aa_projection_ended", 0 }, { "waiting_for_phone", 0 },
+    };
+    const char *path = getenv("IONIQAPP_STATE_FILE");
+    FILE *f = fopen(path ? path : "/run/iap2bt/state", "r");
+    if (!f) return 0;
+    char line[160], name[64];
+    double t, last = 0, at = 0;
+    int stage = 0;
+    while (fgets(line, sizeof(line), f)) {
+        if (sscanf(line, "%lf %63s", &t, name) != 2) continue;
+        last = t;
+        for (size_t i = 0; i < sizeof(marks) / sizeof(marks[0]); i++) {
+            if (strcmp(name, marks[i].name) != 0) continue;
+            if (stage == 3 && marks[i].stage != 0) break;	/* Bluetooth goes on beside the session */
+            stage = marks[i].stage;
+            at = t;
+            break;
+        }
+    }
+    struct stat st;
+    double idle = fstat(fileno(f), &st) == 0 ? difftime(time(NULL), st.st_mtime) : 0;
+    fclose(f);
+    if (idle < 0) idle = 0;
+    return stage < 3 && last - at + idle > 45 ? 0 : stage;
+}
+
 static int starkey_mode_file_armed(const char *path) {
     FILE *f = fopen(path, "r");
     if (!f) return 0;
@@ -757,6 +792,33 @@ static void handle_client(int cfd) {
                  cnt, ts, armed ? "true" : "false",
                  access("/rw_data/ioniqapp/star_toggle", F_OK) == 0 ? "true" : "false", brand);
         send_json(cfd, 200, "OK", sbuf);
+        return;
+    }
+
+    /* Zero-fork as well, Home asks often: is the car waiting for CarPlay's picture? addioCable's shim writes
+     * "<phase> <uptime in s>": 1 = opening, whatever started it, 2 = the phone does not answer, 3 = the session broke
+     * off while CarPlay was in front. */
+    if (strcmp(path, "/api/carplay/opening") == 0) {
+        if (!is_get) {
+            send_json(cfd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}");
+            return;
+        }
+        int phase = 0;
+        double at = 0, up = 0;
+        const char *pf = getenv("IONIQAPP_OPENING_FILE");
+        FILE *of = fopen(pf ? pf : "/run/iap2bt/cpaac.opening", "r");
+        if (of) {
+            if (fscanf(of, "%d %lf", &phase, &at) != 2 || phase < 0 || phase > 3) phase = 0;
+            fclose(of);
+        }
+        if (phase) {	/* a file left behind counts for 12 s at most */
+            FILE *uf = fopen("/proc/uptime", "r");
+            if (!uf || fscanf(uf, "%lf", &up) != 1 || up - at > 12 || at - up > 2) phase = 0;
+            if (uf) fclose(uf);
+        }
+        char obuf[64];
+        snprintf(obuf, sizeof(obuf), "{\"ok\":true,\"opening\":%d,\"stage\":%d}", phase, link_stage());
+        send_json(cfd, 200, "OK", obuf);
         return;
     }
 

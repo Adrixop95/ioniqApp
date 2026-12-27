@@ -126,7 +126,8 @@ grep -q 'if (AppHomeModel.isAtOtherApp)' "$TMP/out_c_plain/QHMI_HomeScreenMain_A
 # A tap on a stock icon starts the check for the waiting notice, gated to Android Auto (8) & CarPlay/Projection (9)
 [ "$(grep -c 'ioniqWait.tapped(_itemID)' "$TMP/out_c_plain/QHMI_HomeScreenMain_Advanced.qml")" -eq 3 ] || fail "expected 3 tap hooks for the waiting notice"
 grep -q 'id: ioniqWait$' "$TMP/out_c_plain/QHMI_HomeScreenMain_Advanced.qml" || fail "missing waiting notice in HomeScreen"
-grep -q 'if (id !== 8 && id !== 9) return' "$TMP/out_c_plain/QHMI_HomeScreenMain_Advanced.qml" || fail "missing itemID 8/9 projection gate in ioniqWait.tapped"
+grep -q 'IoniqOpening.qml' "$TMP/out_c_plain/QHMI_HomeScreenMain_Advanced.qml" || fail "the connecting page is not loaded"
+grep -q 'if (id !== 8 && id !== 9) return' "$REPO/ui/IoniqOpening.qml" || fail "missing itemID 8/9 projection gate in tapped()"
 
 # Mode B: With add-on present (Python + C must succeed and match byte-for-byte)
 python3 "$REPO/patch/patch_qml.py" "$TMP/stock" "$TMP/out_py_addon" "" "" "$UI_BASE" "$TMP/addons" >/dev/null

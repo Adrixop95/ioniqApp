@@ -40,6 +40,8 @@ FLAG="$BASE/auto_projection"
 LOG="$LOGDIR/autoproj.log"
 PGF="$RUNDIR/autoproj.pgid"
 WAITF="$RUNDIR/autoproj.wait"
+CANCELF="$RUNDIR/autoproj.cancel"     # the driver closed the page; ioniqapp-ctl.sh removes it at the next press
+APPMGR_LOG=${IONIQAPP_APPMGR_LOG:-/log_data/backtrace/AppManager_info.txt}
 WAIT_STEPS=${IONIQ_AUTOPROJ_WAIT_STEPS:-40}
 
 smack_open() {
@@ -336,21 +338,52 @@ front_app() {
     ask_appmgr_i32 ask_drawing_application int32:1 || ask_appmgr_i32 ask_appmanager_application int32:1
 }
 
-# About a minute (40 steps of 1.5 s). A second press while it waits changes nothing.
+# Is ApplicationManager opening a projection right now? Then a request of ours could only start the next 10 s wait.
+# Its last line is the request, and not older than the 10 s after which it gives up.
+car_is_on_it() {
+    _al=$(tail -c 8192 "$APPMGR_LOG" 2>/dev/null | tr -cd '\11\12\40-\176' |
+        grep -E 'requestShow AppId.*display\[1\]|rollbackTransition \[1\]' | tail -n 1)
+    case "$_al" in *requestShow*'][110]'*|*requestShow*'][111]'*) ;; *) return 1 ;; esac
+    printf '%s %s\n' "$(date '+%H:%M:%S')" "$_al" | awk '
+        function secs(s) { return substr(s, 1, 2) * 3600 + substr(s, 4, 2) * 60 + substr(s, 7, 2) }
+        { i = index($0, "| (20"); if (!i) exit 1
+          d = secs($1) - secs(substr($0, i + 14, 8)); if (d < -43200) d += 86400
+          exit !(d >= -2 && d <= 12) }'
+}
+
+# The session has ended and none has started since. iap2bt may still note receiver_info_* after the end, which
+# cp_session_ready takes for an idle iap2bt with a wired phone.
+link_is_gone() {
+    [ -r "$IAP2_STATE" ] || return 1
+    case "$(tail -n 60 "$IAP2_STATE" 2>/dev/null | awk '$2 != "" && $2 !~ /^(receiver_info_|tap_event)/ { s = $2 } END { print s }')" in
+        tunnel_end*|tunnel_session_closed*) return 0 ;;
+    esac
+    return 1
+}
+
+# About a minute (40 steps of 1.5 s). A second press while it waits changes nothing. With an app number only that
+# one is opened: 110 = CarPlay, 111 = Android Auto.
 open_when_ready() {
+    _only=${1:-}
     if [ -s "$WAITF" ] && kill -0 "$(cat "$WAITF" 2>/dev/null)" 2>/dev/null; then return 0; fi
     load_session_bus || return 1
     _from=$(front_app) || return 1
+    # With an app number the press was on Home. The driver may already be in the radio when we get here.
+    [ -z "$_only" ] || _from=11
     echo $$ > "$WAITF"
-    trap 'rm -f "$WAITF"' EXIT
+    trap '[ "$(cat "$WAITF" 2>/dev/null)" != $$ ] || rm -f "$WAITF"' EXIT
     trap 'exit 0' TERM INT
     log_ap "[button] phone not connected yet -> waiting to open it (from app $_from)"
     _step=0; _away=0
     while [ "$_step" -lt "$WAIT_STEPS" ]; do
         _step=$((_step + 1))
         sleep_poll
+        [ ! -e "$CANCELF" ] || return 0
         _fr=$(front_app) || continue
-        case "$_fr" in 110|111) log_ap "[button] projection is already open (app $_fr)"; return 0 ;; esac
+        case "$_fr" in
+            110|111) log_ap "[button] projection is already open (app $_fr)"; return 0 ;;
+            12|25) continue ;;      # a camera gives the screen back by itself
+        esac
         # The car's own Star function can go to Home at the same press
         [ "$_fr" = "11" ] && [ "$_step" -le 2 ] && _from=11
         # Never opened over another screen. It has to stay for 4 checks, in case our own pop-up counts as one
@@ -361,12 +394,15 @@ open_when_ready() {
             return 0
         fi
         _away=0
-        if cp_session_ready; then _app=110; _rsn=41
-        elif aa_session_ready; then _app=111; _rsn=42
+        car_is_on_it && continue        # it may give up after 10 s, then it is our turn
+        if [ "$_only" != 111 ] && ! link_is_gone && cp_session_ready; then _app=110; _rsn=41
+        elif [ "$_only" != 110 ] && aa_session_ready; then _app=111; _rsn=42
         else continue; fi
         sleep_settle
         [ "$(front_app)" = "$_from" ] || continue
         if [ "$_app" = "110" ]; then cp_session_ready || continue; else aa_session_ready || continue; fi
+        car_is_on_it && continue
+        [ ! -e "$CANCELF" ] || return 0
         "$DBUS_SEND" --session --print-reply --reply-timeout=2500 \
             --dest=com.lge.hyundai.avn.appmanager /transition \
             com.lge.avn.appmanager.screentransition.request \
@@ -429,8 +465,19 @@ case "${1:-state}" in
     stop)
         stop_watcher
         ;;
+    open_cancel)
+        : > "$CANCELF"      # for one that is only starting and has no file yet
+        [ -r "$WAITF" ] || exit 0
+        # only our own waiting process, not what else may have its number by now
+        _p=$(tr -d '\r\n ' < "$WAITF" 2>/dev/null || echo "")
+        rm -f "$WAITF"      # it ends after its sleep, a new press must not wait for that
+        case "$_p" in ''|*[!0-9]*) exit 0 ;; esac
+        if [ ! -r "/proc/$_p/cmdline" ] || tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null | grep -q 'ioniq-autoproj.*open_when_ready'; then
+            kill -TERM "$_p" 2>/dev/null && log_ap "[button] the driver closed the page -> not opened"
+        fi
+        ;;
     open_when_ready)
-        open_when_ready
+        open_when_ready "${2:-}"
         ;;
     trip_once)
         is_enabled || exit 0

@@ -601,62 +601,18 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
         }}
     }}
 
-    Rectangle {{
+    Loader {{
         id: ioniqWait
-        // A tap on Android Auto (8) or Apple CarPlay / Phone Projection (9) that still shows Home after 1.5 s
-        property string text: ""
-        property int tapId: 0
-        property int taps: 0
-        property int polls: 0
-        function tapped(id) {{ text = ""; taps = taps + 1; ioniqWaitTimer.stop(); if (id !== 8 && id !== 9) return; tapId = id; polls = 0; ioniqWaitTimer.interval = 1500; ioniqWaitTimer.restart() }}
-        function homeGone() {{ return ioniqControlOpen || ioniqTerminalOpen || (typeof AppHomeModel !== "undefined" && !!AppHomeModel.isAtOtherApp) }}
-        function ask() {{
-            var mine = taps
-            var xhr = new XMLHttpRequest()
-            xhr.onreadystatechange = function() {{
-                if (xhr.readyState !== XMLHttpRequest.DONE || mine !== taps) return
-                var t = ""
-                try {{ var d = JSON.parse(xhr.responseText); if (d && d.wait === true) t = "" + d.text }} catch (e) {{}}
-                text = t
-                if (t.length) {{ ioniqWaitTimer.interval = 3000; ioniqWaitTimer.restart() }}
-            }}
-            try {{ xhr.open("GET", "http://127.0.0.1:8787/api/carplay/wait?extra=" + tapId, true); xhr.send(null) }} catch (e) {{ text = "" }}
-        }}
+        anchors.fill: parent
         z: 9998
-        visible: text.length > 0 && !homeGone()
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 60
-        width: ioniqWaitRow.width + 80; height: 96; radius: 20
-        color: "#F0181C22"; border.color: "#50FFFFFF"; border.width: 1
-        Row {{
-            id: ioniqWaitRow
-            anchors.centerIn: parent
-            spacing: 14
-            Repeater {{
-                model: 3
-                Rectangle {{
-                    width: 14; height: 14; radius: 7; color: "#FFFFFF"; opacity: 0.25
-                    anchors.verticalCenter: parent.verticalCenter
-                    SequentialAnimation on opacity {{
-                        running: ioniqWait.visible; loops: Animation.Infinite
-                        PauseAnimation {{ duration: index * 200 }}
-                        NumberAnimation {{ to: 1; duration: 300 }}
-                        NumberAnimation {{ to: 0.25; duration: 300 }}
-                        PauseAnimation {{ duration: 600 - index * 200 }}
-                    }}
-                }}
-            }}
-            Text {{ text: ioniqWait.text; color: "#FFFFFF"; font.pixelSize: 34; anchors.verticalCenter: parent.verticalCenter }}
-        }}
-        Timer {{
-            id: ioniqWaitTimer
-            onTriggered: {{
-                ioniqWait.polls = ioniqWait.polls + 1
-                if (ioniqWait.homeGone() || ioniqWait.polls > 20) ioniqWait.text = ""
-                else ioniqWait.ask()
-            }}
-        }}
+        source: "{ui_base}/IoniqOpening.qml"
+        function tapped(id) {{ if (item) item.tapped(id) }}
+    }}
+
+    Binding {{
+        target: ioniqWait.item
+        property: "homeGone"
+        value: ioniqControlOpen || ioniqTerminalOpen || (typeof AppHomeModel !== "undefined" && !!AppHomeModel.isAtOtherApp)
     }}
 }}
 """

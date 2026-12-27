@@ -1224,38 +1224,54 @@ run_bg() {
     fi
 }
 
-# Asked by the Home screen when a tap still shows Home after 1.5 s (GET /api/carplay/wait): is the phone
-# connecting, or did CarPlay start only now? The last stage in iap2bt's state file tells. Its times count
-# from the start of iap2bt, so the age comes from the time the file was last written. The item number is
-# only logged.
+# From the Home screen (ui/IoniqOpening.qml), GET /api/carplay/wait: extra=8 or 9 is a tap on Android Auto or
+# CarPlay that still shows Home after 1.5 s, extra=100 asks for the words of that page, 101 = CarPlay broke off
+# while it was in front, 102 = the driver closed the page.
 cmd_carplay_wait() {
-    _wp=""
-    _wf="$IAP2_RUN/state"
-    if [ -s "$_wf" ]; then
-        _wm=$(stat -c %Y "$_wf" 2>/dev/null || stat -f %m "$_wf" 2>/dev/null || echo 0)
-        _wn=$(date +%s 2>/dev/null || echo 0)
-        _wp=$(tail -n 200 "$_wf" 2>/dev/null | WAIT_IDLE=$((_wn - _wm)) awk '
-            $1 !~ /^[0-9]+(\.[0-9]+)?$/ || NF < 2 { next }
-            { last = $1 + 0 }
-            $2 == "tunnel_start" { up = 1; p = "starting"; t = last; next }
-            $2 == "tunnel_end" || $2 == "tunnel_session_closed" { up = 0; p = ""; next }
-            up { next }	# the Bluetooth session closes after the tunnel is up
-            $2 ~ /^(phone_bt_connected|connect_after_bt|connect_early|redial|spp_connected|session_start|tx_sent|identified|authenticated|subscribed|wifi_config_sent|carplay_start_sent|aa_wpp_start)$/ { p = "connecting"; t = last; next }
-            $2 !~ /^(tap_event|bt_data|receiver_info_)/ { p = "" }
-            END {
-                idle = ENVIRON["WAIT_IDLE"] + 0; if (idle < 0) idle = 0
-                age = last - t + idle
-                if (p == "connecting" && age <= 45 || p == "starting" && age <= 120) print p
-            }' 2>/dev/null)
-    fi
-    case "${IQ_EXTRA:-}" in ''|*[!0-9]*) _wi="?" ;; *) _wi=$IQ_EXTRA ;; esac
-    log "home tap: item $_wi, still on Home after 1.5 s, phone: ${_wp:-not connecting}"
-    case "$_wp" in
-        connecting) _wt=$(msg home_wait_connecting) ;;
-        starting)   _wt=$(msg home_wait_starting) ;;
-        *) printf '{"ok":true,"wait":false}\n'; return ;;
+    case "${IQ_EXTRA:-}" in
+        100)
+            printf '{"ok":true,"texts":{"phone":"%s","phone_ok":"%s","link":"%s","link_ok":"%s","picture":"%s","no_answer":"%s","lost":"%s","no_phone":"%s","slow":"%s","close":"%s"}}\n' \
+                "$(jesc "$(msg opening_phone)")" \
+                "$(jesc "$(msg opening_phone_ok)")" \
+                "$(jesc "$(msg opening_link)")" \
+                "$(jesc "$(msg opening_link_ok)")" \
+                "$(jesc "$(msg opening_picture)")" \
+                "$(jesc "$(msg opening_no_answer)")" \
+                "$(jesc "$(msg opening_lost)")" \
+                "$(jesc "$(msg opening_no_phone)")" \
+                "$(jesc "$(msg opening_slow)")" \
+                "$(jesc "$(msg opening_close)")"
+            return
+            ;;
+        8) _wa=111 ;;
+        9) _wa=110 ;;
+        101)
+            log "carplay_wait: CarPlay broke off, opening it again when the phone is back"
+            rm -f "$RUNDIR/autoproj.cancel" 2>/dev/null
+            [ "${IONIQAPP_MOCK:-0}" = "1" ] || run_bg /bin/sh "$(helper_path ioniq-autoproj.sh)" open_when_ready 110
+            printf '{"ok":true}\n'
+            return
+            ;;
+        102)
+            /bin/sh "$(helper_path ioniq-autoproj.sh)" open_cancel >/dev/null 2>&1 || true
+            printf '{"ok":true}\n'
+            return
+            ;;
+        *) printf '{"ok":true}\n'; return ;;
     esac
-    printf '{"ok":true,"wait":true,"text":"%s"}\n' "$(jesc "$_wt")"
+    log "home tap: item $IQ_EXTRA, still on Home after 1.5 s"
+    # Kept over a restart. addioCable's bug report puts these lines in order with the car's own requests.
+    _wt="$BASE/logs/carplay-taps.log"
+    mkdir -p "$BASE/logs" 2>/dev/null
+    date "+(%Y-%m-%d)%H:%M:%S tap $IQ_EXTRA" >> "$_wt" 2>/dev/null
+    if [ "$(wc -l < "$_wt" 2>/dev/null || echo 0)" -gt 400 ]; then
+        tail -n 200 "$_wt" > "$_wt.tmp" 2>/dev/null && mv -f "$_wt.tmp" "$_wt" 2>/dev/null
+    fi
+    chsmack -a '_' "$_wt" 2>/dev/null || true
+    rm -f "$RUNDIR/autoproj.cancel" 2>/dev/null
+    # The tap is not lost: opened once as soon as it can be, unless the driver goes to another screen
+    [ "${IONIQAPP_MOCK:-0}" = "1" ] || run_bg /bin/sh "$(helper_path ioniq-autoproj.sh)" open_when_ready "$_wa"
+    printf '{"ok":true}\n'
 }
 
 cmd_carplay_front() {
@@ -1344,6 +1360,7 @@ cmd_carplay_front() {
         case "$_dial_res" in
             CONNECTING*)
                 log "carplay_front: no active session - triggered wireless connect via iap2bt :7099 ($_dial_res)"
+                rm -f "$RUNDIR/autoproj.cancel" 2>/dev/null
                 run_bg /bin/sh "$(helper_path ioniq-autoproj.sh)" open_when_ready
                 if [ -x "$_pop" ]; then
                     run_bg /bin/sh "$_pop" "$(msg projection_connecting_title)" "$(msg projection_connecting_open)" 3500
