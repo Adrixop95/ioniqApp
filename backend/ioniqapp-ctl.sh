@@ -1044,16 +1044,35 @@ build_tier12_status_json() {
     if [ -r "$BASE/starkey_mode" ]; then
         read_token "$BASE/starkey_mode" _skm
         [ "$_skm" = "precond" ] && [ "$VEHICLE_EV" != "true" ] && _skm="off"
-        case "$_skm" in control|carplay|precond|sli|script) sk_mode="$_skm" ;; esac
+        case "$_skm" in control|carplay|carplay_maps|carplay_music|climate|precond|sli|script) sk_mode="$_skm" ;; esac
     fi
     sk_wheel="off"
     if [ -r "$BASE/wheelkey_mode" ]; then
         read_token "$BASE/wheelkey_mode" _skw
         [ "$_skw" = "precond" ] && [ "$VEHICLE_EV" != "true" ] && _skw="off"
-        case "$_skw" in control|carplay|precond|sli|script) sk_wheel="$_skw" ;; esac
+        case "$_skw" in control|carplay|carplay_maps|carplay_music|climate|precond|sli|script) sk_wheel="$_skw" ;; esac
+    fi
+    sk_map="off"
+    if [ -r "$BASE/mapkey_mode" ]; then
+        read_token "$BASE/mapkey_mode" _skmp
+        [ "$_skmp" = "precond" ] && [ "$VEHICLE_EV" != "true" ] && _skmp="off"
+        case "$_skmp" in control|carplay|carplay_maps|carplay_music|climate|precond|sli|script) sk_map="$_skmp" ;; esac
+    fi
+    sk_modekey="off"
+    if [ -r "$BASE/modekey_mode" ]; then
+        read_token "$BASE/modekey_mode" _skmk
+        [ "$_skmk" = "precond" ] && [ "$VEHICLE_EV" != "true" ] && _skmk="off"
+        case "$_skmk" in control|carplay|carplay_maps|carplay_music|climate|precond|sli|script) sk_modekey="$_skmk" ;; esac
     fi
     sk_tg=false; [ -f "$BASE/star_toggle" ] && sk_tg=true
     sk_w=false; pidfile_running "$RUN_IQ/starkey.pgid" "ioniq-starkey" && sk_w=true
+    sk_swap=false; [ -f "$BASE/swrc_swap" ] && sk_swap=true
+    hudshim_active=false
+    _mm_pids=$(pidof micommanager_userspace 2>/dev/null || true)
+    _mmp=${_mm_pids%% *}
+    if [ -n "$_mmp" ] && grep -qE 'libdlt\.real\.so|libhudshim\.so' "/proc/$_mmp/maps" 2>/dev/null; then
+        hudshim_active=true
+    fi
 
     sli_mode="off"
     if [ -r "$BASE/sli_mode" ]; then
@@ -1182,6 +1201,8 @@ build_tier12_status_json() {
     jesc_var ota_last
     jesc_var sk_mode
     jesc_var sk_wheel
+    jesc_var sk_map
+    jesc_var sk_modekey
     jesc_var sli_mode
     jesc_var sli_last
     jesc_var rc_seats
@@ -1194,13 +1215,14 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"starkey":{"mode":"%s","wheel_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_el" \
         "$fb_en" "$fb_act" \
         "$ap_en" "$ap_w" \
         "$ota_en" "$ota_w" "$ota_cl" "$ota_last" \
-        "$sk_mode" "$sk_wheel" "$sk_w" "$sk_tg" \
+        "$hudshim_active" "$sk_swap" \
+        "$sk_mode" "$sk_wheel" "$sk_map" "$sk_modekey" "$sk_w" "$sk_tg" \
         "$sli_mode" "$sli_w" "$sli_last" \
         "$AH_JSON" \
         "$rc_seats" "$rc_seats" "$rc_vent" "$rc_vonly" "$rc_vfan" "$rc_recirc" "$rc_minm" "$rc_maxm" "$rc_ext" "$rc_log" "$rc_w" \
@@ -2225,18 +2247,21 @@ cmd_starkey_mode() {
     _h=$(helper_path ioniq-starkey.sh)
     _m=${IQ_EXTRA:-off}
     case "$_m" in
-        control|carplay|precond|sli|script|off) ;;
+        control|carplay|carplay_maps|carplay_music|climate|precond|sli|script|off) ;;
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid Star button mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
     /bin/sh "$_h" "$_m" >/dev/null 2>&1 || true
     case "$_m" in
-        control) printf '{"ok":true,"mode":"control","message":"%s"}\n' "$(msg star_control)" ;;
-        carplay) printf '{"ok":true,"mode":"carplay","message":"%s"}\n' "$(msg star_carplay)" ;;
-        precond) printf '{"ok":true,"mode":"precond","message":"%s"}\n' "$(msg star_precond)" ;;
-        sli)     printf '{"ok":true,"mode":"sli","message":"%s"}\n' "$(msg star_sli)" ;;
-        script)  printf '{"ok":true,"mode":"script","message":"%s"}\n' "$(msg star_script)" ;;
-        *)       printf '{"ok":true,"mode":"off","message":"%s"}\n' "$(msg star_off)" ;;
+        control)       printf '{"ok":true,"mode":"control","message":"%s"}\n' "$(msg star_control)" ;;
+        carplay)       printf '{"ok":true,"mode":"carplay","message":"%s"}\n' "$(msg star_carplay)" ;;
+        carplay_maps)  printf '{"ok":true,"mode":"carplay_maps","message":"%s"}\n' "$(msg star_carplay_maps)" ;;
+        carplay_music) printf '{"ok":true,"mode":"carplay_music","message":"%s"}\n' "$(msg star_carplay_music)" ;;
+        climate)       printf '{"ok":true,"mode":"climate","message":"%s"}\n' "$(msg star_climate)" ;;
+        precond)       printf '{"ok":true,"mode":"precond","message":"%s"}\n' "$(msg star_precond)" ;;
+        sli)           printf '{"ok":true,"mode":"sli","message":"%s"}\n' "$(msg star_sli)" ;;
+        script)        printf '{"ok":true,"mode":"script","message":"%s"}\n' "$(msg star_script)" ;;
+        *)             printf '{"ok":true,"mode":"off","message":"%s"}\n' "$(msg star_off)" ;;
     esac
 }
 
@@ -2253,18 +2278,74 @@ cmd_wheelkey_mode() {
     _h=$(helper_path ioniq-starkey.sh)
     _m=${IQ_EXTRA:-off}
     case "$_m" in
-        control|carplay|precond|sli|script|off) ;;
+        control|carplay|carplay_maps|carplay_music|climate|precond|sli|script|off) ;;
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid steering-wheel Star mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
     /bin/sh "$_h" wheel "$_m" >/dev/null 2>&1 || true
     case "$_m" in
-        control) printf '{"ok":true,"wheel_mode":"control","message":"%s"}\n' "$(msg wheel_control)" ;;
-        carplay) printf '{"ok":true,"wheel_mode":"carplay","message":"%s"}\n' "$(msg wheel_carplay)" ;;
-        precond) printf '{"ok":true,"wheel_mode":"precond","message":"%s"}\n' "$(msg wheel_precond)" ;;
-        sli)     printf '{"ok":true,"wheel_mode":"sli","message":"%s"}\n' "$(msg wheel_sli)" ;;
-        script)  printf '{"ok":true,"wheel_mode":"script","message":"%s"}\n' "$(msg wheel_script)" ;;
-        *)       printf '{"ok":true,"wheel_mode":"off","message":"%s"}\n' "$(msg wheel_off)" ;;
+        control)       printf '{"ok":true,"wheel_mode":"control","message":"%s"}\n' "$(msg wheel_control)" ;;
+        carplay)       printf '{"ok":true,"wheel_mode":"carplay","message":"%s"}\n' "$(msg wheel_carplay)" ;;
+        carplay_maps)  printf '{"ok":true,"wheel_mode":"carplay_maps","message":"%s"}\n' "$(msg wheel_carplay_maps)" ;;
+        carplay_music) printf '{"ok":true,"wheel_mode":"carplay_music","message":"%s"}\n' "$(msg wheel_carplay_music)" ;;
+        climate)       printf '{"ok":true,"wheel_mode":"climate","message":"%s"}\n' "$(msg wheel_climate)" ;;
+        precond)       printf '{"ok":true,"wheel_mode":"precond","message":"%s"}\n' "$(msg wheel_precond)" ;;
+        sli)           printf '{"ok":true,"wheel_mode":"sli","message":"%s"}\n' "$(msg wheel_sli)" ;;
+        script)        printf '{"ok":true,"wheel_mode":"script","message":"%s"}\n' "$(msg wheel_script)" ;;
+        *)             printf '{"ok":true,"wheel_mode":"off","message":"%s"}\n' "$(msg wheel_off)" ;;
+    esac
+}
+
+cmd_mapkey_mode() {
+    _h=$(helper_path ioniq-starkey.sh)
+    _m=${IQ_EXTRA:-off}
+    case "$_m" in
+        control|carplay|carplay_maps|carplay_music|climate|precond|sli|script|off) ;;
+        *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid MAP/NAV button mode."}\n'; return ;;
+    esac
+    [ "$_m" != "precond" ] || require_ev || return
+    /bin/sh "$_h" map "$_m" >/dev/null 2>&1 || true
+    case "$_m" in
+        control)       printf '{"ok":true,"map_mode":"control","message":"%s"}\n' "$(msg mapkey_control)" ;;
+        carplay)       printf '{"ok":true,"map_mode":"carplay","message":"%s"}\n' "$(msg mapkey_carplay)" ;;
+        carplay_maps)  printf '{"ok":true,"map_mode":"carplay_maps","message":"%s"}\n' "$(msg mapkey_carplay_maps)" ;;
+        carplay_music) printf '{"ok":true,"map_mode":"carplay_music","message":"%s"}\n' "$(msg mapkey_carplay_music)" ;;
+        climate)       printf '{"ok":true,"map_mode":"climate","message":"%s"}\n' "$(msg mapkey_climate)" ;;
+        precond)       printf '{"ok":true,"map_mode":"precond","message":"%s"}\n' "$(msg mapkey_precond)" ;;
+        sli)           printf '{"ok":true,"map_mode":"sli","message":"%s"}\n' "$(msg mapkey_sli)" ;;
+        script)        printf '{"ok":true,"map_mode":"script","message":"%s"}\n' "$(msg mapkey_script)" ;;
+        *)             printf '{"ok":true,"map_mode":"off","message":"%s"}\n' "$(msg mapkey_off)" ;;
+    esac
+}
+
+cmd_modekey_mode() {
+    _h=$(helper_path ioniq-starkey.sh)
+    _m=${IQ_EXTRA:-off}
+    case "$_m" in
+        control|carplay|carplay_maps|carplay_music|climate|precond|sli|script|off) ;;
+        *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid steering-wheel MODE button mode."}\n'; return ;;
+    esac
+    [ "$_m" != "precond" ] || require_ev || return
+    /bin/sh "$_h" mode "$_m" >/dev/null 2>&1 || true
+    case "$_m" in
+        control)       printf '{"ok":true,"mode_mode":"control","message":"%s"}\n' "$(msg modekey_control)" ;;
+        carplay)       printf '{"ok":true,"mode_mode":"carplay","message":"%s"}\n' "$(msg modekey_carplay)" ;;
+        carplay_maps)  printf '{"ok":true,"mode_mode":"carplay_maps","message":"%s"}\n' "$(msg modekey_carplay_maps)" ;;
+        carplay_music) printf '{"ok":true,"mode_mode":"carplay_music","message":"%s"}\n' "$(msg modekey_carplay_music)" ;;
+        climate)       printf '{"ok":true,"mode_mode":"climate","message":"%s"}\n' "$(msg modekey_climate)" ;;
+        precond)       printf '{"ok":true,"mode_mode":"precond","message":"%s"}\n' "$(msg modekey_precond)" ;;
+        sli)           printf '{"ok":true,"mode_mode":"sli","message":"%s"}\n' "$(msg modekey_sli)" ;;
+        script)        printf '{"ok":true,"mode_mode":"script","message":"%s"}\n' "$(msg modekey_script)" ;;
+        *)             printf '{"ok":true,"mode_mode":"off","message":"%s"}\n' "$(msg modekey_off)" ;;
+    esac
+}
+
+cmd_swrc_swap() {
+    _h=$(helper_path ioniq-starkey.sh)
+    case "${IQ_EXTRA:-}" in
+        on)  /bin/sh "$_h" swrc_swap on >/dev/null 2>&1; printf '{"ok":true,"swrc_swap":true,"message":"%s"}\n' "$(msg swrc_swap_on)" ;;
+        off) /bin/sh "$_h" swrc_swap off >/dev/null 2>&1; printf '{"ok":true,"swrc_swap":false,"message":"%s"}\n' "$(msg swrc_swap_off)" ;;
+        *)   printf '{"ok":false,"error":"invalid_mode"}\n' ;;
     esac
 }
 
@@ -3502,6 +3583,9 @@ run_mock() {
         starkey_mode)      cmd_starkey_mode ;;
         starkey_toggle)    cmd_starkey_toggle ;;
         wheelkey_mode)     cmd_wheelkey_mode ;;
+        mapkey_mode)       cmd_mapkey_mode ;;
+        modekey_mode)      cmd_modekey_mode ;;
+        swrc_swap)         cmd_swrc_swap ;;
         sli_mode)          cmd_sli_mode ;;
         sli_trigger)       cmd_sli_trigger ;;
         autoheat_set)      cmd_autoheat_set ;;
@@ -5057,6 +5141,9 @@ case "$ACTION" in
     starkey_mode)          cmd_starkey_mode ;;
     starkey_toggle)        cmd_starkey_toggle ;;
     wheelkey_mode)         cmd_wheelkey_mode ;;
+    mapkey_mode)           cmd_mapkey_mode ;;
+    modekey_mode)          cmd_modekey_mode ;;
+    swrc_swap)             cmd_swrc_swap ;;
     sli_mode)              cmd_sli_mode ;;
     sli_trigger)           cmd_sli_trigger ;;
     autoheat_set)          cmd_autoheat_set ;;

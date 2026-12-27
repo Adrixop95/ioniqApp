@@ -26,9 +26,11 @@ case "\$*" in
 esac
 EOF2
 chmod +x "$BASE/bin/"* "$TMP/dbus-send"
-export IONIQAPP_BASE="$BASE" IONIQAPP_RUNDIR="$TMP/run" IONIQ_DBUS_SEND="$TMP/dbus-send" DBUS_SESSION_BUS_ADDRESS=unix:x
+export IONIQAPP_BASE="$BASE" IONIQAPP_RUNDIR="$TMP/run" IONIQAPP_IAP2_RUN="$TMP/iap2" IONIQ_DBUS_SEND="$TMP/dbus-send" DBUS_SESSION_BUS_ADDRESS=unix:x
 sk() { /bin/sh "$BASE/bin/ioniq-starkey.sh" "$@" > /dev/null; }
 HOME_REQ='screentransition.request int32:304 int32:11 int32:30 int32:1 int32:0'
+CLIM_REQ='screentransition.request int32:304 int32:470 int32:30 int32:1 int32:0'
+CP_REQ='screentransition.request int32:304 int32:110 int32:30 int32:1 int32:0'
 press() {  # button, front app, expected call
     printf '%s' "$2" > "$TMP/front"; : > "$TMP/calls"; sk simulate "$1"
     n=0; while [ ! -s "$TMP/calls" ] && [ "$n" -lt 30 ]; do sleep 0.1 2>/dev/null || sleep 1; n=$((n + 1)); done
@@ -91,11 +93,70 @@ EOF2
     [ "$(cut -d' ' -f1,2 "$TMP/run/starkey.front")" = "110 11" ] || fail "the watcher does not follow the app in front"
     : > "$TMP/press"; wait_for "$TMP/calls" "$TMP/none"
     [ "$(cat "$TMP/calls")" = 'ctl carplay_front' ] || fail "press after the car opened CarPlay itself"
-    pg=$(cat "$TMP/run/starkey.pgid"); sk off; sk wheel off; sleep 1
+    pg=$(cat "$TMP/run/starkey.pgid"); sk off; sk wheel off; sk map off; sk mode off; sleep 1
     if kill -0 "-$pg" 2>/dev/null; then fail "the watcher left processes behind"; fi
     echo carplay > "$BASE/starkey_mode"
 fi
 sk toggle off
 press panel 110 'ctl carplay_front'
 if sk toggle maybe 2>/dev/null; then fail "bad value accepted"; fi
+
+# ---- #81: mapkey_mode, modekey_mode, carplay_maps, carplay_music, climate (470) & hwkey.fifo ----
+echo carplay_maps > "$BASE/mapkey_mode"
+echo carplay_music > "$BASE/modekey_mode"
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" map_state)" = "carplay_maps" ] || fail "map_state"
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" mode_state)" = "carplay_music" ] || fail "mode_state"
+rm -f "$TMP/iap2/cpaac.requi"
+press map 11 'ctl carplay_front'
+[ "$(cat "$TMP/iap2/cpaac.requi")" = "maps:" ] || fail "cpaac.requi maps:"
+rm -f "$TMP/iap2/cpaac.requi"
+press mode 11 'ctl carplay_front'
+[ "$(cat "$TMP/iap2/cpaac.requi")" = "nowplaying:" ] || fail "cpaac.requi nowplaying:"
+
+# Toggle back to Home from CarPlay on carplay_maps
+sk toggle on
+rm -f "$TMP/iap2/cpaac.requi"
+press map 110 "$HOME_REQ"
+[ ! -e "$TMP/iap2/cpaac.requi" ] || fail "cpaac.requi should not be written when toggling back Home"
+
+# Climate screen (APP_CLIMATE = 470) + toggle back to previous CarPlay (110) or Home (11)
+echo climate > "$BASE/modekey_mode"
+press mode 11 "$CLIM_REQ"
+echo '470 110 9970' > "$TMP/run/starkey.front"
+echo '105.00 1.00' > "$TMP/uptime"
+press mode 470 "$CP_REQ"
+rm -f "$TMP/run/starkey.front"
+press mode 470 "$HOME_REQ"
+sk toggle off
+
+# Live hwkey.fifo dispatch test when setsid + /proc are available
+if [ "$real" = 1 ]; then
+    echo carplay_maps > "$BASE/mapkey_mode"
+    echo climate > "$BASE/modekey_mode"
+    sk off; sk wheel off
+    sk restart
+    n=0; while [ ! -p "$TMP/iap2/hwkey.fifo" ] && [ "$n" -lt 20 ]; do sleep 0.2 2>/dev/null || sleep 1; n=$((n + 1)); done
+    [ -p "$TMP/iap2/hwkey.fifo" ] || fail "hwkey.fifo not created by watcher"
+    rm -f "$TMP/iap2/cpaac.requi"; : > "$TMP/calls"
+    printf 'map\n' > "$TMP/iap2/hwkey.fifo"
+    n=0; while [ ! -s "$TMP/calls" ] && [ "$n" -lt 20 ]; do sleep 0.2 2>/dev/null || sleep 1; n=$((n + 1)); done
+    [ "$(cat "$TMP/calls")" = "ctl carplay_front" ] || fail "hwkey.fifo map dispatch: $(cat "$TMP/calls")"
+    [ "$(cat "$TMP/iap2/cpaac.requi")" = "maps:" ] || fail "hwkey.fifo map requi"
+    : > "$TMP/calls"
+    printf 'mode\n' > "$TMP/iap2/hwkey.fifo"
+    n=0; while [ ! -s "$TMP/calls" ] && [ "$n" -lt 20 ]; do sleep 0.2 2>/dev/null || sleep 1; n=$((n + 1)); done
+    [ "$(cat "$TMP/calls")" = "$CLIM_REQ" ] || fail "hwkey.fifo mode dispatch: $(cat "$TMP/calls")"
+    pg=$(cat "$TMP/run/starkey.pgid"); sk map off; sk mode off; sleep 1
+    if kill -0 "-$pg" 2>/dev/null; then fail "hwkey.fifo watcher left processes behind"; fi
+fi
+
+# ---- #80: swrc_swap flag ----
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" swrc_swap state)" = "off" ] || fail "swrc_swap initial state"
+sk swrc_swap on
+[ -f "$BASE/swrc_swap" ] || fail "swrc_swap file not created"
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" swrc_swap state)" = "on" ] || fail "swrc_swap on state"
+sk swrc_swap off
+[ ! -e "$BASE/swrc_swap" ] || fail "swrc_swap file not removed"
+if sk swrc_swap bogus 2>/dev/null; then fail "bad swrc_swap accepted"; fi
+
 echo "starkey.sh: ALL PASS"

@@ -1,20 +1,28 @@
 #!/bin/sh
-# ioniq-starkey.sh - Physical Console Star (0x17) & Steering-Wheel Star (0x02) button mapper for Gen5W_L.
-# Listens to system D-Bus com.lge.car.micom.can:
-#   - NotifyKeyFrontPannelEvent (0x17 0x01 = press) -> Console / faceplate Star (★)
-#   - NotifyKeySWRCEvent        (0x02 0x01 = press) -> Steering-wheel Star (★)
-# Modes (independent for panel & wheel):
-#   control  -> writes press counter + epoch to /run/ioniqapp/starkey.n (HomeScreen opens IONIQ Control)
-#   carplay  -> switches foreground to Apple CarPlay or Android Auto (screen-only OEM transition)
-#   precond  -> toggles manual battery pre-conditioning + native Hyundai system pop-up
-#   sli      -> sends Speed Limit Info (ISLA mute / SLI) command + native Hyundai pop-up
-#   script   -> runs /rw_data/ioniqapp/star.sh or star.sh from USB stick + native Hyundai pop-up
-#   off      -> stock Hyundai behavior only
-# With "toggle on", a press of a control/carplay button goes back to Home when that screen is already open.
+# ioniq-starkey.sh - Physical Console Star (0x17), Steering-Wheel Star (0x02), Console MAP/NAV,
+# Steering-Wheel MODE button mapper & Steering-Wheel Track Rocker swap for Gen5W_L.
+# Listens to:
+#   - system D-Bus com.lge.car.micom.can:
+#       NotifyKeyFrontPannelEvent (0x17 0x01 = press) -> Console / faceplate Star (★)
+#       NotifyKeySWRCEvent        (0x02 0x01 = press) -> Steering-wheel Star (★)
+#   - /run/iap2bt/hwkey.fifo (written by libhudshim.so when MAP/NAV or MODE is suppressed):
+#       "map"  -> Console MAP / NAV buttons
+#       "mode" -> Steering-wheel MODE button
+# Modes (independent for panel, wheel, map, mode):
+#   control       -> writes press counter + epoch to /run/ioniqapp/starkey.n (HomeScreen opens IONIQ Control)
+#   carplay       -> switches foreground to Apple CarPlay or Android Auto (screen-only OEM transition)
+#   carplay_maps  -> writes "maps:\n" to /run/iap2bt/cpaac.requi + switches to CarPlay / Android Auto
+#   carplay_music -> writes "nowplaying:\n" to /run/iap2bt/cpaac.requi + switches to CarPlay / Android Auto
+#   climate       -> switches foreground to native Climate screen (APP_CLIMATE = 470 / 0x1d6)
+#   precond       -> toggles manual battery pre-conditioning + native Hyundai system pop-up
+#   sli           -> sends Speed Limit Info (ISLA mute / SLI) command + native Hyundai pop-up
+#   script        -> runs /rw_data/ioniqapp/star.sh or star.sh from USB stick + native Hyundai pop-up
+#   off           -> stock Hyundai behavior only
+# With "toggle on", a second press returns to Home (or previous CarPlay/AA screen from Climate).
 # Usage:
-#   ioniq-starkey.sh {control|carplay|precond|sli|script|off|state|wheel_state|watcher_state|watch|restart|simulate [panel|wheel]}
-#   ioniq-starkey.sh wheel {control|carplay|precond|sli|script|off}
-#   ioniq-starkey.sh toggle {on|off}
+#   ioniq-starkey.sh {control|carplay|carplay_maps|carplay_music|climate|precond|sli|script|off|state|wheel_state|map_state|mode_state|watcher_state|watch|restart|simulate [panel|wheel|map|mode]}
+#   ioniq-starkey.sh {wheel|map|mode} <mode>
+#   ioniq-starkey.sh {toggle|swrc_swap} {on|off|state}
 set -u
 
 PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH
@@ -38,7 +46,14 @@ SETTINGS_FILE="$BASE/settings.conf"
 LOG="$LOGDIR/starkey.log"
 FLAG="$BASE/starkey_mode"
 WFLAG="$BASE/wheelkey_mode"
+MFLAG="$BASE/mapkey_mode"
+KFLAG="$BASE/modekey_mode"
 TFLAG="$BASE/star_toggle"
+SWAPFLAG="$BASE/swrc_swap"
+IAP2_RUN="${IONIQAPP_IAP2_RUN:-/run/iap2bt}"
+HWKEY_FIFO="$IAP2_RUN/hwkey.fifo"
+REQU_FILE="$IAP2_RUN/cpaac.requi"
+CLIMATE_APP_ID=470
 DBUS_SEND=${IONIQ_DBUS_SEND:-dbus-send}
 PGF="$RUNDIR/starkey.pgid"
 CNT="$RUNDIR/starkey.n"
@@ -58,7 +73,7 @@ is_running() {
 
 valid_mode() {
     case "$1" in
-        control|carplay|precond|sli|script|off) return 0 ;;
+        control|carplay|carplay_maps|carplay_music|climate|precond|sli|script|off) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -82,8 +97,17 @@ get_wheel_mode() {
     read_mode_file "$WFLAG"
 }
 
+get_map_mode() {
+    read_mode_file "$MFLAG"
+}
+
+get_modekey_mode() {
+    read_mode_file "$KFLAG"
+}
+
 any_armed() {
-    [ "$(get_mode)" != "off" ] || [ "$(get_wheel_mode)" != "off" ]
+    [ "$(get_mode)" != "off" ] || [ "$(get_wheel_mode)" != "off" ] || \
+        [ "$(get_map_mode)" != "off" ] || [ "$(get_modekey_mode)" != "off" ]
 }
 
 helper_bin() {
@@ -212,6 +236,48 @@ back_home() {
     return 0
 }
 
+# Atomically request a CarPlay UI page ("maps:" / "nowplaying:") via libcpaac.so
+write_requi() {
+    mkdir -p "$IAP2_RUN" 2>/dev/null || true
+    chmod 777 "$IAP2_RUN" 2>/dev/null || true
+    chsmack -a '*' "$IAP2_RUN" 2>/dev/null || true
+    if printf '%s\n' "$1" > "$REQU_FILE.tmp" 2>/dev/null; then
+        chmod 644 "$REQU_FILE.tmp" 2>/dev/null || true
+        chsmack -a '*' "$REQU_FILE.tmp" 2>/dev/null || true
+        mv -f "$REQU_FILE.tmp" "$REQU_FILE" 2>/dev/null || true
+    fi
+}
+
+# Switch to native Climate screen (APP_CLIMATE = 470 / 0x1d6), or toggle back when already open.
+open_or_toggle_climate() {
+    _which=$1
+    command -v "$DBUS_SEND" >/dev/null 2>&1 || return 0
+    session_bus || return 0
+    if [ -f "$TFLAG" ]; then
+        _fr=$("$DBUS_SEND" --session --print-reply --reply-timeout=1000 --dest=com.lge.hyundai.avn.appmanager /Information \
+            com.lge.avn.appmanager.info.ask_drawing_application int32:1 2>/dev/null | tail -n 1)
+        front_before_press
+        case "$_fr" in
+            *"int32 $CLIMATE_APP_ID")
+                _ret=11
+                if [ -s "$FRONT" ]; then
+                    read -r _fn _fo _fa < "$FRONT" 2>/dev/null || true
+                    if [ "${_fn:-}" = "$CLIMATE_APP_ID" ] && { [ "${_fo:-}" = "110" ] || [ "${_fo:-}" = "111" ]; }; then
+                        _ret="$_fo"
+                    fi
+                fi
+                log_sk "$_which pressed, Climate ($CLIMATE_APP_ID) is open -> back to app $_ret"
+                "$DBUS_SEND" --session --print-reply --reply-timeout=2500 --dest=com.lge.hyundai.avn.appmanager /transition \
+                    com.lge.avn.appmanager.screentransition.request int32:304 int32:"$_ret" int32:30 int32:1 int32:0 >/dev/null 2>&1 || true
+                return 0
+                ;;
+        esac
+    fi
+    log_sk "$_which pressed -> open Climate screen ($CLIMATE_APP_ID)"
+    "$DBUS_SEND" --session --print-reply --reply-timeout=2500 --dest=com.lge.hyundai.avn.appmanager /transition \
+        com.lge.avn.appmanager.screentransition.request int32:304 int32:"$CLIMATE_APP_ID" int32:30 int32:1 int32:0 >/dev/null 2>&1 || true
+}
+
 dispatch_action() {
     _which=$1
     _act=$2
@@ -221,18 +287,45 @@ dispatch_action() {
             ;;
         carplay)
             if back_home; then
-                log_sk "$_which star pressed, app${_fr##*int32} is open -> back to Home"
+                log_sk "$_which pressed, app${_fr##*int32} is open -> back to Home"
                 return 0
             fi
             _ctl=$(helper_bin ioniqapp-ctl.sh)
-            log_sk "$_which star pressed -> switch to CarPlay / Android Auto"
+            log_sk "$_which pressed -> switch to CarPlay / Android Auto"
             if [ -x "$_ctl" ] || [ -f "$_ctl" ]; then
                 /bin/sh "$_ctl" carplay_front </dev/null >/dev/null 2>&1 &
             fi
             ;;
+        carplay_maps)
+            if back_home; then
+                log_sk "$_which pressed, app${_fr##*int32} is open -> back to Home"
+                return 0
+            fi
+            write_requi "maps:"
+            _ctl=$(helper_bin ioniqapp-ctl.sh)
+            log_sk "$_which pressed -> open CarPlay Maps (cpaac.requi=maps:)"
+            if [ -x "$_ctl" ] || [ -f "$_ctl" ]; then
+                /bin/sh "$_ctl" carplay_front </dev/null >/dev/null 2>&1 &
+            fi
+            ;;
+        carplay_music)
+            if back_home; then
+                log_sk "$_which pressed, app${_fr##*int32} is open -> back to Home"
+                return 0
+            fi
+            write_requi "nowplaying:"
+            _ctl=$(helper_bin ioniqapp-ctl.sh)
+            log_sk "$_which pressed -> open CarPlay Music (cpaac.requi=nowplaying:)"
+            if [ -x "$_ctl" ] || [ -f "$_ctl" ]; then
+                /bin/sh "$_ctl" carplay_front </dev/null >/dev/null 2>&1 &
+            fi
+            ;;
+        climate)
+            open_or_toggle_climate "$_which"
+            ;;
         precond)
             _pc=$(helper_bin ioniq-precond.sh)
-            log_sk "$_which star pressed -> toggle pre-conditioning"
+            log_sk "$_which pressed -> toggle pre-conditioning"
             if [ -x "$_pc" ] || [ -f "$_pc" ]; then
                 /bin/sh "$_pc" toggle star </dev/null >/dev/null 2>&1 &
             fi
@@ -240,7 +333,7 @@ dispatch_action() {
         sli)
             _sli=$(helper_bin ioniq-sli.sh)
             _pop=$(helper_bin ioniq-popup.sh)
-            log_sk "$_which star pressed -> trigger SLI / ISLA mute"
+            log_sk "$_which pressed -> trigger SLI / ISLA mute"
             (
                 if [ -x "$_sli" ] || [ -f "$_sli" ]; then
                     /bin/sh "$_sli" trigger >/dev/null 2>&1 || true
@@ -261,11 +354,12 @@ dispatch_action() {
 
 handle_press() {
     _src=${1:-panel}
-    if [ "$_src" = "wheel" ]; then
-        dispatch_action "wheel" "$(get_wheel_mode)"
-    else
-        dispatch_action "panel" "$(get_mode)"
-    fi
+    case "$_src" in
+        wheel) dispatch_action "wheel" "$(get_wheel_mode)" ;;
+        map)   dispatch_action "map"   "$(get_map_mode)" ;;
+        mode)  dispatch_action "mode"  "$(get_modekey_mode)" ;;
+        *)     dispatch_action "panel" "$(get_mode)" ;;
+    esac
 }
 
 start_watcher() {
@@ -297,9 +391,10 @@ apply_mode_file() {
         rm -f "$_target_file" 2>/dev/null || true
     else
         mkdir -p "$BASE" 2>/dev/null || true
-        printf '%s\n' "$_val" > "$_target_file"
-        chmod 644 "$_target_file" 2>/dev/null || true
-        chsmack -a '_' "$_target_file" 2>/dev/null || true
+        printf '%s\n' "$_val" > "$_target_file.tmp"
+        chmod 644 "$_target_file.tmp" 2>/dev/null || true
+        chsmack -a '_' "$_target_file.tmp" 2>/dev/null || true
+        mv -f "$_target_file.tmp" "$_target_file"
         [ -s "$CNT" ] || { printf '0 0\n' > "$CNT" 2>/dev/null || true; chmod 644 "$CNT" 2>/dev/null || true; chsmack -a '_' "$CNT" 2>/dev/null || true; }
     fi
     sync 2>/dev/null || true
@@ -308,16 +403,46 @@ apply_mode_file() {
     else
         stop_watcher
     fi
-    log_sk "$_label mode set to: $_val (panel=$(get_mode) wheel=$(get_wheel_mode))"
+    log_sk "$_label mode set to: $_val (panel=$(get_mode) wheel=$(get_wheel_mode) map=$(get_map_mode) mode=$(get_modekey_mode))"
     echo "$_val"
 }
 
 case "${1:-state}" in
-    control|carplay|precond|sli|script|off)
+    control|carplay|carplay_maps|carplay_music|climate|precond|sli|script|off)
         apply_mode_file "$FLAG" "panel" "$1"
         ;;
     wheel)
         apply_mode_file "$WFLAG" "wheel" "${2:-off}"
+        ;;
+    map)
+        apply_mode_file "$MFLAG" "map" "${2:-off}"
+        ;;
+    mode)
+        apply_mode_file "$KFLAG" "mode" "${2:-off}"
+        ;;
+    swrc_swap)
+        case "${2:-state}" in
+            on)
+                mkdir -p "$BASE" 2>/dev/null || true
+                printf '1\n' > "$SWAPFLAG.tmp"
+                chmod 644 "$SWAPFLAG.tmp" 2>/dev/null || true
+                chsmack -a '_' "$SWAPFLAG.tmp" 2>/dev/null || true
+                mv -f "$SWAPFLAG.tmp" "$SWAPFLAG"
+                sync 2>/dev/null || true
+                log_sk "swrc_swap set to: on"
+                echo "on"
+                ;;
+            off)
+                rm -f "$SWAPFLAG" 2>/dev/null || true
+                sync 2>/dev/null || true
+                log_sk "swrc_swap set to: off"
+                echo "off"
+                ;;
+            state)
+                [ -f "$SWAPFLAG" ] && echo "on" || echo "off"
+                ;;
+            *) echo "invalid" >&2; exit 2 ;;
+        esac
         ;;
     toggle)
         case "${2:-}" in
@@ -336,6 +461,12 @@ case "${1:-state}" in
     wheel_state)
         get_wheel_mode
         ;;
+    map_state)
+        get_map_mode
+        ;;
+    mode_state)
+        get_modekey_mode
+        ;;
     watcher_state)
         is_running && echo "running" || echo "stopped"
         ;;
@@ -352,21 +483,42 @@ case "${1:-state}" in
         echo $$ > "$PGF"
         chsmack -a '_' "$PGF" 2>/dev/null || true
         [ -s "$CNT" ] || { printf '0 0\n' > "$CNT" 2>/dev/null || true; chmod 644 "$CNT" 2>/dev/null || true; chsmack -a '_' "$CNT" 2>/dev/null || true; }
-        log_sk "==== star-button watcher started (panel=$(get_mode) wheel=$(get_wheel_mode)) ===="
-        trap 'rm -f "$PGF"; exit 0' TERM INT
-        if ! command -v dbus-monitor >/dev/null 2>&1; then
-            log_sk "dbus-monitor unavailable - idling"
-            while any_armed; do sleep 10; done
-            rm -f "$PGF" 2>/dev/null || true
-            exit 0
+        log_sk "==== hardware-button watcher started (panel=$(get_mode) wheel=$(get_wheel_mode) map=$(get_map_mode) mode=$(get_modekey_mode)) ===="
+        trap 'rm -f "$PGF"; trap "" TERM; kill -TERM "-$$" 2>/dev/null || true; exit 0' TERM INT
+        # Always open /run/iap2bt/hwkey.fifo (written by libhudshim.so for suppressed MAP/NAV & MODE presses)
+        mkdir -p "$IAP2_RUN" 2>/dev/null || true
+        chmod 777 "$IAP2_RUN" 2>/dev/null || true
+        chsmack -a '*' "$IAP2_RUN" 2>/dev/null || true
+        if [ ! -p "$HWKEY_FIFO" ]; then
+            rm -f "$HWKEY_FIFO" 2>/dev/null || true
+            mkfifo -m 666 "$HWKEY_FIFO" 2>/dev/null || true
+            chsmack -a '*' "$HWKEY_FIFO" 2>/dev/null || true
+        fi
+        if [ -p "$HWKEY_FIFO" ]; then
+            (
+                exec 3<>"$HWKEY_FIFO"
+                while IFS= read -r _hk <&3; do
+                    case "$_hk" in
+                        map)  handle_press map ;;
+                        mode) handle_press mode ;;
+                    esac
+                done
+            ) </dev/null &
         fi
         rm -f "$FRONT" 2>/dev/null || true
-        if [ -f "$TFLAG" ]; then
+        if [ -f "$TFLAG" ] && command -v dbus-monitor >/dev/null 2>&1; then
             (
                 until session_bus; do sleep 5; done
                 dbus-monitor --session \
                     "type='signal',interface='com.lge.avn.appmanager.info',member='front_drawing_application'" 2>/dev/null | track_front
             ) </dev/null &
+        fi
+        if ! command -v dbus-monitor >/dev/null 2>&1; then
+            log_sk "dbus-monitor unavailable - watching hwkey.fifo only"
+            while any_armed; do sleep 10; done
+            rm -f "$PGF" 2>/dev/null || true
+            trap '' TERM; kill -TERM "-$$" 2>/dev/null || true
+            exit 0
         fi
         dbus-monitor --system \
             "type='signal',interface='com.lge.car.micom.can',member='NotifyKeyFrontPannelEvent'" \
@@ -387,10 +539,10 @@ case "${1:-state}" in
         }
         rm -f "$PGF" 2>/dev/null || true
         log_sk "watcher ended (dbus-monitor exited)"
-        trap '' TERM; kill -TERM "-$$" 2>/dev/null || true   # the session dbus-monitor, when this is a group of its own
+        trap '' TERM; kill -TERM "-$$" 2>/dev/null || true   # child dbus-monitor + hwkey.fifo reader
         ;;
     *)
-        echo "Usage: $0 {control|carplay|precond|sli|script|off|wheel <mode>|toggle {on,off}|state|wheel_state|watcher_state|watch|restart|simulate [panel|wheel]}" >&2
+        echo "Usage: $0 {control|carplay|carplay_maps|carplay_music|climate|precond|sli|script|off|wheel <mode>|map <mode>|mode <mode>|toggle {on,off}|swrc_swap {on,off,state}|state|wheel_state|map_state|mode_state|watcher_state|watch|restart|simulate [panel|wheel|map|mode]}" >&2
         exit 2
         ;;
 esac

@@ -144,7 +144,11 @@ Rectangle {
     property string starKeyMode: "off"
     property bool starKeyToggle: false
     property string wheelKeyMode: "off"
+    property string mapKeyMode: "off"
+    property string modeKeyMode: "off"
     property bool starKeyWatcher: false
+    property bool swrcSwap: false
+    property bool hudshimActive: false
     property string sliMode: "off"
     property bool sliWatcher: false
     property string sliLastEvent: "none"
@@ -587,9 +591,13 @@ Rectangle {
                 otaClientState = d.ota.client_state || "unknown";
                 otaLastCheck = d.ota.last_check || "none";
             }
+            if (typeof d.hudshim_active === "boolean") hudshimActive = d.hudshim_active;
+            if (typeof d.swrc_swap === "boolean") swrcSwap = d.swrc_swap;
             if (d.starkey) {
                 starKeyMode = d.starkey.mode || "off";
                 wheelKeyMode = d.starkey.wheel_mode || "off";
+                mapKeyMode = d.starkey.map_mode || "off";
+                modeKeyMode = d.starkey.mode_mode || "off";
                 starKeyWatcher = !!d.starkey.watcher;
                 starKeyToggle = !!d.starkey.toggle;
             }
@@ -1365,10 +1373,41 @@ Rectangle {
     function starActionDesc(m) {
         if (m === "control") return tr("Opens %1 (set ★ to Home in car Settings)", brandAppName);
         if (m === "carplay") return tr("Jumps to Apple CarPlay or Android Auto");
+        if (m === "carplay_maps") return tr("Opens CarPlay directly to Maps (falls back to AA)");
+        if (m === "carplay_music") return tr("Opens CarPlay directly to Now Playing / Music");
+        if (m === "climate") return tr("Opens the native Climate control screen");
         if (m === "precond") return tr("Toggles battery pre-conditioning with native pop-up");
         if (m === "sli") return tr("Sends Speed Limit Info (ISLA mute) pulse + pop-up");
         if (m === "script") return tr("Runs star.sh from /rw_data/ioniqapp or USB stick");
         return tr("Off — stock %1 setting only", brandName);
+    }
+
+    function hwKeyDesc(m, needsShim) {
+        if (needsShim && !hudshimActive) {
+            if (m !== "off") return tr("Saved — requires addioCable active (reboot once)");
+            return tr("Off — requires addioCable (next reboot)");
+        }
+        return starActionDesc(m);
+    }
+
+    function hwKeyRow1() {
+        return [
+            { val: "off",           label: tr("Off"),            w: 96 },
+            { val: "control",       label: "App",                w: 104 },
+            { val: "carplay",       label: "CarPlay / AA",       w: 194 },
+            { val: "carplay_maps",  label: tr("CarPlay Maps"),   w: 214 },
+            { val: "carplay_music", label: tr("CarPlay Music"),  w: 214 }
+        ];
+    }
+
+    function hwKeyRow2() {
+        var r = [
+            { val: "climate", label: tr("Climate"),   w: 164 },
+            { val: "precond", label: tr("Pre-cond."), w: 174 },
+            { val: "sli",     label: "SLI / ISLA",    w: 164 },
+            { val: "script",  label: tr("Script"),    w: 150 }
+        ];
+        return r.filter(function(o) { return evFeatures || o.val !== "precond"; });
     }
 
     function sliModeLabel(m) {
@@ -1871,9 +1910,44 @@ Rectangle {
         if (key === "star_toggle") {
             return {
                 title: tr("Press Star (★) Again for Home"),
-                summary: tr("Works with ★ buttons set to App or CarPlay / AA. If that screen is already open, the button goes back to Home."),
+                summary: tr("Works with remapped buttons set to App, CarPlay / AA, CarPlay Maps, CarPlay Music, or Climate. Pressing again returns to Home (or back to CarPlay / AA from Climate)."),
                 options: [],
                 note: ""
+            };
+        }
+        if (key === "map_key") {
+            return {
+                title: tr("Console MAP / NAV Buttons"),
+                summary: tr("Intercepts the physical center-console MAP and NAV buttons before Hyundai Navigation opens and runs your chosen shortcut instead."),
+                options: [
+                    { name: tr("Off"), desc: tr("Keeps the stock Hyundai MAP and NAV button behavior.") },
+                    { name: tr("CarPlay Maps / Music"), desc: tr("Jumps straight into Apple CarPlay Maps or Now Playing (falls back to Android Auto when active).") },
+                    { name: tr("Climate / App / Actions"), desc: tr("Opens the native Climate screen, IONIQ Control, pre-conditioning, SLI mute, or your custom star.sh script.") }
+                ],
+                note: tr("Requires addioCable's early-boot shim (active immediately on AIO installs; reboot once after upgrading).")
+            };
+        }
+        if (key === "mode_key") {
+            return {
+                title: tr("Steering-Wheel MODE Button"),
+                summary: tr("Intercepts the steering-wheel MODE button (instead of cycling FM/DAB/BT sources) and triggers your chosen shortcut while driving."),
+                options: [
+                    { name: tr("Off"), desc: tr("Keeps the stock steering-wheel audio source cycling.") },
+                    { name: tr("CarPlay Maps / Music"), desc: tr("Switches straight to CarPlay Maps or Now Playing / Music.") },
+                    { name: tr("Climate / App / Actions"), desc: tr("Opens Climate, IONIQ Control, battery pre-conditioning, SLI mute, or star.sh.") }
+                ],
+                note: tr("Requires addioCable's early-boot shim (active immediately on AIO installs; reboot once after upgrading).")
+            };
+        }
+        if (key === "swrc_swap") {
+            return {
+                title: tr("Reverse Steering-Wheel Track Controls"),
+                summary: tr("Swaps the steering-wheel Seek/Track rocker so pushing Up skips to the Next track and pushing Down goes to the Previous track — for both short presses and long fast-forward/rewind."),
+                options: [
+                    { name: tr("Enabled"), desc: tr("Up = Next Track / Fast-Forward, Down = Previous Track / Rewind across CarPlay, Android Auto, Radio, Bluetooth, and USB.") },
+                    { name: tr("Disabled"), desc: tr("Keeps Hyundai/Kia's factory rocker direction (Up = Previous, Down = Next).") }
+                ],
+                note: tr("Takes effect live with no reboot when addioCable is installed (reboot once after upgrading addioCable).")
             };
         }
         if (key === "statusbar") {
@@ -5405,7 +5479,7 @@ Rectangle {
 
                     // Row 4a: Physical Console Star (★) Button Remap
                     Rectangle {
-                        width: parent.width; height: 126
+                        width: parent.width; height: 178
                         color: appRoot.helpTopic === "star_console" ? cRailActiveBg : (starConsHelpMa.pressed ? cRowPressed : "transparent")
                         Rectangle { visible: appRoot.helpTopic === "star_console"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
                         MouseArea { id: starConsHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("star_console") }
@@ -5436,47 +5510,61 @@ Rectangle {
                             }
                         }
 
-                        Row {
+                        Column {
                             anchors.bottom: parent.bottom; anchors.bottomMargin: 14
                             anchors.left: parent.left; anchors.leftMargin: 36
                             spacing: 8
 
-                            Repeater {
-                                model: [
-                                    { val: "off",     label: tr("Off"),           w: 96 },
-                                    { val: "control", label: "App",           w: 112 },
-                                    { val: "carplay", label: "CarPlay / AA",  w: 184 },
-                                    { val: "precond", label: tr("Pre-cond."), w: 156 },
-                                    { val: "sli",     label: "SLI / ISLA",    w: 152 },
-                                    { val: "script",  label: tr("Script"),    w: 126 }
-                                ].filter(function(o) { return evFeatures || o.val !== "precond"; })
-                                delegate: Rectangle {
-                                    width: modelData.w; height: 48; radius: 10
-                                    property bool sel: appRoot.starKeyMode === modelData.val
-                                    color: sel ? cAccent : (starMa.pressed ? cBtnPressed : cBtnBg)
-                                    border.color: sel ? cAccent : cBtnBorder
-                                    border.width: 1
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: modelData.label
-                                        color: parent.sel ? "#FFFFFF" : cText
-                                        font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
-                                        font.pixelSize: fs(20)
-                                        width: parent.width - 16
-                                        height: parent.height
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                        fontSizeMode: Text.HorizontalFit
-                                        minimumPixelSize: 17
+                            Row {
+                                spacing: 8
+                                Repeater {
+                                    model: hwKeyRow1()
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 46; radius: 10
+                                        property bool sel: appRoot.starKeyMode === modelData.val
+                                        color: sel ? cAccent : (starMa1.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(20)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                        }
+                                        MouseArea {
+                                            id: starMa1; anchors.fill: parent
+                                            onClicked: { playBeep(); runAction(tr("Configuring Star button..."), "/api/starkey/mode", "extra=" + modelData.val); }
+                                        }
                                     }
-                                    MouseArea {
-                                        id: starMa; anchors.fill: parent
-                                        onClicked: {
-                                            playBeep();
-                                            runAction(
-                                                tr("Configuring Star button..."),
-                                                "/api/starkey/mode", "extra=" + modelData.val
-                                            );
+                                }
+                            }
+                            Row {
+                                spacing: 8
+                                Repeater {
+                                    model: hwKeyRow2()
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 46; radius: 10
+                                        property bool sel: appRoot.starKeyMode === modelData.val
+                                        color: sel ? cAccent : (starMa2.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(20)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                        }
+                                        MouseArea {
+                                            id: starMa2; anchors.fill: parent
+                                            onClicked: { playBeep(); runAction(tr("Configuring Star button..."), "/api/starkey/mode", "extra=" + modelData.val); }
                                         }
                                     }
                                 }
@@ -5492,7 +5580,7 @@ Rectangle {
 
                     // Row 4b: Steering-Wheel Star (★) Button Remap
                     Rectangle {
-                        width: parent.width; height: 126
+                        width: parent.width; height: 178
                         color: appRoot.helpTopic === "star_wheel" ? cRailActiveBg : (starWheelHelpMa.pressed ? cRowPressed : "transparent")
                         Rectangle { visible: appRoot.helpTopic === "star_wheel"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
                         MouseArea { id: starWheelHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("star_wheel") }
@@ -5523,47 +5611,61 @@ Rectangle {
                             }
                         }
 
-                        Row {
+                        Column {
                             anchors.bottom: parent.bottom; anchors.bottomMargin: 14
                             anchors.left: parent.left; anchors.leftMargin: 36
                             spacing: 8
 
-                            Repeater {
-                                model: [
-                                    { val: "off",     label: tr("Off"),           w: 96 },
-                                    { val: "control", label: "App",           w: 112 },
-                                    { val: "carplay", label: "CarPlay / AA",  w: 184 },
-                                    { val: "precond", label: tr("Pre-cond."), w: 156 },
-                                    { val: "sli",     label: "SLI / ISLA",    w: 152 },
-                                    { val: "script",  label: tr("Script"),    w: 126 }
-                                ].filter(function(o) { return evFeatures || o.val !== "precond"; })
-                                delegate: Rectangle {
-                                    width: modelData.w; height: 48; radius: 10
-                                    property bool sel: appRoot.wheelKeyMode === modelData.val
-                                    color: sel ? cAccent : (wheelStarMa.pressed ? cBtnPressed : cBtnBg)
-                                    border.color: sel ? cAccent : cBtnBorder
-                                    border.width: 1
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: modelData.label
-                                        color: parent.sel ? "#FFFFFF" : cText
-                                        font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
-                                        font.pixelSize: fs(20)
-                                        width: parent.width - 16
-                                        height: parent.height
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                        fontSizeMode: Text.HorizontalFit
-                                        minimumPixelSize: 17
+                            Row {
+                                spacing: 8
+                                Repeater {
+                                    model: hwKeyRow1()
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 46; radius: 10
+                                        property bool sel: appRoot.wheelKeyMode === modelData.val
+                                        color: sel ? cAccent : (wheelStarMa1.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(20)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                        }
+                                        MouseArea {
+                                            id: wheelStarMa1; anchors.fill: parent
+                                            onClicked: { playBeep(); runAction(tr("Configuring Star button..."), "/api/starkey/wheel", "extra=" + modelData.val); }
+                                        }
                                     }
-                                    MouseArea {
-                                        id: wheelStarMa; anchors.fill: parent
-                                        onClicked: {
-                                            playBeep();
-                                            runAction(
-                                                tr("Configuring Star button..."),
-                                                "/api/starkey/wheel", "extra=" + modelData.val
-                                            );
+                                }
+                            }
+                            Row {
+                                spacing: 8
+                                Repeater {
+                                    model: hwKeyRow2()
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 46; radius: 10
+                                        property bool sel: appRoot.wheelKeyMode === modelData.val
+                                        color: sel ? cAccent : (wheelStarMa2.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(20)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                        }
+                                        MouseArea {
+                                            id: wheelStarMa2; anchors.fill: parent
+                                            onClicked: { playBeep(); runAction(tr("Configuring Star button..."), "/api/starkey/wheel", "extra=" + modelData.val); }
                                         }
                                     }
                                 }
@@ -5574,6 +5676,286 @@ Rectangle {
                             anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
                             anchors.leftMargin: 32; anchors.rightMargin: 32
                             height: 1; color: cDivider
+                        }
+                    }
+
+                    // Row 4d: Console MAP / NAV Buttons Remap (#81)
+                    Rectangle {
+                        width: parent.width; height: 178
+                        color: appRoot.helpTopic === "map_key" ? cRailActiveBg : (mapKeyHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "map_key"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: mapKeyHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("map_key") }
+
+                        Row {
+                            anchors.top: parent.top; anchors.topMargin: 14
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            spacing: 14
+
+                            Text {
+                                id: mapKeyTitle
+                                text: tr("Console MAP / NAV Buttons")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 29
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - mapKeyTitle.width - 14
+                                text: hwKeyDesc(mapKeyMode, true)
+                                color: mapKeyMode !== "off" ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(19)
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Column {
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 14
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            spacing: 8
+
+                            Row {
+                                spacing: 8
+                                Repeater {
+                                    model: hwKeyRow1()
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 46; radius: 10
+                                        property bool sel: appRoot.mapKeyMode === modelData.val
+                                        color: sel ? cAccent : (mapKeyMa1.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(20)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                        }
+                                        MouseArea {
+                                            id: mapKeyMa1; anchors.fill: parent
+                                            onClicked: { playBeep(); runAction(tr("Configuring button..."), "/api/starkey/map", "extra=" + modelData.val); }
+                                        }
+                                    }
+                                }
+                            }
+                            Row {
+                                spacing: 8
+                                Repeater {
+                                    model: hwKeyRow2()
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 46; radius: 10
+                                        property bool sel: appRoot.mapKeyMode === modelData.val
+                                        color: sel ? cAccent : (mapKeyMa2.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(20)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                        }
+                                        MouseArea {
+                                            id: mapKeyMa2; anchors.fill: parent
+                                            onClicked: { playBeep(); runAction(tr("Configuring button..."), "/api/starkey/map", "extra=" + modelData.val); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
+                    // Row 4e: Steering-Wheel MODE Button Remap (#81)
+                    Rectangle {
+                        width: parent.width; height: 178
+                        color: appRoot.helpTopic === "mode_key" ? cRailActiveBg : (modeKeyHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "mode_key"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: modeKeyHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("mode_key") }
+
+                        Row {
+                            anchors.top: parent.top; anchors.topMargin: 14
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            spacing: 14
+
+                            Text {
+                                id: modeKeyTitle
+                                text: tr("Steering-Wheel MODE Button")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 29
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - modeKeyTitle.width - 14
+                                text: hwKeyDesc(modeKeyMode, true)
+                                color: modeKeyMode !== "off" ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(19)
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Column {
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 14
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            spacing: 8
+
+                            Row {
+                                spacing: 8
+                                Repeater {
+                                    model: hwKeyRow1()
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 46; radius: 10
+                                        property bool sel: appRoot.modeKeyMode === modelData.val
+                                        color: sel ? cAccent : (modeKeyMa1.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(20)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                        }
+                                        MouseArea {
+                                            id: modeKeyMa1; anchors.fill: parent
+                                            onClicked: { playBeep(); runAction(tr("Configuring button..."), "/api/starkey/modekey", "extra=" + modelData.val); }
+                                        }
+                                    }
+                                }
+                            }
+                            Row {
+                                spacing: 8
+                                Repeater {
+                                    model: hwKeyRow2()
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 46; radius: 10
+                                        property bool sel: appRoot.modeKeyMode === modelData.val
+                                        color: sel ? cAccent : (modeKeyMa2.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(20)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                        }
+                                        MouseArea {
+                                            id: modeKeyMa2; anchors.fill: parent
+                                            onClicked: { playBeep(); runAction(tr("Configuring button..."), "/api/starkey/modekey", "extra=" + modelData.val); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
+                    // Row 4f: Reverse Steering-Wheel Track Controls (#80)
+                    Rectangle {
+                        width: parent.width; height: 96
+                        color: appRoot.helpTopic === "swrc_swap" ? cRailActiveBg : ((rowSwrcSwapHelpMa.pressed || rowSwrcSwapMa.pressed) ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "swrc_swap"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: swrcSwapSwitch.left; anchors.rightMargin: 24
+                            spacing: 0
+
+                            Text {
+                                text: tr("Reverse Steering-Wheel Track Controls")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 29
+                                height: 40; verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                text: swrcSwap
+                                      ? (hudshimActive
+                                         ? tr("Enabled — Up = Next Track, Down = Previous Track")
+                                         : tr("Saved — requires addioCable active (reboot once)"))
+                                      : (hudshimActive
+                                         ? tr("Disabled — factory Up = Previous, Down = Next")
+                                         : tr("Disabled — requires addioCable (next reboot)"))
+                                color: swrcSwap ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                height: 32; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                                elide: Text.ElideRight
+                                width: parent.width
+                            }
+                        }
+
+                        Rectangle {
+                            id: swrcSwapSwitch
+                            anchors.right: parent.right; anchors.rightMargin: 36
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 104; height: 50; radius: 25
+                            color: swrcSwap ? cAccent : cSwitchOff
+
+                            Rectangle {
+                                width: 40; height: 40; radius: 20
+                                y: 5
+                                x: swrcSwap ? 59 : 5
+                                color: "#FFFFFF"
+                                Behavior on x { NumberAnimation { duration: 150 } }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+
+                        MouseArea {
+                            id: rowSwrcSwapHelpMa
+                            anchors.left: parent.left; anchors.right: rowSwrcSwapMa.left
+                            anchors.top: parent.top; anchors.bottom: parent.bottom
+                            onClicked: appRoot.selectHelp("swrc_swap")
+                        }
+
+                        MouseArea {
+                            id: rowSwrcSwapMa
+                            width: 168
+                            anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            onClicked: {
+                                playBeep();
+                                runAction(tr("Configuring track controls..."), "/api/swrc_swap", "extra=" + (swrcSwap ? "off" : "on"));
+                            }
                         }
                     }
 

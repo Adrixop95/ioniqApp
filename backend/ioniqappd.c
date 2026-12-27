@@ -786,7 +786,9 @@ static void handle_client(int cfd) {
         /* Check mode files instead of starkey.pgid so Home never disables polling
          * during boot if ioniqappd answers before the starkey watcher finishes starting. */
         int armed = starkey_mode_file_armed("/rw_data/ioniqapp/starkey_mode") ||
-                    starkey_mode_file_armed("/rw_data/ioniqapp/wheelkey_mode");
+                    starkey_mode_file_armed("/rw_data/ioniqapp/wheelkey_mode") ||
+                    starkey_mode_file_armed("/rw_data/ioniqapp/mapkey_mode") ||
+                    starkey_mode_file_armed("/rw_data/ioniqapp/modekey_mode");
         char sbuf[192];
         snprintf(sbuf, sizeof(sbuf), "{\"ok\":true,\"count\":%ld,\"ts\":%ld,\"armed\":%s,\"toggle\":%s,\"brand\":\"%s\"}",
                  cnt, ts, armed ? "true" : "false",
@@ -920,6 +922,12 @@ static void handle_client(int cfd) {
         action = "starkey_toggle";
     } else if (strcmp(path, "/api/starkey/wheel") == 0) {
         action = "wheelkey_mode";
+    } else if (strcmp(path, "/api/starkey/map") == 0) {
+        action = "mapkey_mode";
+    } else if (strcmp(path, "/api/starkey/modekey") == 0) {
+        action = "modekey_mode";
+    } else if (strcmp(path, "/api/swrc_swap") == 0) {
+        action = "swrc_swap";
     } else if (strcmp(path, "/api/sli/mode") == 0) {
         action = "sli_mode";
     } else if (strcmp(path, "/api/sli/trigger") == 0) {
