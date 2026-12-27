@@ -1310,10 +1310,11 @@ cmd_carplay_front() {
         case "$_dial_res" in
             CONNECTING*)
                 log "carplay_front: no active session - triggered wireless connect via iap2bt :7099 ($_dial_res)"
+                run_bg /bin/sh "$(helper_path ioniq-autoproj.sh)" open_when_ready
                 if [ -x "$_pop" ]; then
-                    run_bg /bin/sh "$_pop" "$(msg projection_connecting_title)" "$(msg projection_connecting_body)" 2500
+                    run_bg /bin/sh "$_pop" "$(msg projection_connecting_title)" "$(msg projection_connecting_open)" 3500
                 fi
-                printf '{"ok":true,"connected":false,"connecting":true,"message":"%s"}\n' "$(msg projection_connecting_body)"
+                printf '{"ok":true,"connected":false,"connecting":true,"message":"%s"}\n' "$(msg projection_connecting_open)"
                 ;;
             *)
                 log "carplay_front: no active CarPlay or Android Auto session (cp=$_en aa=$_aa_en dial=$_dial_res)"
