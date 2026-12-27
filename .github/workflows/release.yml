@@ -44,6 +44,8 @@ jobs:
           sh tests/brand-lang.sh
           sh tests/carinfo.sh
           sh tests/drives.sh
+          sh tests/evpanel.sh
+          sh tests/qmlpatch-addons.sh
           make release
           ./build/ioniq-autoheat --selftest
           ./build/ioniq-carinfo --selftest

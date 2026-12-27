@@ -379,7 +379,7 @@ cmd_get() {
             fi
             return 0
         fi
-        rm -f "$OUT"
+        [ -s "$ST" ] && [ -s "$OUT" ] || rm -f "$OUT"
         if command -v setsid >/dev/null 2>&1; then
             setsid nice -n 10 /bin/sh "$0" keeper </dev/null >/dev/null 2>&1 &
         else
@@ -430,7 +430,8 @@ stop_old_box() {
 
 write_box_line() {
     _seq=$1
-    echo "n=$_seq $(cmd_get slow)" > "$B/line.n"
+    _mode=${2:-}
+    echo "n=$_seq $(cmd_get "$_mode")" > "$B/line.n"
     chmod 644 "$B/line.n" 2>/dev/null || true
     chsmack -a '*' "$B/line.n" 2>/dev/null || true
     mv -f "$B/line.n" "$B/line"
@@ -457,7 +458,7 @@ run_box() {
     i=1
     _vis=0
     _idle=0
-    write_box_line "$i"
+    write_box_line "$i" slow
     exec 3<>"$B/.wait"
     while :; do
         read -t 1 _x <&3 || true

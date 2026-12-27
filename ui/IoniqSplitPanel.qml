@@ -154,7 +154,7 @@ Item {
             ElectricityUseWidgetModelAW.requestSetPowerConsumptionTimer(false)
     }
     Timer { interval: 1000; repeat: true; running: root.shown; onTriggered: root.tick() }
-    Timer { interval: 5000; repeat: true; running: root.shown; onTriggered: root.poll() }
+    Timer { interval: 3000; repeat: true; running: root.shown; onTriggered: root.poll() }
     Timer { id: hitOff; interval: 180; onTriggered: root.hit = -1 }
 
     function list(s) {
@@ -165,7 +165,7 @@ Item {
 
     Canvas { id: note; width: 2; height: 2; contextType: "2d"; onAvailableChanged: if (root.shown) root.poll() }
     function poll() { note.save("/tmp/ioniq_panel/see.png"); answer.restart() }
-    Timer { id: answer; interval: 1700; onTriggered: root.read(true) }
+    Timer { id: answer; interval: 1200; onTriggered: root.read(true) }
     property int seen: -1
     property int miss: 0
     function read(fromPoll) {
@@ -188,7 +188,10 @@ Item {
             root.miss = 0; root.down = false
             root.noTrace = (c.err === "no-trace")
             root.seen = o.n; root.b = o
-            root.ph = c.ph ? root.list(c.ph) : []; root.kh = c.kh ? root.list(c.kh) : []
+            if (c.ph) root.ph = root.list(c.ph)
+            else if (c.scan !== "1") root.ph = []
+            if (c.kh) root.kh = root.list(c.kh)
+            else if (c.scan !== "1") root.kh = []
             root.khn = root.kh.filter(function(x) { return x !== null }).length
             root.tick()
             if (Date.now() - root.held < 4000) return

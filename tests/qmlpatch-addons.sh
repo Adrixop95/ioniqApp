@@ -120,6 +120,8 @@ fi
 if grep -q 'ioniqAddons' "$TMP/out_c_plain/QMenuPageNoDrag.qml"; then
     fail "add-on code injected when no add-ons are present"
 fi
+# Issue #54: leaving HomeScreen (AppHomeModel.isAtOtherApp) must close overlays cleanly
+grep -q 'if (AppHomeModel.isAtOtherApp)' "$TMP/out_c_plain/QHMI_HomeScreenMain_Advanced.qml" || fail "missing isAtOtherApp close guard in HomeScreen"
 
 # Mode B: With add-on present (Python + C must succeed and match byte-for-byte)
 python3 "$REPO/patch/patch_qml.py" "$TMP/stock" "$TMP/out_py_addon" "" "" "$UI_BASE" "$TMP/addons" >/dev/null
@@ -136,5 +138,8 @@ grep -q 'source: itemContent.addon ? itemContent.addon.icon : "file:///rw_data/i
 grep -q 'text: itemContent.addon ? itemContent.addon.name : root.ioniqTileName(itemContent.isTermTile)' "$TMP/out_c_addon/QMenuPageNoDrag.qml" || fail "missing add-on tile text expression"
 grep -q 'root.itemClicked(itemContent.addon ? 99010 + itemContent.addonIndex : itemContent.isTermTile ? 99002 : 99001, false)' "$TMP/out_c_addon/QMenuPageNoDrag.qml" || fail "missing add-on tile click handler"
 grep -q 'id: ioniqAddonLoader' "$TMP/out_c_addon/QHMI_HomeScreenMain_Advanced.qml" || fail "missing ioniqAddonLoader in HomeScreen"
+# Issue #54 + add-ons: all 7 terminal-close sites (including isAtOtherApp) must also reset ioniqAddonOpen
+ADDON_CLOSE_CNT=$(grep -c 'ioniqTerminalOpen = false; ioniqAddonOpen = -1' "$TMP/out_c_addon/QHMI_HomeScreenMain_Advanced.qml")
+[ "$ADDON_CLOSE_CNT" -eq 7 ] || fail "expected 7 add-on close sites, got $ADDON_CLOSE_CNT"
 
 echo "qmlpatch-addons.sh: ALL PASS"

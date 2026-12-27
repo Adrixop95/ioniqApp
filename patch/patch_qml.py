@@ -129,7 +129,7 @@ def add_addons_home(src, addons, count):
         "    property var ioniqAddons: %s\n" % addons,
         1, "add-ons: home properties",
     )
-    src = replace_exact(src, "  ioniqTerminalOpen = false\n", "  ioniqTerminalOpen = false; ioniqAddonOpen = -1\n", 6, "add-ons: close")
+    src = replace_exact(src, "  ioniqTerminalOpen = false\n", "  ioniqTerminalOpen = false; ioniqAddonOpen = -1\n", 7, "add-ons: close")
     src = replace_exact(src, "  ioniqTerminalOpen = true\n", "  ioniqTerminalOpen = true; ioniqAddonOpen = -1\n", 3, "add-ons: terminal")
     src = replace_exact(
         src,
@@ -518,7 +518,13 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
     Connections {{
         target: typeof AppHomeModel !== "undefined" ? AppHomeModel : null
         ignoreUnknownSignals: true
-        onIsAtOtherAppChanged: ioniqBgTransitionTs = Date.now()
+        onIsAtOtherAppChanged: {{
+            ioniqBgTransitionTs = Date.now()
+            if (AppHomeModel.isAtOtherApp) {{
+                ioniqControlOpen = false
+                ioniqTerminalOpen = false
+            }}
+        }}
         onLanguageChanged: {{ ioniqLangSynced = false; ioniqSyncCarLangOnce() }}
         onTextUpdateChanged: {{ ioniqLangSynced = false; ioniqSyncCarLangOnce() }}
     }}

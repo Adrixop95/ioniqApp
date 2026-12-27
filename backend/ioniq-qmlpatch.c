@@ -395,7 +395,7 @@ static char *add_addons_home(char *src) {
         "    property var ioniqAddons: %s\n",
         g_addon_list);
     src = replace_exact(src, "    property bool ioniqTerminalOpen: false\n", props, 1, "add-ons: home properties");
-    src = replace_exact(src, "  ioniqTerminalOpen = false\n", "  ioniqTerminalOpen = false; ioniqAddonOpen = -1\n", 6, "add-ons: close");
+    src = replace_exact(src, "  ioniqTerminalOpen = false\n", "  ioniqTerminalOpen = false; ioniqAddonOpen = -1\n", 7, "add-ons: close");
     src = replace_exact(src, "  ioniqTerminalOpen = true\n", "  ioniqTerminalOpen = true; ioniqAddonOpen = -1\n", 3, "add-ons: terminal");
     src = replace_exact(
         src,
@@ -782,7 +782,13 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "    Connections {\n"
         "        target: typeof AppHomeModel !== \"undefined\" ? AppHomeModel : null\n"
         "        ignoreUnknownSignals: true\n"
-        "        onIsAtOtherAppChanged: ioniqBgTransitionTs = Date.now()\n"
+        "        onIsAtOtherAppChanged: {\n"
+        "            ioniqBgTransitionTs = Date.now()\n"
+        "            if (AppHomeModel.isAtOtherApp) {\n"
+        "                ioniqControlOpen = false\n"
+        "                ioniqTerminalOpen = false\n"
+        "            }\n"
+        "        }\n"
         "        onLanguageChanged: { ioniqLangSynced = false; ioniqSyncCarLangOnce() }\n"
         "        onTextUpdateChanged: { ioniqLangSynced = false; ioniqSyncCarLangOnce() }\n"
         "    }\n"
