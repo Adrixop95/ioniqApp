@@ -1004,6 +1004,35 @@ def patch_statusbar(src, ui_base="file:///rw_data/ioniqapp/ui", with_precond=Tru
         "/api/carplay/front",
         "",
     )
+    bar_qml += """
+    // MOD ioniqapp statusbar: the CarPlay button blinks while CarPlay is being opened, also over other apps
+    SequentialAnimation {
+        id: iqBarOpening
+        property int phase: 0
+        property bool on: phase > 0 && iqBarCarplay.visible
+        running: on
+        loops: Animation.Infinite
+        onOnChanged: if (!on) iqBarCarplay.opacity = 1
+        NumberAnimation { target: iqBarCarplay; property: "opacity"; to: 0.25; duration: 450 }
+        NumberAnimation { target: iqBarCarplay; property: "opacity"; to: 1; duration: 450 }
+    }
+    Timer {
+        id: iqBarOpeningTimer
+        interval: iqBarOpening.phase > 0 ? 1000 : 2000
+        repeat: true
+        running: iqBarCarplay.visible
+        onTriggered: {
+            var xhr = new XMLHttpRequest()
+            xhr.onreadystatechange = function() {
+                if (xhr.readyState !== XMLHttpRequest.DONE) return
+                var p = 0
+                try { p = JSON.parse(xhr.responseText).opening || 0 } catch (e) {}
+                iqBarOpening.phase = p
+            }
+            try { xhr.open("GET", "http://127.0.0.1:8787/api/carplay/opening", true); xhr.send(null) } catch (e) { iqBarOpening.phase = 0 }
+        }
+    }
+"""
     return src[:idx] + bar_qml + src[idx:]
 
 

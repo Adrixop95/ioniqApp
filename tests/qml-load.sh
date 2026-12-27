@@ -294,6 +294,11 @@ Item {
                 check(v[0].busy, "a tap is taken")
                 AppStatusbarModel.dayNightMode = false; AppStatusbarModel.getBuyer = 1
                 check(("" + v[0].children[1].color).indexOf("#1234") === 0, "the colour at night")
+                bar.item.blink.phase = 1
+            } else if (step === 3) {
+                check(bar.item.blink.running && buttons()[want - 1].opacity < 1, "the CarPlay button blinks while it opens")
+                bar.item.blink.phase = 0
+                check(!bar.item.blink.running && buttons()[want - 1].opacity === 1, "and stands still afterwards")
                 Qt.quit()
             }
         }
@@ -325,9 +330,9 @@ Item {
 EOF2
     "$TMP/patcher" "$TMP/stock" "$TMP/out" "" "$TMP/sbar" "file://$UI" "$TMP/none" > "$TMP/log" 2>&1 || fail "$theme status bar: patcher"
     for bar in "Statusbar_main.qml 2" "Statusbar_main_noev.qml 1"; do
-        rm -rf "$TMP/app"; mkdir -p "$TMP/app"; sed 's/ST_DEVICE_WIDTH/1920/g' "$TMP/out/${bar% *}" > "$TMP/app/Bar.qml"
+        rm -rf "$TMP/app"; mkdir -p "$TMP/app"; sed -e 's/ST_DEVICE_WIDTH/1920/g' -e 's/127\.0\.0\.1:8787/127.0.0.1:9/g' -e 's/^    property bool voice: false$/&; property var blink: iqBarOpening/' "$TMP/out/${bar% *}" > "$TMP/app/Bar.qml"
         sed "s/WANT/${bar#* }/" "$TMP/bar.qml" > "$TMP/app/main.qml"
-        show "$theme ${bar% *}" 7
+        show "$theme ${bar% *}" 9
     done
 done
 echo "qml-load.sh: ALL PASS ($QML)"
