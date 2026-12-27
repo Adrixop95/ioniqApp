@@ -173,11 +173,24 @@ digest() {
             else if (id == "253") { v = b[6] + (b[7] % 4) * 256; put("kw", v > 511 ? v - 1024 : v); power() }
             else if (id == "397") { v = b[3] + b[4] * 256; i = b[5] + b[6] * 256; if (i < V["reg"] + 0) delete V["drv"]; used("drv", v > 32767 ? v - 65536 : v); put("reg", i); start() }
             else if (id == "91")  { used("cl", b[4] + b[5] * 256); used("bc", b[6] + b[7] * 256) }
-            else if (id == "258") used("el", b[1] * 10)
+            else if (id == "258") { if (!("elc" in V)) { V["elc"] = 1; delete V["elws"]; delete V["el"] } used("el", b[1] * 10) }
             else if (id == "25d") { put("htw", b[3] * 100); used("ht", b[4] * 100) }
             else if (id == "92")  put("clw", (int(b[5] / 16) + (b[6] % 64) * 16) * 20)
             else if (id == "257") {
-                put("elw", b[4] * 10)
+                v = b[4] * 10
+                if (!("elc" in V) && ("elw" in A) && !(got("st") + 0 || got("dc") + 0)) {
+                    i = tm - A["elw"]
+                    if (i > 0 && i < 120) {
+                        V["elws"] = got("elws") + got("elw") * i
+                        if (V["elws"] >= 3600) {
+                            if (!("el" in V)) put("el", 0)
+                            i = int(V["elws"] / 3600)
+                            V["elws"] = V["elws"] - i * 3600
+                            used("el", got("el") + i)
+                        }
+                    }
+                }
+                put("elw", v)
                 if (b[2] >= 60 && b[2] <= 160) { V["v12_ldc"] = 1; put("v12", sprintf("%.1f", b[2] / 10)) }
             }
             else if (id == "382") put("bcw", b[8] * 40)
@@ -266,6 +279,7 @@ digest() {
             for (i = 1; i <= m; i++) if (K[i] in V) out(K[i], V[K[i]])
             if ("temp" in A) out("tage", now - A["temp"])
             if ("e" in A) out("eage", now - A["e"])
+            if ("kw" in A) out("kwage", now - A["kw"])
             kw = 0
             if (hn > 1) {
                 for (j = hn - 1; j > 1 && HT[hn] - HT[j] < 90; j--) ;
@@ -438,13 +452,28 @@ write_box_line() {
 }
 
 emit_power_timer() {
-    command -v busctl >/dev/null 2>&1 || return 0
+    _ds=${IONIQAPP_DBUS_SEND:-dbus-send}
+    command -v "$_ds" >/dev/null 2>&1 || return 0
     _addr=""
-    if [ -r /tmp/session_appmgr.env ]; then
-        _addr=$(sed -n 's/^export DBUS_SESSION_BUS_ADDRESS=//p; s/^DBUS_SESSION_BUS_ADDRESS=//p' /tmp/session_appmgr.env 2>/dev/null | tr -d '"' | tr -d "'" | head -n 1)
+    _envf=${IONIQAPP_DBUS_ENV:-/tmp/session_appmgr.env}
+    _rawf=${IONIQAPP_DBUS_FILE:-/tmp/session_appmgr}
+    if [ -r "$_envf" ]; then
+        _addr=$(sed -n 's/^export DBUS_SESSION_BUS_ADDRESS=//p; s/^DBUS_SESSION_BUS_ADDRESS=//p' "$_envf" 2>/dev/null | tr -d '"' | tr -d "'" | head -n 1)
+    fi
+    if [ -z "$_addr" ] && [ -r "$_rawf" ]; then
+        _addr=$(head -n 1 "$_rawf" 2>/dev/null | tr -d '\r\n"'"'" || true)
+    fi
+    if [ -z "$_addr" ]; then
+        for _sp in $(pidof AppHomeScreen ApplicationManager 2>/dev/null || true); do
+            [ -r "/proc/$_sp/environ" ] || continue
+            _addr=$(tr '\0' '\n' < "/proc/$_sp/environ" 2>/dev/null | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p' | head -n 1)
+            [ -n "$_addr" ] && break
+        done
     fi
     [ -n "$_addr" ] || return 0
-    busctl --address="$_addr" emit /PhevInterface com.lge.hkmc.avn.appfunc.appphev.phevinterface requestSetPowerConsumpTimer b "$1" >/dev/null 2>&1 || true
+    DBUS_SESSION_BUS_ADDRESS="$_addr" "$_ds" --session --type=signal \
+        /PhevInterface com.lge.hkmc.avn.appfunc.appphev.phevinterface.requestSetPowerConsumpTimer \
+        "boolean:$1" >/dev/null 2>&1 || true
 }
 
 run_box() {
@@ -458,6 +487,9 @@ run_box() {
     i=1
     _vis=0
     _idle=0
+    _polls=0
+    _idle_max=${IONIQ_EVPANEL_IDLE_TICKS:-12}
+    _ref_polls=${IONIQ_EVPANEL_REFRESH_POLLS:-10}
     write_box_line "$i" slow
     exec 3<>"$B/.wait"
     while :; do
@@ -472,9 +504,10 @@ run_box() {
         if [ "$_has" != "1" ]; then
             if [ "$_vis" = "1" ]; then
                 _idle=$((_idle + 1))
-                if [ "$_idle" -ge 12 ]; then
+                if [ "$_idle" -ge "$_idle_max" ]; then
                     _vis=0
                     _idle=0
+                    _polls=0
                     emit_power_timer false
                 fi
             fi
@@ -483,7 +516,14 @@ run_box() {
         _idle=0
         if [ "$_vis" = "0" ]; then
             _vis=1
+            _polls=0
             emit_power_timer true
+        else
+            _polls=$((_polls + 1))
+            if [ "$_polls" -ge "$_ref_polls" ]; then
+                _polls=0
+                emit_power_timer true
+            fi
         fi
         for f in "$B"/*.png; do
             [ -e "$f" ] || continue

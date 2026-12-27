@@ -212,7 +212,8 @@ Item {
     function tick() {
         var m = (typeof ElectricityUseWidgetModelAW !== "undefined") ? ElectricityUseWidgetModelAW : null
         var o = (root.b.eage === undefined || root.b.eage < 120) ? root.b : ({})
-        var d = (m && typeof m.drivingPwrInstant === "number" && m.drivingPwrInstant > -512) ? m.drivingPwrInstant : o.kw
+        var okw = (o.kwage === undefined || o.kwage < 120) ? o.kw : undefined
+        var d = (m && typeof m.drivingPwrInstant === "number" && m.drivingPwrInstant > -512) ? m.drivingPwrInstant : okw
         var h = (!m || (m.heatPwrInstant < 0 && m.batteryPwrInstant < 0))
                 ? ((o.htw || 0) + (o.bcw || 0)) / 1000
                 : (Math.max(0, m.heatPwrInstant || 0) + Math.max(0, m.batteryPwrInstant || 0)) / 1000

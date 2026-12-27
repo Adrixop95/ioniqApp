@@ -122,9 +122,100 @@ case "$RETURN_LINE" in
 esac
 [ -s "$IONIQ_EVSTATS_TMP/pid" ] || fail "get did not respawn keeper after idle exit"
 
-# 4. Clean stop so background keeper exits before trap cleanup
+# 4. Clean stop so background keeper exits before next sub-tests
 sh "$EV" stop
-[ ! -e "$IONIQ_EVSTATS_TMP/state" ] || fail "final stop did not clear state"
-[ ! -e "$IONIQ_EVSTATS_TMP/line" ] || fail "final stop did not clear line"
+[ ! -e "$IONIQ_EVSTATS_TMP/state" ] || fail "stop did not clear state"
+[ ! -e "$IONIQ_EVSTATS_TMP/line" ] || fail "stop did not clear line"
+
+# 5. Issue #60: dbus-send mock verifies requestSetPowerConsumpTimer boolean:true on visible,
+#    periodic refresh while visible, and boolean:false after idle hide.
+DBUS_LOG="$TMP/dbus.log"
+cat > "$TMP/mock-dbus-send" <<EOF
+#!/bin/sh
+printf '%s | %s\n' "\${DBUS_SESSION_BUS_ADDRESS:-}" "\$*" >> "$DBUS_LOG"
+EOF
+chmod 755 "$TMP/mock-dbus-send"
+printf 'export DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/test-appmgr-bus"\n' > "$TMP/session.env"
+
+IONIQAPP_DBUS_SEND="$TMP/mock-dbus-send" \
+IONIQAPP_DBUS_ENV="$TMP/session.env" \
+IONIQ_EVPANEL_REFRESH_POLLS=2 \
+IONIQ_EVPANEL_IDLE_TICKS=2 \
+sh "$EV" box >/dev/null 2>&1 &
+BOX_PID=$!
+
+_w=0
+while [ ! -s "$IONIQ_PANELBOX/line" ] && [ "$_w" -lt 40 ]; do
+    sleep 0.1 2>/dev/null || sleep 1
+    _w=$((_w + 1))
+done
+[ -s "$IONIQ_PANELBOX/line" ] || fail "mock dbus box did not start"
+
+# Trigger 3 visible polls (poll 1 -> initial true, poll 2 -> _polls=1, poll 3 -> _polls=2 -> refresh true)
+for _p in 1 2 3; do
+    printf 'PNG' > "$IONIQ_PANELBOX/see.png"
+    _w=0
+    while [ -e "$IONIQ_PANELBOX/see.png" ] && [ "$_w" -lt 40 ]; do
+        sleep 0.1 2>/dev/null || sleep 1
+        _w=$((_w + 1))
+    done
+done
+# Wait for idle hide (2 ticks -> boolean:false)
+_w=0
+while [ "$_w" -lt 60 ]; do
+    if grep -q 'boolean:false' "$DBUS_LOG" 2>/dev/null; then
+        break
+    fi
+    sleep 0.1 2>/dev/null || sleep 1
+    _w=$((_w + 1))
+done
+
+kill "$BOX_PID" 2>/dev/null || true
+wait "$BOX_PID" 2>/dev/null || true
+BOX_PID=""
+sh "$EV" stop
+
+TRUE_CNT=$(grep -c 'unix:path=/tmp/test-appmgr-bus | --session --type=signal /PhevInterface com\.lge\.hkmc\.avn\.appfunc\.appphev\.phevinterface\.requestSetPowerConsumpTimer boolean:true' "$DBUS_LOG" 2>/dev/null || echo 0)
+FALSE_CNT=$(grep -c 'unix:path=/tmp/test-appmgr-bus | --session --type=signal /PhevInterface com\.lge\.hkmc\.avn\.appfunc\.appphev\.phevinterface\.requestSetPowerConsumpTimer boolean:false' "$DBUS_LOG" 2>/dev/null || echo 0)
+[ "$TRUE_CNT" -ge 2 ] || fail "expected >=2 boolean:true signals (initial + refresh), got $TRUE_CNT ($(cat "$DBUS_LOG" 2>/dev/null || true))"
+[ "$FALSE_CNT" -ge 1 ] || fail "expected >=1 boolean:false signal on idle hide, got $FALSE_CNT ($(cat "$DBUS_LOG" 2>/dev/null || true))"
+
+# 6. Issue #60: kwage= emitted + IONIQ 6 257-only (0x09425502) electronics Wh integration when
+#    258 (0x09425503) is absent, vs exact 258 (no double-counting) when 258 IS present.
+rm -rf "$IONIQAPP_DLTDIR"/* "$IONIQ_EVSTATS_TMP"/*
+# 6a. 257-only (IONIQ 6 can0): two DLT files 60 s apart with elw=600 W (0x3c * 10) -> ~10 Wh integrated
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.20261227_100000.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x9425003, Data: 00 00 00 ed 00 14 00 00
+debugCANFrame CAN ID: 0x9425502, Data: 00 00 00 3c 00 00 00 00
+debugCANFrame CAN ID: 0x9425502, Data: 00 00 00 3c 00 00 00 00
+debugCANFrame CAN ID: 0x9425502, Data: 00 00 00 3c 00 00 00 00
+debugCANFrame CAN ID: 0x9425502, Data: 00 00 00 3c 00 00 00 00
+EOF
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.20261227_100100.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x9425502, Data: 00 00 00 3c 00 00 00 00
+EOF
+OUT_257=$(sh "$EV" once)
+case "$OUT_257" in
+    *"kwage="*) ;;
+    *) fail "once did not emit kwage= (#60): $OUT_257" ;;
+esac
+EL_257=$(printf '%s\n' "$OUT_257" | sed -n 's/.* el=\([0-9]*\).*/\1/p')
+[ -n "$EL_257" ] && [ "$EL_257" -ge 5 ] && [ "$EL_257" -le 15 ] || fail "expected integrated el=5..15 Wh from 257-only trace, got '${EL_257:-empty}' ($OUT_257)"
+
+# 6b. When 258 (0x09425503) IS present (e.g. b[1]=0x0a -> 100 Wh), 257 must NOT double-count
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.20261227_100000.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x9425503, Data: 0a 00 00 00 00 00 00 00
+debugCANFrame CAN ID: 0x9425502, Data: 00 00 00 3c 00 00 00 00
+debugCANFrame CAN ID: 0x9425502, Data: 00 00 00 3c 00 00 00 00
+EOF
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.20261227_100100.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x9425502, Data: 00 00 00 3c 00 00 00 00
+debugCANFrame CAN ID: 0x9425503, Data: 0a 00 00 00 00 00 00 00
+EOF
+OUT_258=$(sh "$EV" once)
+EL_258=$(printf '%s\n' "$OUT_258" | sed -n 's/.* el=\([0-9]*\).*/\1/p')
+[ "$EL_258" = "100" ] || fail "expected exact el=100 Wh with 258 present (no double-count), got '${EL_258:-empty}' ($OUT_258)"
+
+sh "$EV" stop
 
 echo "evpanel.sh: ALL PASS"
