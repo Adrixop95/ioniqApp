@@ -111,6 +111,7 @@ Rectangle {
     property bool cpRebootPending: false
     property string cpEvSoc: ""
     property string cpWirelessMode: "both"
+    property string cpModeArmed: ""     // a mode that leaves one kind of phone out waits for a second tap
     property string cpEvPack: "auto"
     property string cpEvPlug: "auto"
     property string cpUltraMode: "off"
@@ -453,6 +454,12 @@ Rectangle {
                 try { late[i].xhr.abort(); } catch (e) {}
             }
         }
+    }
+
+    Timer {
+        id: cpModeArmTimer
+        interval: 6000
+        onTriggered: cpModeArmed = ""
     }
 
     Timer {
@@ -2642,7 +2649,7 @@ Rectangle {
                                 border.width: 1
                                 Text {
                                     anchors.centerIn: parent
-                                    text: modelData.label
+                                    text: appRoot.cpModeArmed === modelData.val ? tr("Tap again") : modelData.label
                                     color: parent.sel ? "#FFFFFF" : cText
                                     font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
                                     font.pixelSize: fs(22)
@@ -2657,6 +2664,16 @@ Rectangle {
                                     id: cpModeMa; anchors.fill: parent
                                     onClicked: {
                                         playBeep();
+                                        if (modelData.val !== "both" && !parent.sel && appRoot.cpModeArmed !== modelData.val) {
+                                            appRoot.cpModeArmed = modelData.val;
+                                            cpModeArmTimer.restart();
+                                            showToast(modelData.val === "aa"
+                                                      ? tr("Android Auto only: an iPhone will not start CarPlay. Tap again to save.")
+                                                      : tr("CarPlay only: an Android phone will not start Android Auto. Tap again to save."), true);
+                                            return;
+                                        }
+                                        appRoot.cpModeArmed = "";
+                                        cpModeArmTimer.stop();
                                         runAction(
                                             tr("Saving wireless mode..."),
                                             "/api/carplay/mode", "extra=" + modelData.val

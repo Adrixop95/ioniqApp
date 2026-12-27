@@ -1357,6 +1357,22 @@ reset_trial_if_untripped() {
     fi
 }
 
+# The file is replaced whole, so a power cut cannot leave it empty. Each change is noted in a file that
+# outlives a reboot (addioCable writes the same one and puts it in its report).
+save_wireless_mode() {
+    _wm_old=$(sed -n 's/^mode=//p' "$2/iap2/mode.conf" 2>/dev/null | head -n 1)
+    printf 'mode=%s\n' "$1" > "$2/iap2/mode.conf.new" && mv -f "$2/iap2/mode.conf.new" "$2/iap2/mode.conf"
+    chmod 666 "$2/iap2/mode.conf" 2>/dev/null || true
+    chsmack -a '*' "$2/iap2/mode.conf" 2>/dev/null || true
+    [ "$_wm_old" = "$1" ] && return 0
+    {
+        tail -n 49 "$2/mode-changes.log" 2>/dev/null
+        echo "$(date '+%Y-%m-%d %H:%M:%S') up $(cut -d. -f1 /proc/uptime 2>/dev/null)s ${_wm_old:-none} -> $1 by IONIQ Tools"
+    } > "$2/mode-changes.log.new" && mv -f "$2/mode-changes.log.new" "$2/mode-changes.log"
+    chmod 666 "$2/mode-changes.log" 2>/dev/null || true
+    chsmack -a '*' "$2/mode-changes.log" 2>/dev/null || true
+}
+
 cmd_carplay_mode() {
     _raw=$(printf '%s' "${IQ_EXTRA:-both}" | tr 'A-Z' 'a-z' | tr -d '\r\n ')
     case "$_raw" in
@@ -1373,9 +1389,7 @@ cmd_carplay_mode() {
         return
     fi
     mkdir -p /rw_data/om/iap2 "$IAP2_RUN" 2>/dev/null || true
-    printf 'mode=%s\n' "$m" > /rw_data/om/iap2/mode.conf
-    chmod 666 /rw_data/om/iap2/mode.conf 2>/dev/null || true
-    chsmack -a '*' /rw_data/om/iap2/mode.conf 2>/dev/null || true
+    save_wireless_mode "$m" /rw_data/om
     printf '%s\n' "$m" > "$IAP2_RUN/mode"
     chmod 644 "$IAP2_RUN/mode" 2>/dev/null || true
     chsmack -a '*' "$IAP2_RUN/mode" 2>/dev/null || true
