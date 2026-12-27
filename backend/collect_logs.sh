@@ -519,6 +519,60 @@ redact_bg() {
 _ver=$(head -n 1 "$RW_IQ/bin/version.txt" 2>/dev/null | tr -cd 'A-Za-z0-9._-' || true)
 [ -n "$_ver" ] || _ver="not recorded (not installed, or older than this file)"
 
+# ---- 0. Problems found: known patterns, shown at the top of the report ----------------------
+# Names from the logs pass only as letters, digits, dots and underscores.
+problems() {
+    _bl="$TMP_SRC/ioniqapp-boot.log"; _mounts=${COLLECT_MOUNTS:-/proc/mounts}
+    if [ ! -f "$RW_IQ/bin/ioniqappd" ]; then
+        echo "- IONIQ Tools is not installed"
+    elif [ -f "$RW_IQ/disabled" ]; then
+        echo "- IONIQ Tools is switched off (the file $RW_IQ/disabled)"
+    else
+        [ -s "$_bl" ] || echo "- no boot log: ioniqapp.service did not run since the car was switched on"
+        if [ -r "$_mounts" ] && ! grep -q 'QHMI_HomeScreenMain_Advanced\.qml ' "$_mounts"; then
+            echo "- the tiles are not on the Home screen: no patched Home file is in place"
+        fi
+        if command -v pidof >/dev/null 2>&1; then
+            for _pn in ioniqappd ioniqtermd; do
+                [ ! -f "$RW_IQ/bin/$_pn" ] || pidof "$_pn" >/dev/null 2>&1 || echo "- $_pn is not running"
+            done
+        fi
+        for _pf in ui/IoniqControlApp.qml ui/icon_ioniq_control.png ui/icon_ioniq_terminal.png; do
+            [ -s "$RW_IQ/$_pf" ] || echo "- a file is missing: $_pf (install again)"
+        done
+    fi
+    [ ! -s "$_bl" ] || LC_ALL=C awk '
+        function name(s) { gsub(/[^A-Za-z0-9._]/, "", s); return s }
+        function once(s) { if (!(s in SEEN)) { SEEN[s] = 1; print "- " s } }
+        {
+            i = index($0, "] "); if (!i || $0 !~ /^\[[0-9][0-9]:[0-9][0-9]:[0-9][0-9]/) next
+            m = substr($0, i + 2); split(m, a, " "); th = name(a[2])
+            if (m ~ /^SELF-HEAL: boot_attempts=/) once("the Home screen did not stay up in the last boots, or they were very short: this boot has the stock Home screen")
+            else if (m ~ /^REFUSED \[/) once(name(a[3]) " (theme " th ") stayed stock: the file of the car is not the one that was patched")
+            else if (m ~ /^WARN \[.*QML patch failed/) once("theme " th " stayed stock: its files do not match any that the patch knows")
+            else if (m ~ /^ERROR \[.*could not store/) once("the patched files of theme " th " could not be stored (is /rw_data full?)")
+            else if (m ~ /^ERROR \[/) once(name(a[3]) " (theme " th ") stayed stock: it could not be put in place")
+            else if (m ~ /^ERROR: chsmack/) once("a Smack label could not be set")
+            else if (m ~ /^ERROR: could not save/) once("the settings could not be saved (is /rw_data full?)")
+        }' "$_bl" 2>/dev/null
+    _inst="$USB/IONIQAPP-INSTALL.log"
+    if [ -s "$_inst" ]; then
+        # only the last install in the file counts
+        LC_ALL=C awk '/ERROR: .*(unit untouched|marker intact)/ { e = 1 } / DONE: / { e = 0 } END { if (e) print "- the last install from this stick was refused, see IONIQAPP-INSTALL.log" }' "$_inst" 2>/dev/null
+    fi
+    _full=$(df -P "$RW_IQ" 2>/dev/null | awk 'NR == 2 { sub(/%/, "", $5); if ($5 + 0 >= 98) print $5 }')
+    [ -z "$_full" ] || echo "- the storage of the app is $_full% full"
+    [ -f "$RW_OM/iap2/iap2bt" ] || echo "- addioCable is not installed: without it there is no wireless CarPlay or Android Auto"
+}
+{
+    echo "== Problems found =="
+    problems > "$STAGE/problems.tmp"
+    if [ -s "$STAGE/problems.tmp" ]; then cat "$STAGE/problems.tmp"; else echo "none"; fi
+    echo "Only known patterns are searched, so \"none\" does not prove that all is well."
+    echo ""
+} 2>/dev/null | redact_stream > "$STAGE/00-problems.txt"
+rm -f "$STAGE/problems.tmp"
+
 # ---- 1. Build 01-summary.txt ---------------------------------------------------------------
 {
     echo "=== IONIQ Tools (ioniqApp) Diagnostic Summary ==="
@@ -836,6 +890,7 @@ Attach THIS file (ioniqApp-bugreport.txt) directly to your GitHub Issue at:
 ================================================================================
 
 EOF
+    cat "$STAGE/00-problems.txt" 2>/dev/null
     cat "$STAGE/01-summary.txt"
     append_section "IONIQAPP-INSTALL.log" "$STAGE/logs/IONIQAPP-INSTALL.log" 24576
     append_section "ioniqapp-boot.log" "$STAGE/logs/ioniqapp-boot.log" 32768

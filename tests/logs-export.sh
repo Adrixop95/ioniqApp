@@ -39,6 +39,49 @@ COLLECT_MORE_FOLLOWS=1 sh "$tmp/collect_logs.sh" "$tmp/usb" > /dev/null 2>&1 || 
 grep -q '^Do NOT unplug' "$tmp/usb/IONIQAPP-LOGS-READY.txt" || fail "READY file of the first of two reports"
 if grep -q 'safely unplug' "$tmp/usb/IONIQAPP-LOGS-READY.txt"; then fail "unplug too early"; fi
 
+# 1b. Problems found, above the summary: nothing on a good car, and fixed texts for what went wrong.
+cat > "$tmp/bin/pidof" <<EOF
+#!/bin/sh
+[ ! -e "$tmp/dead-\$1" ]
+EOF
+cat > "$tmp/bin/df" <<EOF
+#!/bin/sh
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/x 100 50 50 %s /rw_data\n' "\$(cat "$tmp/full")"
+EOF
+chmod 755 "$tmp/bin/pidof" "$tmp/bin/df"; echo '50%' > "$tmp/full"; export COLLECT_MOUNTS="$tmp/mounts"
+found() {	# the lines of the section
+    sh "$tmp/collect_logs.sh" "$tmp/usb" > /dev/null 2>&1 || fail "run for the problems"
+    sed -n '/^== Problems found ==$/,/^Only known/p' "$tmp/usb/ioniqApp-bugreport.txt" | sed '1d;$d'
+}
+[ "$(found)" = "- IONIQ Tools is not installed
+- addioCable is not installed: without it there is no wireless CarPlay or Android Auto" ] || fail "nothing installed: $(found)"
+mkdir -p "$tmp/iq/ui" "$tmp/om/iap2"; : > "$tmp/om/iap2/iap2bt"; : > "$tmp/iq/bin/ioniqappd"; : > "$tmp/iq/bin/ioniqtermd"
+for f in IoniqControlApp.qml icon_ioniq_control.png icon_ioniq_terminal.png; do echo x > "$tmp/iq/ui/$f"; done
+echo 'tmpfs /app/share/AppHomeScreen/qml_new2.0/HomeScreen/QHMI_HomeScreenMain_Advanced.qml tmpfs ro 0 0' > "$tmp/mounts"
+echo '[00:00:06] bound [new2.0] QMenuPageNoDrag.qml (via /run tmpfs, ro)' > "$tmp/ioniqapp-boot.log"
+[ "$(found)" = none ] || fail "a good car: $(found)"
+[ "$(grep -n '^== Problems found' "$tmp/usb/ioniqApp-bugreport.txt" | cut -d: -f1)" -lt "$(grep -n 'Diagnostic Summary ===' "$tmp/usb/ioniqApp-bugreport.txt" | cut -d: -f1)" ] || fail "problems are not at the top"
+: > "$tmp/mounts"; : > "$tmp/dead-ioniqappd"; rm "$tmp/iq/ui/icon_ioniq_control.png"; echo '99%' > "$tmp/full"
+cat > "$tmp/ioniqapp-boot.log" <<'EOF'
+[00:00:06 up 6.10] REFUSED [new2.0] Statusbar_main.qml: stock sha 0123 != expected 4567
+[00:00:06 up 6.10] REFUSED [new2.0] Statusbar_main.qml: stock sha 0123 != expected 4567
+[00:00:06] WARN [genesis]: on-car QML patch failed (incompatible firmware anchors) - keeping stock UI for genesis
+[00:00:06] ERROR [eco3.0] $(x)Q.qml: mount --bind from /run/ioniqapp/qml/eco3.0 failed
+[00:00:06] SELF-HEAL: boot_attempts=2 (>= 2) - skipping QML bind-mounts (stock UI preserved)
+EOF
+printf '[1970-01-01 00:00:09] DONE: x\n[1970-01-01 00:00:09] ERROR: ioniqapp/SHA256SUMS check FAILED (x) - unit untouched\n' > "$tmp/usb/IONIQAPP-INSTALL.log"
+[ "$(found)" = "- the tiles are not on the Home screen: no patched Home file is in place
+- ioniqappd is not running
+- a file is missing: ui/icon_ioniq_control.png (install again)
+- Statusbar_main.qml (theme new2.0) stayed stock: the file of the car is not the one that was patched
+- theme genesis stayed stock: its files do not match any that the patch knows
+- xQ.qml (theme eco3.0) stayed stock: it could not be put in place
+- the Home screen did not stay up in the last boots, or they were very short: this boot has the stock Home screen
+- the last install from this stick was refused, see IONIQAPP-INSTALL.log
+- the storage of the app is 99% full" ] || fail "problems: $(found)"
+echo '[1970-01-01 00:00:09] DONE: x' >> "$tmp/usb/IONIQAPP-INSTALL.log"; if found | grep -q refused; then fail "an old refused install"; fi
+rm -f "$tmp/usb/IONIQAPP-INSTALL.log" "$tmp/ioniqapp-boot.log" "$tmp/bin/pidof" "$tmp/bin/df"; rm -rf "$tmp/om" "$tmp/iq/ui"
+
 # 2. SIGTERM (ioniqappd's timeout) ends the run and leaves the earlier report alone.
 rm -f "$tmp/usb/IONIQAPP-LOGS-READY.txt"
 cp "$tmp/usb/ioniqApp-bugreport.txt" "$tmp/good.txt"
