@@ -4,6 +4,25 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.41] — 2026-12-27 — Dual Navigation & Cluster / HUD Directions Source Controls (`addioCable#146`)
+
+- **Dual Navigation (Built-in + CarPlay / Android Auto):**
+  - New toggle under **CarPlay & SSH -> Dual Navigation** lets Hyundai/Kia's built-in navigation (for EV battery preconditioning or speed-camera alerts) and CarPlay / Android Auto maps (Waze, Google Maps, Apple Maps) run simultaneously without canceling each other (live with no reboot when `addioCable` is installed).
+- **Cluster / HUD Directions Source:**
+  - New 2-button selector under **CarPlay & SSH -> Cluster / HUD Directions Source** lets you choose live whether instrument cluster & Head-Up Display Turn-by-Turn arrows come from **Phone (CarPlay / AA)** or **Built-in Navigation** — ideal when running Dual Navigation or Waze.
+- **Full 9-language support:** Controls, option guides, and status toasts translated across all 9 languages (`de, en, es, fr, it, pl, sk, sv, tr`).
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniqappd.c`, `backend/ioniqapp-ctl.sh`, `systemd/ioniqapp-boot.sh`, `backend/collect_logs.sh`, `tests/dual-nav.sh`:
+  - Adds `POST /api/dual_nav` (`$BASE/dual_nav` -> live mirror `/run/iap2bt/cpaac.dual_nav`, `0644`, Smack `*`) and `POST /api/tbt_source` (`$BASE/tbt_onboard` -> live mirror `/run/iap2bt/tbt_onboard`, `0644`, Smack `*`), exposes `"dual_nav"` and `"tbt_onboard"` in `/api/status`, syncs both live mirrors at early boot in `systemd/ioniqapp-boot.sh`, and records both in `collect_logs.sh`.
+- `ui/IoniqControlApp.qml`, `ui/lang_*.js`, `backend/lang_*.txt`:
+  - Adds the Dual Navigation switch row, Cluster / HUD Directions Source 2-button selector, option-guide help entries (`dual_nav`, `tbt_source`), and 9-language translations.
+</details>
+
+---
+
 ## [v2.8.40] — 2026-12-27 — Reverse Steering-Wheel Track Controls (`#80`), Custom `MAP`/`NAV` & `MODE` Button Remapping, and One-Press CarPlay Maps / Music / Climate Shortcuts (`#81`)
 
 - **Reverse Steering-Wheel Track Controls (`#80`):**
