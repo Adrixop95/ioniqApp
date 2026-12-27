@@ -102,6 +102,7 @@ press panel 110 'ctl carplay_front'
 if sk toggle maybe 2>/dev/null; then fail "bad value accepted"; fi
 
 # ---- #81: mapkey_mode, modekey_mode, carplay_maps, carplay_music, climate (470) & hwkey.fifo ----
+rm -f "$TMP/run/starkey.front"
 echo carplay_maps > "$BASE/mapkey_mode"
 echo carplay_music > "$BASE/modekey_mode"
 [ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" map_state)" = "carplay_maps" ] || fail "map_state"
