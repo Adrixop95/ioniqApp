@@ -239,6 +239,8 @@ redact_stream() {
         str = mask_hex12_macs(str)
         str = mask_dec_macs(str)
         gsub(/(wps_uuid|uuid)[[:space:]]*=[[:space:]]*[0-9A-Fa-f-]+/, "uuid=<UUID-REDACTED>", str)
+        # iPhoneInfo of iap2bt: the USB identifier of the iPhone is its UDID
+        gsub(/usb_transport_identifier[[:space:]]*[:=][[:space:]]*(Some\()?"?[0-9A-Fa-f-]+"?\)?/, "usb_transport_identifier: <UDID-REDACTED>", str)
         gsub(/SerialNumber[[:space:]]*=[[:space:]]*[^[:space:],;]+/, "SerialNumber=<SERIAL-REDACTED>", str)
         return str
     }
@@ -368,6 +370,8 @@ if [ "${1:-}" = "--redact-stdin" ]; then
     redact_stream
     exit 0
 fi
+# Collecting keeps both cores busy, often while CarPlay is running: let audio and video go first.
+renice -n 15 -p $$ >/dev/null 2>&1 || true
 
 POPUP_ONLY=0
 if [ "${1:-}" = "--popup-only" ]; then
@@ -862,6 +866,10 @@ usb_fsync "$USB/ioniqApp-bugreport.txt" "$USB/ioniqApp-logs.tar.gz" "$USB"
 _fw=$(head -n 1 "$ETC_DIR/version.txt" 2>/dev/null | tr -d '\r\n' || true)
 [ -n "$_fw" ] || _fw="unknown"
 
+_unplug="You can safely unplug this USB stick from your car now."
+[ "${COLLECT_MORE_FOLLOWS:-0}" = "1" ] && _unplug="Do NOT unplug the stick yet: addioCable is still writing its own report.
+Wait for the pop-up in the car, or for LOGS-READY.txt."
+
 cat > "$USB/IONIQAPP-LOGS-READY.txt" <<EOF
 IONIQ Tools (ioniqApp) Diagnostic Logs Ready!
 =============================================
@@ -877,7 +885,7 @@ HOW TO SHARE YOUR LOGS:
   your GitHub Issue:
     https://github.com/LocalPaperAI/ioniqApp/issues/new/choose
 
-You can safely unplug this USB stick from your car now.
+$_unplug
 EOF
 
 usb_fsync "$USB/IONIQAPP-LOGS-READY.txt" "$USB"

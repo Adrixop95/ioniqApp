@@ -304,7 +304,7 @@ if [ "$WANT_IQ_COLLECT" = "1" ]; then
     fi
     if [ -n "$COLLECTOR" ]; then
         if [ "$COMBINED_COLLECT" = "1" ]; then
-            COLLECT_NO_POPUP=1 /bin/sh "$COLLECTOR" "$usb_root" >> "$LOG" 2>&1 && COLLECT_OK=1
+            COLLECT_NO_POPUP=1 COLLECT_MORE_FOLLOWS=1 /bin/sh "$COLLECTOR" "$usb_root" >> "$LOG" 2>&1 && COLLECT_OK=1
         else
             COLLECT_DEFER_POPUP=1 /bin/sh "$COLLECTOR" "$usb_root" >> "$LOG" 2>&1 && COLLECT_OK=1
         fi
