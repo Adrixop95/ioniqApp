@@ -291,13 +291,18 @@ detect_model() {
         [ -f "$_vf" ] || continue
         case "$(sed -n '1p' "$_vf" 2>/dev/null)" in CN7*) echo "elantra"; return 0 ;; esac
     done
-    # unified 5W.XXX firmware: only the Bluetooth name tells the car
+    # unified 5W.XXX firmware: only the Bluetooth name tells the car. Early in some boots it is still
+    # LG's placeholder "Soul", or missing: then the Elantra seen before is still an Elantra.
+    _named=""
     for _cf in "${IONIQ_VBT_CONF:-/Data/bluetooth/vbt.conf}" "${IONIQ_VBT_JSON:-/app/data/vbt/VBTConfig.json}"; do
         [ -f "$_cf" ] || continue
         case "$(sed -n 's/.*Default Device Name"\{0,1\}[[:space:]]*[:=][[:space:]]*"\{0,1\}\([^",]*\).*/\1/p' "$_cf" 2>/dev/null)" in
             *[Ee]lantra*|*ELANTRA*|*[Aa]vante*|*AVANTE*) echo "elantra"; return 0 ;;
+            ''|[Ss][Oo][Uu][Ll]) ;;
+            *) _named=1 ;;
         esac
     done
+    [ -n "$_named" ] || [ "$(get_model)" != "elantra" ] || { echo "elantra"; return 0; }
     _hsc=${IONIQ_HOMESCREEN_CMDLINE:-}
     if [ -z "$_hsc" ]; then
         _hp=$(pidof AppHomeScreen 2>/dev/null | awk '{print $1}')

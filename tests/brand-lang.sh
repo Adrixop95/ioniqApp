@@ -99,6 +99,8 @@ IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="
     IONIQ_HOMESCREEN_CMDLINE="/app/bin/AppHomeScreen -by:0 -gui:1" IONIQ_MAPS_FILE="$TMP/maps_fr.txt" run_detect_and_sync
 assert_eq "$(get_model)" "elantra" "Elantra model kept for silhouette icon"
 assert_eq "$(brand_app_name)" "Hyundai Control" "brand app name in an Elantra"
+assert_eq "$(IONIQ_HOMESCREEN_CMDLINE="AppHomeScreen -gui:1" model "$TMP/ver_5w.txt" "$TMP/vbt_soul.json")" "elantra" "Elantra kept while the name is the placeholder"
+assert_eq "$(IONIQ_HOMESCREEN_CMDLINE="AppHomeScreen -gui:1" model "$TMP/ver_5w.txt" "$TMP/none")" "elantra" "Elantra kept while the name is missing"
 detect_i30() { IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/vbt_i30.json" \
     IONIQ_HOMESCREEN_CMDLINE="$1" IONIQ_MAPS_FILE="$TMP/maps_fr.txt" run_detect_and_sync; }
 detect_i30 "/app/bin/AppHomeScreen -by:0 -gui:1 -sc:1"
