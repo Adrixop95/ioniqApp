@@ -1247,6 +1247,7 @@ cmd_carplay_wait() {
         9) _wa=110 ;;
         101)
             log "carplay_wait: CarPlay broke off, opening it again when the phone is back"
+            rm -f "$RUNDIR/autoproj.cancel" 2>/dev/null
             [ "${IONIQAPP_MOCK:-0}" = "1" ] || run_bg /bin/sh "$(helper_path ioniq-autoproj.sh)" open_when_ready 110
             printf '{"ok":true}\n'
             return
@@ -1267,6 +1268,7 @@ cmd_carplay_wait() {
         tail -n 200 "$_wt" > "$_wt.tmp" 2>/dev/null && mv -f "$_wt.tmp" "$_wt" 2>/dev/null
     fi
     chsmack -a '_' "$_wt" 2>/dev/null || true
+    rm -f "$RUNDIR/autoproj.cancel" 2>/dev/null
     # The tap is not lost: opened once as soon as it can be, unless the driver goes to another screen
     [ "${IONIQAPP_MOCK:-0}" = "1" ] || run_bg /bin/sh "$(helper_path ioniq-autoproj.sh)" open_when_ready "$_wa"
     printf '{"ok":true}\n'
@@ -1358,6 +1360,7 @@ cmd_carplay_front() {
         case "$_dial_res" in
             CONNECTING*)
                 log "carplay_front: no active session - triggered wireless connect via iap2bt :7099 ($_dial_res)"
+                rm -f "$RUNDIR/autoproj.cancel" 2>/dev/null
                 run_bg /bin/sh "$(helper_path ioniq-autoproj.sh)" open_when_ready
                 if [ -x "$_pop" ]; then
                     run_bg /bin/sh "$_pop" "$(msg projection_connecting_title)" "$(msg projection_connecting_open)" 3500

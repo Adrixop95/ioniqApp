@@ -365,7 +365,7 @@ wait_case() {  # name, screens as printf text; the auto-open setting is off
     PATH="$MOCKBIN:$PATH" DBUS_SESSION_BUS_ADDRESS="unix:abstract=/tmp/dbus-mock" MOCK_DBUS_DIR="$CASE_DIR/dbus" \
         MOCK_IAP2_STATE="$CASE_DIR/iap2.state" IONIQAPP_IAP2_STATE="$CASE_DIR/iap2.state" \
         IONIQAPP_BASE="$CASE_DIR/base" IONIQAPP_RUNDIR="$CASE_DIR/run" IONIQAPP_AA_ACTIVE="$CASE_DIR/aa.active" IONIQAPP_TCP_PROC="$CASE_DIR/tcp" \
-        IONIQ_AUTOPROJ_POLL_SLEEP=0.01 IONIQ_AUTOPROJ_SETTLE_SLEEP=0.01 IONIQ_AUTOPROJ_WAIT_STEPS=8 \
+        IONIQ_AUTOPROJ_POLL_SLEEP=0.01 IONIQ_AUTOPROJ_SETTLE_SLEEP=0.01 IONIQ_AUTOPROJ_WAIT_STEPS="${WAIT_N:-8}" \
         IONIQAPP_APPMGR_LOG="$CASE_DIR/am.log" sh "$SCRIPT" open_when_ready "${3:-}"
     WAIT_LOG="$CASE_DIR/base/logs/autoproj.log"
     [ ! -e "$CASE_DIR/run/autoproj.wait" ] || fail "$1: the wait file is left behind"
@@ -392,7 +392,7 @@ am() { mkdir -p "$TMP/$1"; printf 'LWP[1]: requestShow AppId[X][%s] reason[41] d
 back() { printf 'LWP[1]: X ResponseHandler::rollbackTransition [1][11][110] X | (2026-12-27)%s.062 \n' "$2" >> "$TMP/$1/am.log"; }
 now=$(date '+%H:%M:%S')
 connects case13; am case13 110 "$now"; wait_case case13 '11\n' 110	# the car waits for the picture already
-opened case13 ''; grep -q 'the car is opening it already' "$WAIT_LOG" || fail "case13: log"
+opened case13 ''; grep -q 'nothing connected in time' "$WAIT_LOG" || fail "case13: log"
 connects case14; am case14 110 "$now"; back case14 "$now"; wait_case case14 '11\n' 110	# it gave up
 opened case14 'int32:304 int32:110 int32:41 int32:1 int32:0'
 old=$(date -v-1M '+%H:%M:%S' 2>/dev/null || date -d '-1 minute' '+%H:%M:%S' 2>/dev/null || date -d "@$(($(date +%s) - 60))" '+%H:%M:%S')
@@ -410,5 +410,22 @@ cancel
 if [ -r /proc/self/cmdline ]; then kill -0 "$waiter" || fail "case17: stopped a process that is not ours"; fi
 kill "$waiter" 2>/dev/null || true
 echo junk > "$TMP/case17/run/autoproj.wait"; cancel; rm -f "$TMP/case17/run/autoproj.wait"; cancel
+[ -e "$TMP/case17/run/autoproj.cancel" ] || fail "case17: no mark for one that is only starting"
+
+# ---- Cases 18-22: what the driver does between the press and the connection ----
+connects case18; wait_case case18 '1\n' 110			# already in the radio when we get to look
+opened case18 ''; grep -q 'went from app 11 to 1 -> not opened' "$WAIT_LOG" || fail "case18: log"
+connects case19; mkdir -p "$TMP/case19/run"; : > "$TMP/case19/run/autoproj.cancel"; wait_case case19 '11\n' 110	# closed while we started
+opened case19 ''
+connects case20; wait_case case20 '11\n25\n25\n25\n25\n25\n11\n' 110	# reversing out of the garage meanwhile
+opened case20 'int32:304 int32:110 int32:41 int32:1 int32:0'
+connects case21; printf '44.6 tunnel_start\n90.1 tunnel_end\n90.1 tunnel_session_closed\n90.9 receiver_info_ok\n' > "$TMP/case21/iap2.state"
+wait_case case21 '11\n' 110					# broken off, and the phone is not back
+opened case21 ''
+# the car gives up while we wait: then it is our turn
+connects case22; am case22 110 "$now"
+( sleep 1; back case22 "$now" ) & IONIQ_T=$!
+WAIT_N=400 wait_case case22 '11\n' 110; wait "$IONIQ_T"
+opened case22 'int32:304 int32:110 int32:41 int32:1 int32:0'
 
 echo "autoproj.sh tests: ALL PASSED"

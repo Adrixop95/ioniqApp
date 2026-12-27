@@ -220,6 +220,8 @@ Item {
                 p.took({ opening: 1, stage: 3 }); check(p.shown && p.stage === 3, "star button")
                 p.close(); p.took({ opening: 2, stage: 3 }); check(!p.shown, "stays closed for this press")
                 p.took({ opening: 0, stage: 3 }); check(!p.shown, "nothing goes on")
+                p.took({ opening: 1, stage: 3 }); check(!p.shown, "the car goes on with the same press")
+                p.tapped(9); p.homeGone = true; p.homeGone = false
                 p.took({ opening: 1, stage: 3 }); check(p.shown, "the next press")
                 p.took({ opening: 0, stage: 3 }); check(p.shown, "Home does not flash before CarPlay is drawn")
                 p.took({ opening: 1, stage: 3 }); p.seconds = 59
@@ -228,6 +230,12 @@ Item {
                 p.homeGone = true; p.homeGone = false; p.closed = false
                 p.took({ opening: 3, stage: 0 }); check(p.shown && p.seconds === 0, "CarPlay broke off")
                 p.closeByDriver(); p.took({ opening: 3, stage: 1 }); check(!p.shown, "the driver closed it")
+                p.homeGone = true; p.homeGone = false; p.took({ opening: 3, stage: 1 }); check(!p.shown, "still closed after IONIQ Tools")
+                var stuck = { n: 0, abort: function() { stuck.n++ } }
+                p.pollXhr = stuck; p.pollAge = 0
+                for (var i = 0; i < 6; i++) p.poll()
+                check(p.pollXhr === stuck && stuck.n === 0, "no second question while one is open")
+                p.poll(); check(p.pollXhr !== stuck && stuck.n === 1, "a question without an answer is given up")
                 p.took({ opening: 0, stage: 0 }); p.tapped(8)
             } else if (step === 5) {
                 check(p.shown, "a tap after that"); Qt.quit()
@@ -236,7 +244,7 @@ Item {
     }
 }
 EOF2
-show "connecting page" 15
+show "connecting page" 19
 
 # ---- Control before the first answer of the backend: covered, and in the language of the last time ----
 mkdir -p "$TMP/rw_data/ioniqapp"; printf 'DETECTED_LANG=de\nLANG=pl\nLANG_MODE=auto\n' > "$TMP/rw_data/ioniqapp/settings.conf"
