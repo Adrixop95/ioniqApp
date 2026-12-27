@@ -3588,7 +3588,11 @@ resolve_carplay_ssid_into() {
         *[Ee]lantra*|*[Aa]vante*)   _def_s="Elantra-CarPlay" ;;
         *)                          _def_s="Hyundai-CarPlay" ;;
     esac
-    [ -r /app/data/vbt/VBTConfig.json ] && printf '%s\n' "$_def_s" > "$_vcache" 2>/dev/null || true
+    # "Soul" is LG's placeholder early in a boot: use it for now, but read the name again next time
+    case "$_vbt" in
+        ''|[Ss][Oo][Uu][Ll]) [ "$(get_model)" != "elantra" ] || _def_s="Elantra-CarPlay" ;;
+        *) printf '%s\n' "$_def_s" > "$_vcache" 2>/dev/null || true ;;
+    esac
     eval "$1=\$_def_s"
 }
 
