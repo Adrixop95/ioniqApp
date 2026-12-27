@@ -898,6 +898,17 @@ Rectangle {
         try { xhr.open("GET", "file:///rw_data/ioniqapp/brand", true); xhr.send(null); } catch (e) {}
     }
 
+    // The language of the last time, before the first answer of the backend
+    function readLangFallback() {
+        var xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            var m = /(^|\n)LANG=([a-z]+)/.exec("" + xhr.responseText);
+            if (m && initialLoadPending && I18n.isSupported(m[2])) appLang = m[2];
+        };
+        try { xhr.open("GET", "file:///rw_data/ioniqapp/settings.conf", true); xhr.send(null); } catch (e) {}
+    }
+
     function scanWifi() {
         if (scanInProgress || isDestroyed) return;
         scanInProgress = true;
@@ -2118,6 +2129,7 @@ Rectangle {
 
     Component.onCompleted: {
         readBrandFallback();
+        readLangFallback();
         fetchStatus(true);
         fetchSavedWifi();
     }
@@ -2135,6 +2147,25 @@ Rectangle {
         if (statusXhr) { try { statusXhr.abort(); } catch (e) {} statusXhr = null; }
         if (actionXhr) { try { actionXhr.abort(); } catch (e) {} actionXhr = null; }
         if (scanXhr) { try { scanXhr.abort(); } catch (e) {} scanXhr = null; }
+    }
+
+    // Until the first answer nothing is known: all switches would show "off", and a tap would change the wrong way.
+    // The title bar with "Home" stays free. Without an answer it goes away after statusWatchdog's 12 s.
+    Rectangle {
+        id: firstLoadCover
+        objectName: "firstLoadCover"
+        x: 0; y: 180; width: 1920; height: 540
+        z: 9
+        visible: initialLoadPending
+        color: cBg
+        MouseArea { anchors.fill: parent }
+        Text {
+            anchors.centerIn: parent
+            text: tr("Loading...")
+            color: cTextSub
+            font.family: "HKMC_FONT_R"
+            font.pixelSize: 34
+        }
     }
 
     // =========================================================================
