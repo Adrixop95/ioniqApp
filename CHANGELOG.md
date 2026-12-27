@@ -4,6 +4,36 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.35] — 2026-12-27 — Optional Star (★) Toggle Back to Home, Early-Tap CarPlay Auto-Open, Safer Wireless Mode Confirmation & On-Screen USB Install Progress (`#57`, `#63`–`#67`, `#69`–`#71`)
+
+- **Optional 2nd Star (★) button press returns to Home (`#57`, `#69`, contributed by `@Adrixop95`):**
+  - New opt-in setting (**Press Star (★) Again for Home**, off by default) lets you press your assigned ★ button a second time while already inside **CarPlay / Android Auto** or **IONIQ Control** to jump straight back to the Home screen.
+- **Auto-open CarPlay / Android Auto after an early button press (`#70`, contributed by `@Adrixop95`):**
+  - If you tap a ★ shortcut, Status Bar shortcut, or the IONIQ Control button slightly too early during a cold boot before your phone finishes connecting, **IONIQ Tools** now automatically switches to **CarPlay / Android Auto** as soon as the session comes up (and quietly stands down if you switch to another screen in the meantime).
+- **Two-tap confirmation before switching to CarPlay-only or Android Auto-only mode (`#63`, contributed by `@Adrixop95`):**
+  - Choosing **CarPlay** or **Android Auto** alone now asks for a quick second tap within 6 seconds (while **Both** stays one-tap), preventing accidental lockouts of the other phone family while driving, and records mode changes safely for diagnostics.
+- **On-screen USB install progress in all 9 languages, safer combined log collection & iPhone UDID privacy redaction (`#64`, `#67`, contributed by `@Adrixop95`):**
+  - Plugging in an install/update USB stick immediately shows a clear on-screen progress message in your car's language (*do not touch anything, unplug the stick, or switch off the car*), avoids telling you to unplug early while **addioCable** is still finishing a combined log export, collects diagnostics at low CPU priority so CarPlay audio stays smooth, and automatically redacts iPhone UDIDs (`usb_transport_identifier`) from shared bug reports.
+- **Richer CAN diagnostics, reliable Elantra model detection & real Qt 5 UI verification (`#65`, `#66`, `#71`, contributed by `@Adrixop95`):**
+  - The on-demand **CAN Logger** now also captures changed frames from **`can1`** alongside **`can0`** (into its own bounded file), **Elantra** units keep their model icon and `Elantra-CarPlay` hotspot name even when the head unit briefly shows LG's early-boot `"Soul"` placeholder, and every build now loads the patched Home screen and all IONIQ Control pages in real **Qt 5 (`qmlscene`)** to catch runtime QML errors before release.
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniq-starkey.sh`, `backend/ioniq-qmlpatch.c`, `patch/patch_qml.py`, `backend/ioniqappd.c`, `backend/ioniqapp-ctl.sh`, `ui/IoniqControlApp.qml`, `tests/starkey.sh` (`#57`, `#69`):
+  - Adds opt-in `star_toggle` (`/rw_data/ioniqapp/star_toggle`, exposed via `/api/starkey/toggle` & `/api/starkey/poll` `"toggle"`): in `carplay` mode queries `com.lge.avn.appmanager.info.ask_drawing_application int32:1` and sends `screentransition.request int32:304 int32:11 int32:30 int32:1 int32:0` when front app is `110`/`111`; in `control` mode keeps Home's 650 ms Star poll active while `ioniqControlOpen` is open and toggles `ioniqControlOpen = !(ioniqStarToggle && ioniqControlOpen)`. Localized across all 9 UI/backend languages.
+- `backend/ioniq-autoproj.sh`, `backend/ioniqapp-ctl.sh`, `backend/lang_*.txt`, `tests/autoproj.sh` (`#70`):
+  - Adds single-instance `ioniq-autoproj.sh open_when_ready` (guarded by `autoproj.wait`, 40 × 1.5 s polls) invoked when `cmd_carplay_front` triggers `:7099` `CONNECTING*`; auto-foregrounds `110`/`111` once ready unless the driver navigates away for >=4 checks or projection already opened.
+- `ui/IoniqControlApp.qml`, `ui/lang_*.js`, `backend/ioniqapp-ctl.sh`, `tests/wireless-mode.sh` (`#63`):
+  - Adds 6 s `cpModeArmTimer` + `cpModeArmed` 2-tap guard for `carplay`/`aa` buttons across all 9 languages, atomic `mode.conf.new -> mode.conf` replacement, and capped 50-line `/rw_data/om/mode-changes.log` history in `save_wireless_mode()`.
+- `deploy/payload.sh`, `backend/collect_logs.sh`, `tests/payload-sums.sh`, `tests/redact.sh`, `tests/logs-export.sh` (`#64`, `#67`):
+  - Adds 9-language background `install_notice()` popup via `ioniq-popup.sh` (`60000`/`15000`/`10000` ms) with `IONIQAPP_BASE=/tmp/.iq-popup` pre-check isolation and `wait "$_notice_pid"` ordering before final/error popups; coordinates AIO handoff with `addioCable` (`IONIQAIO_FROM_IQ=1`, `COLLECT_MORE_FOLLOWS=1`); adds `usb_transport_identifier` UDID redaction and `renice -n 15 -p $$` low-priority collection.
+- `backend/ioniq-autoheat.c`, `backend/ioniq-canlog.sh`, `backend/ioniq-lang.sh`, `backend/ioniqapp-ctl.sh`, `backend/collect_logs.sh`, `.github/workflows/ci.yml`, `tests/canlog-can1.sh`, `tests/qml-load.sh` (`#65`, `#66`, `#71`):
+  - Adds read-only `ioniq-autoheat canrec` (`256`-ID static table, 500 ms/ID change-only filter, 20 MB cap, `PR_SET_PDEATHSIG`, CAN-TP/UDS redaction) writing `can-<ts>-can1.txt` while keeping `latest-can-capture-tail.txt` on the main `can0` capture; preserves cached `elantra` model & skips caching `"Soul"` placeholder SSIDs; adds CI-enforced (`QML_LOAD_REQUIRED=1`) headless Qt 5 `qmlscene` runtime QML loader test `tests/qml-load.sh` using synthetic clean-room stubs (zero proprietary files).
+</details>
+
+---
+
 ## [v2.8.34] — 2026-12-27 — Split-Screen Live Power & Petrol Dashboard, Custom Profile Photos, Slovak Language, Fast-Boot Smoothness & Full 9-Language Toast Localization (`#30`, `#39`, `#43`, `#44`, `#46`–`#56`, `#60`)
 
 - **Faster, rock-solid Split-Screen EV Dashboard (`#55`, `#56`, `#60`, reported by `@MMMZZZZ` and `@tacjazo`):**
