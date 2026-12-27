@@ -1224,6 +1224,40 @@ run_bg() {
     fi
 }
 
+# Asked by the Home screen when a tap still shows Home after 1.5 s (GET /api/carplay/wait): is the phone
+# connecting, or did CarPlay start only now? The last stage in iap2bt's state file tells. Its times count
+# from the start of iap2bt, so the age comes from the time the file was last written. The item number is
+# only logged.
+cmd_carplay_wait() {
+    _wp=""
+    _wf="$IAP2_RUN/state"
+    if [ -s "$_wf" ]; then
+        _wm=$(stat -c %Y "$_wf" 2>/dev/null || stat -f %m "$_wf" 2>/dev/null || echo 0)
+        _wn=$(date +%s 2>/dev/null || echo 0)
+        _wp=$(tail -n 200 "$_wf" 2>/dev/null | WAIT_IDLE=$((_wn - _wm)) awk '
+            $1 !~ /^[0-9]+(\.[0-9]+)?$/ || NF < 2 { next }
+            { last = $1 + 0 }
+            $2 == "tunnel_start" { up = 1; p = "starting"; t = last; next }
+            $2 == "tunnel_end" || $2 == "tunnel_session_closed" { up = 0; p = ""; next }
+            up { next }	# the Bluetooth session closes after the tunnel is up
+            $2 ~ /^(phone_bt_connected|connect_after_bt|connect_early|redial|spp_connected|session_start|tx_sent|identified|authenticated|subscribed|wifi_config_sent|carplay_start_sent|aa_wpp_start)$/ { p = "connecting"; t = last; next }
+            $2 !~ /^(tap_event|bt_data|receiver_info_)/ { p = "" }
+            END {
+                idle = ENVIRON["WAIT_IDLE"] + 0; if (idle < 0) idle = 0
+                age = last - t + idle
+                if (p == "connecting" && age <= 45 || p == "starting" && age <= 120) print p
+            }' 2>/dev/null)
+    fi
+    case "${IQ_EXTRA:-}" in ''|*[!0-9]*) _wi="?" ;; *) _wi=$IQ_EXTRA ;; esac
+    log "home tap: item $_wi, still on Home after 1.5 s, phone: ${_wp:-not connecting}"
+    case "$_wp" in
+        connecting) _wt=$(msg home_wait_connecting) ;;
+        starting)   _wt=$(msg home_wait_starting) ;;
+        *) printf '{"ok":true,"wait":false}\n'; return ;;
+    esac
+    printf '{"ok":true,"wait":true,"text":"%s"}\n' "$(jesc "$_wt")"
+}
+
 cmd_carplay_front() {
     _pop=$(helper_path ioniq-popup.sh)
     if [ -f /tmp/session_appmgr.env ]; then
@@ -3442,6 +3476,7 @@ run_mock() {
         carplay_dock)        cmd_carplay_dock ;;
         carplay_corners)   cmd_carplay_corners ;;
         carplay_front)     cmd_carplay_front ;;
+        carplay_wait)      cmd_carplay_wait ;;
         precond_start)     cmd_precond_start ;;
         precond_stop)      cmd_precond_stop ;;
         precond_toggle)    cmd_precond_toggle ;;
@@ -4996,6 +5031,7 @@ case "$ACTION" in
     autoproj_enable)       cmd_autoproj_enable ;;
     autoproj_disable)      cmd_autoproj_disable ;;
     carplay_front)         cmd_carplay_front ;;
+    carplay_wait)          cmd_carplay_wait ;;
     precond_start)         cmd_precond_start ;;
     precond_stop)          cmd_precond_stop ;;
     precond_toggle)        cmd_precond_toggle ;;

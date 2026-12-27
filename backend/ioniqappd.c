@@ -832,6 +832,8 @@ static void handle_client(int cfd) {
         action = "autoproj_enable";
     } else if (strcmp(path, "/api/autoproj/disable") == 0) {
         action = "autoproj_disable";
+    } else if (strcmp(path, "/api/carplay/wait") == 0) {
+        action = "carplay_wait"; requires_post = 0;
     } else if (strcmp(path, "/api/carplay/front") == 0) {
         action = "carplay_front";
     } else if (strcmp(path, "/api/precond/start") == 0) {
