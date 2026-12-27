@@ -58,4 +58,19 @@ unset -f mv
 [ "$(sort "$SETTINGS_FILE" | tr '\n' ' ')" = "LANG=de VEHICLE=other " ] || fail "a failed save damaged the settings"
 [ "$(ls "$BASE")" = settings.conf ] || fail "temporary file left"
 grep -q 'could not save LANG' "$LOG" || fail "a failed save is not logged"
+
+# 4. brand and language are detected beside the bind-mounts, and are there before the add-ons and watchers start
+awk '/^    _detect_bg=""/ { on = 1 } on { print } on && /^    fi$/ { exit }' systemd/ioniqapp-boot.sh > "$tmp/detect.sh"
+grep '_detect_bg" \] || wait' systemd/ioniqapp-boot.sh > "$tmp/wait.sh" || fail "no wait for the detection"
+awk '/_detect_bg" \] \|\| wait/ { w = NR } /^    run_addons start/ { r = NR } /^    if ! boot_guard_allows/ { g = NR } END { exit !(g && w > g && r > w) }' systemd/ioniqapp-boot.sh || fail "the wait is not between the mounts and the watchers"
+mkdir -p "$BASE/bin"
+cat > "$BASE/bin/ioniq-lang.sh" <<EOF
+run_detect_and_sync() { i=0; while [ ! -e "$tmp/mounted" ] && [ \$i -lt 5 ]; do sleep 1; i=\$((i + 1)); done; [ ! -e "$tmp/mounted" ] || echo together >> "$tmp/order"; sleep 1; }
+get_brand() { echo hyundai; }; get_detected_brand() { echo hyundai; }; get_brand_mode() { echo auto; }
+get_lang() { echo pl; }; get_detected_lang() { echo pl; }; get_lang_mode() { echo auto; }
+EOF
+log() { echo "$*" >> "$tmp/order"; }
+: > "$tmp/order"; . "$tmp/detect.sh"; echo mounts >> "$tmp/order"; : > "$tmp/mounted"; . "$tmp/wait.sh"; echo watchers >> "$tmp/order"
+[ "$(tr '\n' '|' < "$tmp/order")" = "mounts|together|boot detect: brand=hyundai (det=hyundai mode=auto) lang=pl (det=pl mode=auto)|watchers|" ] || fail "order: $(cat "$tmp/order")"
+rm "$BASE/bin/ioniq-lang.sh"; . "$tmp/detect.sh"; . "$tmp/wait.sh"		# without the file nothing is waited for
 echo "boot-guard: ok"

@@ -501,12 +501,17 @@ do_start() {
     fi
 
     # Detect Hyundai vs Kia and vehicle language ONCE on boot (preserves VEHICLE= & manual overrides;
-    # atomic write skipped when nothing changed). Runs after :8787/:8788 start to avoid delaying cold boot.
+    # atomic write skipped when nothing changed). Beside the bind-mounts below, which do not need it: the launcher
+    # waits for this unit, and at boot the detection takes about 2 s. Done before the unit ends.
+    _detect_bg=""
     if [ -f "$BASE/bin/ioniq-lang.sh" ]; then
         LANG_DIR="$BASE/bin"
         . "$BASE/bin/ioniq-lang.sh"
-        run_detect_and_sync
-        log "boot detect: brand=$(get_brand) (det=$(get_detected_brand) mode=$(get_brand_mode)) lang=$(get_lang) (det=$(get_detected_lang) mode=$(get_lang_mode))"
+        {
+            run_detect_and_sync
+            log "boot detect: brand=$(get_brand) (det=$(get_detected_brand) mode=$(get_brand_mode)) lang=$(get_lang) (det=$(get_detected_lang) mode=$(get_lang_mode))"
+        } </dev/null >> "$LOG" 2>&1 &
+        _detect_bg=$!
     fi
 
     has_ev_features && log "vehicle: electric features on" || log "vehicle: electric features off"
@@ -639,6 +644,8 @@ do_start() {
         # Clear boot_attempts to 0 once AppHomeScreen stays alive for >35s
         ( trap '' HUP; boot_guard_settle tiles ) </dev/null >/dev/null 2>&1 &
     fi
+
+    [ -z "$_detect_bg" ] || wait "$_detect_bg" 2>/dev/null || true
 
     run_addons start
 
