@@ -170,11 +170,7 @@ Item {
 EOF2
 
 cc -O1 "$ROOT/backend/ioniq-qmlpatch.c" -o "$TMP/patcher"
-run() {  # label, folder with add-ons
-    "$TMP/patcher" "$TMP/stock" "$TMP/out" "" "" "file://$UI" "$2" > "$TMP/log" 2>&1 || fail "$1: patcher"
-    rm -rf "$TMP/app/component" "$TMP/app/HomeScreen"; mkdir -p "$TMP/app/component" "$TMP/app/HomeScreen"
-    cp "$TMP/out/QMenuPageNoDrag.qml" "$TMP/app/component/"; cp "$TMP/out/QHMI_HomeScreenMain_Advanced.qml" "$TMP/app/HomeScreen/"
-    cp "$TMP/main.qml" "$TMP/app/"
+show() {  # label, number of checks: runs $TMP/app/main.qml
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_TO_CONSOLE=1 QT_FORCE_STDERR_LOGGING=1 QML_XHR_ALLOW_FILE_READ=1 LC_ALL=C.UTF-8 \
         "$QML" -I "$TMP/import" "$TMP/app/main.qml" > "$TMP/log" 2>&1 &
     pid=$!; n=0
@@ -182,14 +178,114 @@ run() {  # label, folder with add-ons
     if [ "$n" = 40 ]; then kill "$pid" 2>/dev/null || true; fail "$1: did not end"; fi
     wait "$pid" || fail "$1: exit code"
     ! grep -q 'CHECK bad' "$TMP/log" || fail "$1"
-    [ "$(grep -c 'CHECK ok' "$TMP/log")" = 10 ] || fail "$1: not every check ran"
+    [ "$(grep -c 'CHECK ok' "$TMP/log")" = "$2" ] || fail "$1: not every check ran"
     if grep -E 'ReferenceError|TypeError|SyntaxError|is not a type|FINAL|Cannot assign|non-existent|is not installed|Unable to assign|is overridden|Duplicate' "$TMP/log" > "$TMP/errors"; then
         fail "$1: QML errors"
     fi
+}
+run() {  # label, folder with add-ons
+    "$TMP/patcher" "$TMP/stock" "$TMP/out" "" "" "file://$UI" "$2" > "$TMP/log" 2>&1 || fail "$1: patcher"
+    rm -rf "$TMP/app/component" "$TMP/app/HomeScreen"; mkdir -p "$TMP/app/component" "$TMP/app/HomeScreen"
+    cp "$TMP/out/QMenuPageNoDrag.qml" "$TMP/app/component/"; cp "$TMP/out/QHMI_HomeScreenMain_Advanced.qml" "$TMP/app/HomeScreen/"
+    cp "$TMP/main.qml" "$TMP/app/"
+    show "$1" 10
 }
 mkdir -p "$TMP/none" "$TMP/addons/sample"
 run "plain" "$TMP/none"
 printf 'NAME=Sample App\nPAGE=Main.qml\nICON=icon.png\n' > "$TMP/addons/sample/addon.conf"
 printf 'import QtQuick 2.0\nItem {}\n' > "$TMP/addons/sample/Main.qml"; printf 'PNG' > "$TMP/addons/sample/icon.png"
 run "with an add-on" "$TMP/addons"
+
+# ---- the status bar: both buttons, in the colours of each theme, on electric and other cars ----
+cat > "$M/ColorOverlay.qml" <<'EOF2'
+import QtQuick 2.0
+Item { property variant source; property color color: "black" }
+EOF2
+cat > "$M/AppStatusbarModel.qml" <<'EOF2'
+pragma Singleton
+import QtQuick 2.0
+QtObject { property bool dayNightMode: true; property int getBuyer: 0 }
+EOF2
+# the car's own names start with capitals, which only a script may have here
+{ printf '.pragma library\nvar STATUS_BAR_HEIGHT = 72\n'; n=10
+  for c in Eco3DayNormal Eco3DayPress Eco3NightNormal Eco3NightPress NewDayNormal NewNightNormal NewGui4ThPress GenesisNormal; do
+      echo "var TextColor$c = \"#1234$n\""; n=$((n + 1))
+  done; } > "$M/sttbar.js"
+printf 'ColorOverlay 1.0 ColorOverlay.qml\nsingleton AppStatusbarModel 1.0 AppStatusbarModel.qml\nSttBar_ConstantModel 1.0 sttbar.js\n' >> "$M/qmldir"
+mkdir -p "$TMP/sbar"
+python3 "$ROOT/ui/gen_bar_icons.py" "$UI/bar_precond.png" "$UI/bar_carplay.png" > "$TMP/log" 2>&1 || fail "pictures of the buttons"
+cat > "$TMP/bar.qml" <<EOF2
+import QtQuick 2.0
+import Stock 1.0
+Item {
+    id: top
+    width: 1920; height: 72
+    property int step: 0
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    function buttons() {	// what the patch added, from left to right
+        var r = []
+        for (var i = 0; i < bar.item.children.length; i++) if (bar.item.children[i].busy !== undefined) r.push(bar.item.children[i])
+        return r.sort(function(a, b) { return a.x - b.x })
+    }
+    function apart(b) {	// none on top of another, of the date or of the icons on the right
+        for (var i = 0; i < b.length; i++) if (b[i].x + b[i].width > (i + 1 < b.length ? b[i + 1].x : bar.item.rightX) || (i && b[i].x < bar.item.dateEnd)) return false
+        return true
+    }
+    Loader { id: bar; source: "Bar.qml" }
+    Timer {
+        interval: 300; repeat: true; running: true
+        onTriggered: {
+            step = step + 1
+            var want = WANT
+            if (step === 1) {
+                check(bar.status === Loader.Ready, "status bar loads")
+                if (!bar.item) { Qt.quit(); return }
+                var b = buttons()
+                check(b.length === want && b[0].visible && b[0].height === 72, "all buttons are there")
+                check(("" + b[0].children[0].source).indexOf("bar_") > 0 && b[0].children[0].status === Image.Ready, "the picture loads")
+                check(("" + b[0].children[1].color).indexOf("#1234") === 0, "the colour is one of the theme")
+                bar.item.voice = true
+            } else if (step === 2) {
+                var v = buttons()
+                check(v.length === want && v[0].x >= bar.item.dateEnd && apart(v), "with the voice button they stand beside each other")
+                v[0].children[2].clicked(null)
+                check(v[0].busy, "a tap is taken")
+                AppStatusbarModel.dayNightMode = false; AppStatusbarModel.getBuyer = 1
+                check(("" + v[0].children[1].color).indexOf("#1234") === 0, "the colour at night")
+                Qt.quit()
+            }
+        }
+    }
+}
+EOF2
+for theme in Eco3Day NewDay Genesis; do
+    # "date", "voiceBTN" and "rightList" with the spacing of the stock file: the patch counts these lines
+    cat > "$TMP/sbar/main.qml" <<EOF2
+import QtQuick 2.0
+import Stock 1.0
+Item {
+    id: root
+    width: 1920; height: 72
+    property bool voice: false
+    property real dateEnd: date.x + date.paintedWidth
+    property real rightX: rightList.x
+    property color stock: SttBar_ConstantModel.TextColor${theme}Normal
+    Text {
+        id:                     date
+        x: 1200; text: "27 Dec"
+    }
+    Item { id: voiceBTN; visible: root.voice; width: 80; height: 72
+        anchors.left: parent.left
+        anchors.leftMargin:         ST_DEVICE_WIDTH !== 1920 ? 788 : 1116
+    }
+    Item { id: rightList; x: 1600; width: 300; height: 72 }
+}
+EOF2
+    "$TMP/patcher" "$TMP/stock" "$TMP/out" "" "$TMP/sbar" "file://$UI" "$TMP/none" > "$TMP/log" 2>&1 || fail "$theme status bar: patcher"
+    for bar in "Statusbar_main.qml 2" "Statusbar_main_noev.qml 1"; do
+        rm -rf "$TMP/app"; mkdir -p "$TMP/app"; sed 's/ST_DEVICE_WIDTH/1920/g' "$TMP/out/${bar% *}" > "$TMP/app/Bar.qml"
+        sed "s/WANT/${bar#* }/" "$TMP/bar.qml" > "$TMP/app/main.qml"
+        show "$theme ${bar% *}" 7
+    done
+done
 echo "qml-load.sh: ALL PASS ($QML)"
