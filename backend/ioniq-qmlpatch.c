@@ -1269,7 +1269,50 @@ static char *patch_statusbar(char *src, const char *ui_base, int with_precond) {
         snprintf(c2, sizeof(c2), "SttBar_ConstantModel.TextColorGenesisNormal");
     }
 
-    char b1[4096], b2[4096], both[8192];
+    static const char opening[] =
+        "\n"
+        "    // MOD ioniqapp statusbar: the CarPlay button blinks while CarPlay is being opened, also over other apps\n"
+        "    SequentialAnimation {\n"
+        "        id: iqBarOpening\n"
+        "        property int phase: 0\n"
+        "        property bool on: phase > 0 && iqBarCarplay.visible\n"
+        "        running: on\n"
+        "        loops: Animation.Infinite\n"
+        "        onOnChanged: if (!on) iqBarCarplay.opacity = 1\n"
+        "        NumberAnimation { target: iqBarCarplay; property: \"opacity\"; to: 0.25; duration: 450 }\n"
+        "        NumberAnimation { target: iqBarCarplay; property: \"opacity\"; to: 1; duration: 450 }\n"
+        "    }\n"
+        "    Timer {\n"
+        "        id: iqBarOpeningTimer\n"
+        "        interval: iqBarOpening.phase > 0 ? 1000 : 2000\n"
+        "        repeat: true\n"
+        "        running: iqBarCarplay.visible\n"
+        "        property var asked: null\n"
+        "        property int age: 0\n"
+        "        onTriggered: {\n"
+        "            if (asked) {    // one at a time, given up after 5 rounds\n"
+        "                age = age + 1\n"
+        "                if (age < 5) return\n"
+        "                var old = asked\n"
+        "                asked = null\n"
+        "                iqBarOpening.phase = 0\n"
+        "                try { old.abort() } catch (e) {}\n"
+        "            }\n"
+        "            age = 0\n"
+        "            var xhr = new XMLHttpRequest()\n"
+        "            asked = xhr\n"
+        "            xhr.onreadystatechange = function() {\n"
+        "                if (xhr.readyState !== XMLHttpRequest.DONE || iqBarOpeningTimer.asked !== xhr) return\n"
+        "                iqBarOpeningTimer.asked = null\n"
+        "                var p = 0\n"
+        "                try { p = JSON.parse(xhr.responseText).opening || 0 } catch (e) {}\n"
+        "                iqBarOpening.phase = p\n"
+        "            }\n"
+        "            try { xhr.open(\"GET\", \"http://127.0.0.1:8787/api/carplay/opening\", true); xhr.send(null) } catch (e) { asked = null; iqBarOpening.phase = 0 }\n"
+        "        }\n"
+        "    }\n";
+
+    char b1[4096], b2[4096], both[12288];
     int n1 = snprintf(
         b1, sizeof(b1), btn_fmt,
         "Precond", "Precond",
@@ -1296,7 +1339,7 @@ static char *patch_statusbar(char *src, const char *ui_base, int with_precond) {
         free(src);
         return NULL;
     }
-    snprintf(both, sizeof(both), "%s%s", with_precond ? b1 : "", b2);
+    snprintf(both, sizeof(both), "%s%s%s", with_precond ? b1 : "", b2, opening);
     return replace_last_brace(src, both, 1, "Statusbar/main.qml");
 }
 
