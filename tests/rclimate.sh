@@ -422,4 +422,110 @@ case "$EV_GET" in
     *) fail "expected bridge ev-12v-soc b12=88 in ioniq-evpanel.sh get, got: $EV_GET" ;;
 esac
 
+# 13. Fixed RC_SEATS_HEAT=7 (Med) on normal Bluelink start without heating1/defrost (addioCable#113):
+#   Reset autoheat.conf so AH_VT1 uses the default 22 C threshold.
+rm -f "$BASE/autoheat.conf"
+/bin/sh "$BASE/bin/ioniq-rclimate.sh" set seats_heat=7 seats_vent=off vent_only=off recirc=stock min_min=15 max_min=15 >/dev/null
+
+#   (a) Normal winter Bluelink start (heating1=0, defrost=0, tempvalue=10 = 22.0 C, cold outside temp 8.0 C) -> arms Seat Heat Med (119 = 0x77)
+: > "$BASE/logs/remote-climate.log"
+rm -f "$RUNDIR/rclimate.idx" "$RUNDIR/rclimate.st" "$RUNDIR/rclimate.req"
+echo 10000 > "$IONIQAPP_NOW_FILE"
+cat > "$FEED" <<'EOF'
+[RSC] Remote Start URI[/evc/startFATC]
+[RSC] [REQUEST] Center Receive Data : airctrl[1], defrost[0], tempvalue[10], heating1[0], seatdrv[0], seatast[0], seatrl[0], seatrr[0]
+[Climate] EVRemoteServiceSendIG3Rly() TMU11 [03 9b][8] 10 10 00 00 00 03 10 00
+[Climate]DoorState[0]
+EOF
+IONIQAPP_SIM_TEMP_C=8.0 /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+grep -q 'TX \[4 162 8\] 255 255 255 255 119 255 255 255' "$BASE/logs/remote-climate.log" || fail "fixed seats_heat=7 did not arm Seat Heat Med (119) on cold normal Bluelink start (8.0 C, tempvalue=10)"
+
+#   (b) Hot summer normal start (26.0 C >= 22 C, heating1=0, defrost=0, tempvalue=10) -> seats NOT heated
+: > "$BASE/logs/remote-climate.log"
+rm -f "$RUNDIR/rclimate.idx" "$RUNDIR/rclimate.st" "$RUNDIR/rclimate.req"
+echo 10500 > "$IONIQAPP_NOW_FILE"
+cat > "$FEED" <<'EOF'
+[RSC] Remote Start URI[/evc/startFATC]
+[RSC] [REQUEST] Center Receive Data : airctrl[1], defrost[0], tempvalue[10], heating1[0], seatdrv[0], seatast[0], seatrl[0], seatrr[0]
+[Climate] EVRemoteServiceSendIG3Rly() TMU11 [03 9b][8] 10 10 00 00 00 03 10 00
+[Climate]DoorState[0]
+EOF
+IONIQAPP_SIM_TEMP_C=26.0 /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+if grep -q 'TX \[4 162 8\]' "$BASE/logs/remote-climate.log"; then
+    fail "fixed seats_heat=7 erroneously heated seats on hot summer start (26.0 C)"
+fi
+
+#   (c) Explicit LO cooling target (tempvalue=02 = 15.0 C LO, heating1=0, defrost=0) even when cold outside (8.0 C) -> seats NOT heated
+: > "$BASE/logs/remote-climate.log"
+rm -f "$RUNDIR/rclimate.idx" "$RUNDIR/rclimate.st" "$RUNDIR/rclimate.req"
+echo 11000 > "$IONIQAPP_NOW_FILE"
+cat > "$FEED" <<'EOF'
+[RSC] Remote Start URI[/evc/startFATC]
+[RSC] [REQUEST] Center Receive Data : airctrl[1], defrost[0], tempvalue[02], heating1[0], seatdrv[0], seatast[0], seatrl[0], seatrr[0]
+[Climate] EVRemoteServiceSendIG3Rly() TMU11 [03 9b][8] 10 02 00 00 00 03 10 00
+[Climate]DoorState[0]
+EOF
+IONIQAPP_SIM_TEMP_C=8.0 /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+if grep -q 'TX \[4 162 8\]' "$BASE/logs/remote-climate.log"; then
+    fail "fixed seats_heat=7 erroneously heated seats on explicit LO cooling target (tempvalue=02)"
+fi
+
+#   (d) Sleeping-car pre-IGN3 split: Center Receive Data arrives with CAN asleep (no temp), then DoorState[0] wakes at 8.0 C -> re-probes & arms Seat Heat Med (119)
+: > "$BASE/logs/remote-climate.log"
+rm -f "$RUNDIR/rclimate.idx" "$RUNDIR/rclimate.st" "$RUNDIR/rclimate.req"
+echo 11500 > "$IONIQAPP_NOW_FILE"
+cat > "$FEED" <<'EOF'
+[RSC] Remote Start URI[/evc/startFATC]
+[RSC] [REQUEST] Center Receive Data : airctrl[1], defrost[0], tempvalue[10], heating1[0], seatdrv[0], seatast[0], seatrl[0], seatrr[0]
+EOF
+IONIQAPP_SIM_TEMP_C=none /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+cat > "$FEED" <<'EOF'
+[Climate] EVRemoteServiceSendIG3Rly() TMU11 [03 9b][8] 10 10 00 00 00 03 10 00
+[Climate]DoorState[0]
+EOF
+IONIQAPP_SIM_TEMP_C=8.0 /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+grep -q 're-probing outside temperature after IGN3/MCAN wakeup' "$BASE/logs/remote-climate.log" || fail "fixed seats_heat=7 did not re-probe outside temp at DoorState[0]"
+grep -q 'TX \[4 162 8\] 255 255 255 255 119 255 255 255' "$BASE/logs/remote-climate.log" || fail "fixed seats_heat=7 did not arm Seat Heat Med (119) after DoorState[0] wakeup at 8.0 C"
+
+#   (e) CAN temp stays unavailable even at DoorState[0]: warm target (tempvalue=10 = 22.0 C >= 21.5 C) -> arms Seat Heat Med (119); LO cooling (tempvalue=02) -> seats left off
+: > "$BASE/logs/remote-climate.log"
+rm -f "$RUNDIR/rclimate.idx" "$RUNDIR/rclimate.st" "$RUNDIR/rclimate.req"
+echo 12000 > "$IONIQAPP_NOW_FILE"
+cat > "$FEED" <<'EOF'
+[RSC] Remote Start URI[/evc/startFATC]
+[RSC] [REQUEST] Center Receive Data : airctrl[1], defrost[0], tempvalue[10], heating1[0], seatdrv[0], seatast[0], seatrl[0], seatrr[0]
+[Climate] EVRemoteServiceSendIG3Rly() TMU11 [03 9b][8] 10 10 00 00 00 03 10 00
+[Climate]DoorState[0]
+EOF
+IONIQAPP_SIM_TEMP_C=none /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+grep -q 'TX \[4 162 8\] 255 255 255 255 119 255 255 255' "$BASE/logs/remote-climate.log" || fail "fixed seats_heat=7 did not arm Seat Heat Med (119) on warm target (tempvalue=10) when CAN temp unavailable"
+
+: > "$BASE/logs/remote-climate.log"
+rm -f "$RUNDIR/rclimate.idx" "$RUNDIR/rclimate.st" "$RUNDIR/rclimate.req"
+echo 12500 > "$IONIQAPP_NOW_FILE"
+cat > "$FEED" <<'EOF'
+[RSC] Remote Start URI[/evc/startFATC]
+[RSC] [REQUEST] Center Receive Data : airctrl[1], defrost[0], tempvalue[02], heating1[0], seatdrv[0], seatast[0], seatrl[0], seatrr[0]
+[Climate] EVRemoteServiceSendIG3Rly() TMU11 [03 9b][8] 10 02 00 00 00 03 10 00
+[Climate]DoorState[0]
+EOF
+IONIQAPP_SIM_TEMP_C=none /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+if grep -q 'TX \[4 162 8\]' "$BASE/logs/remote-climate.log"; then
+    fail "fixed seats_heat=7 erroneously heated seats on LO target (tempvalue=02) when CAN temp unavailable"
+fi
+
+#   (f) Mixed fixed seats_heat=7 + seats_vent=auto on cold normal start (8.0 C, tempvalue=10, heating1=0, defrost=0) -> arms Seat Heat Med (119)
+/bin/sh "$BASE/bin/ioniq-rclimate.sh" set seats_heat=7 seats_vent=auto vent_only=off recirc=stock >/dev/null
+: > "$BASE/logs/remote-climate.log"
+rm -f "$RUNDIR/rclimate.idx" "$RUNDIR/rclimate.st" "$RUNDIR/rclimate.req"
+echo 13000 > "$IONIQAPP_NOW_FILE"
+cat > "$FEED" <<'EOF'
+[RSC] Remote Start URI[/evc/startFATC]
+[RSC] [REQUEST] Center Receive Data : airctrl[1], defrost[0], tempvalue[10], heating1[0], seatdrv[0], seatast[0], seatrl[0], seatrr[0]
+[Climate] EVRemoteServiceSendIG3Rly() TMU11 [03 9b][8] 10 10 00 00 00 03 10 00
+[Climate]DoorState[0]
+EOF
+IONIQAPP_SIM_TEMP_C=8.0 /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+grep -q 'TX \[4 162 8\] 255 255 255 255 119 255 255 255' "$BASE/logs/remote-climate.log" || fail "mixed seats_heat=7 + seats_vent=auto did not arm Seat Heat Med (119) on cold normal start (8.0 C)"
+
 echo "rclimate + autoproj: ok"

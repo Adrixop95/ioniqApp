@@ -1213,6 +1213,8 @@ evaluate_remote_request() {
 
     REQ_NEED_TEMP=0
     if [ "$RC_SEATS_HEAT" = "auto" ] || [ "$RC_SEATS_VENT" = "auto" ] || \
+       { [ "$RC_SEATS_HEAT" != "off" ] && [ "$_is_heat_req" = "0" ] && \
+         { [ "$RC_VENT_ONLY" != "always" ] || [ "${df:-0}" != "0" ]; }; } || \
        { [ "$RC_VENT_ONLY" = "smart" ] && [ "$_is_heat_req" = "1" ]; }; then
         REQ_NEED_TEMP=1
         load_autoheat_thresholds
@@ -1303,8 +1305,16 @@ evaluate_remote_request() {
                         ;;
                 esac
             else
-                case "$RC_SEATS_VENT" in
-                    3|4|5)
+                case "$RC_SEATS_HEAT:$RC_SEATS_VENT" in
+                    6:*|7:*|8:*)
+                        if [ "$TEMP_X10" -lt $((AH_VT1 * 10)) ] && [ "$tv_num" -gt 10 ]; then
+                            SEAT_TARGET="$RC_SEATS_HEAT"
+                            [ "$NO_TX" = "0" ] && log_rc "SEATS: cool/winter remote climate (temp_x10=$TEMP_X10 < $((AH_VT1 * 10)), temp=0x${tv:-10}) -> arming front seat heating level $SEAT_TARGET"
+                        else
+                            [ "$NO_TX" = "0" ] && log_rc "SEATS: auto deadband / cooling target (temp_x10=$TEMP_X10, temp=0x${tv:-10}) -> seats left off"
+                        fi
+                        ;;
+                    *:3|*:4|*:5)
                         SEAT_TARGET="$RC_SEATS_VENT"
                         [ "$NO_TX" = "0" ] && log_rc "SEATS: warm remote climate -> arming front seat ventilation level $SEAT_TARGET"
                         ;;
@@ -1328,8 +1338,16 @@ evaluate_remote_request() {
                 esac
                 [ "$SEAT_TARGET" != "off" ] && [ "$NO_TX" = "0" ] && log_rc "SEATS: cold remote climate (no CAN temp) -> arming front seat heating level $SEAT_TARGET"
             else
-                case "$RC_SEATS_VENT" in
-                    3|4|5)
+                case "$RC_SEATS_HEAT:$RC_SEATS_VENT" in
+                    6:*|7:*|8:*)
+                        if [ "$_ev_src" != "request" ] && [ "$tv_num" -ge 15 ]; then
+                            SEAT_TARGET="$RC_SEATS_HEAT"
+                            [ "$NO_TX" = "0" ] && log_rc "SEATS: warm-target remote climate (no CAN temp, temp=0x${tv:-10}) -> arming front seat heating level $SEAT_TARGET"
+                        elif [ "$_ev_src" != "request" ]; then
+                            [ "$NO_TX" = "0" ] && log_rc "SEATS: remote climate (no CAN temp, heating/defrost=0, temp=0x${tv:-10}) -> seats left off"
+                        fi
+                        ;;
+                    *:3|*:4|*:5)
                         SEAT_TARGET="$RC_SEATS_VENT"
                         [ "$NO_TX" = "0" ] && log_rc "SEATS: cooling remote climate (no CAN temp) -> arming front seat ventilation level $SEAT_TARGET"
                         ;;
@@ -1350,12 +1368,43 @@ evaluate_remote_request() {
             [ "$NO_TX" = "0" ] && log_rc "SEATS: cold remote climate (heating1=$h defrost=$df) -> arming front seat heating level $SEAT_TARGET"
         fi
     else
-        if [ "$RC_SEATS_VENT" != "off" ]; then
-            SEAT_TARGET="$RC_SEATS_VENT"
-            [ "$NO_TX" = "0" ] && log_rc "SEATS: cooling/warm remote climate (temp=0x${tv:-10}) -> arming front seat ventilation level $SEAT_TARGET"
-        else
-            [ "$NO_TX" = "0" ] && log_rc "SEATS: remote climate without heating/defrost -> seats left off"
-        fi
+        case "$RC_SEATS_HEAT" in
+            6|7|8)
+                # Fixed seat heating on normal Bluelink starts without heating1/defrost:
+                # Bluelink target encoding is C = 14.0 + tv_num * 0.5 (0x06=17.0 C LO, 0x0a=19.0 C, 0x0f=21.5 C, 0x10=22.0 C).
+                if [ "$HAS_TEMP" = "1" ]; then
+                    if [ "$TEMP_X10" -lt $((AH_VT1 * 10)) ] && [ "$tv_num" -gt 10 ]; then
+                        SEAT_TARGET="$RC_SEATS_HEAT"
+                        [ "$NO_TX" = "0" ] && log_rc "SEATS: cool/winter remote climate (temp_x10=$TEMP_X10 < $((AH_VT1 * 10)), temp=0x${tv:-10}) -> arming front seat heating level $SEAT_TARGET"
+                    elif [ "$RC_SEATS_VENT" != "off" ]; then
+                        SEAT_TARGET="$RC_SEATS_VENT"
+                        [ "$NO_TX" = "0" ] && log_rc "SEATS: cooling/warm remote climate (temp_x10=$TEMP_X10, temp=0x${tv:-10}) -> arming front seat ventilation level $SEAT_TARGET"
+                    else
+                        [ "$NO_TX" = "0" ] && log_rc "SEATS: remote climate skipped fixed heat (temp_x10=$TEMP_X10, temp=0x${tv:-10}) -> seats left off"
+                    fi
+                elif [ "$_ev_src" != "request" ]; then
+                    if [ "$tv_num" -ge 15 ]; then
+                        SEAT_TARGET="$RC_SEATS_HEAT"
+                        [ "$NO_TX" = "0" ] && log_rc "SEATS: warm-target remote climate (no CAN temp, temp=0x${tv:-10}) -> arming front seat heating level $SEAT_TARGET"
+                    elif [ "$RC_SEATS_VENT" != "off" ]; then
+                        SEAT_TARGET="$RC_SEATS_VENT"
+                        [ "$NO_TX" = "0" ] && log_rc "SEATS: cooling remote climate (no CAN temp, temp=0x${tv:-10}) -> arming front seat ventilation level $SEAT_TARGET"
+                    else
+                        [ "$NO_TX" = "0" ] && log_rc "SEATS: remote climate (no CAN temp, temp=0x${tv:-10}) -> seats left off"
+                    fi
+                else
+                    [ "$NO_TX" = "0" ] && log_rc "SEATS: waiting for outside temp re-probe at DoorState[0] (no CAN temp yet, temp=0x${tv:-10})"
+                fi
+                ;;
+            *)
+                if [ "$RC_SEATS_VENT" != "off" ]; then
+                    SEAT_TARGET="$RC_SEATS_VENT"
+                    [ "$NO_TX" = "0" ] && log_rc "SEATS: cooling/warm remote climate (temp=0x${tv:-10}) -> arming front seat ventilation level $SEAT_TARGET"
+                else
+                    [ "$NO_TX" = "0" ] && log_rc "SEATS: remote climate without heating/defrost -> seats left off"
+                fi
+                ;;
+        esac
     fi
 
     if [ "$SEAT_TARGET" != "off" ] || [ "$WANT_WHEEL" = "1" ] || [ "$HVAC_OVERRIDE_WANT" != "none" ]; then
