@@ -732,7 +732,8 @@ if [ -d "$RW_IQ/logs" ]; then
         [ -f "$lf" ] || continue
         redact_bg "$lf" "$STAGE/logs/$(basename "$lf")" 204800
     done
-    _newest_can=$(ls -t "$RW_IQ/logs/can"/*.txt 2>/dev/null | head -n 1 || true)
+    _newest_can=$(ls -t "$RW_IQ/logs/can"/*.txt 2>/dev/null | grep -v -- '-can1\.txt$' | head -n 1 || true)
+    [ -n "$_newest_can" ] || _newest_can=$(ls -t "$RW_IQ/logs/can"/*.txt 2>/dev/null | head -n 1 || true)
     if [ -n "$_newest_can" ] && [ -f "$_newest_can" ]; then
         redact_bg "$_newest_can" "$STAGE/logs/latest-can-capture-tail.txt" 65536
     fi
