@@ -33,6 +33,11 @@ grep -q 'keepalive 1 to port 5020' "$tmp/usb/ioniqApp-bugreport.txt" || fail "no
 tar -tzf "$tmp/usb/ioniqApp-logs.tar.gz" | grep -q '01-summary.txt' || fail "archive has no summary"
 [ -s "$tmp/usb/IONIQAPP-LOGS-READY.txt" ] || fail "no READY file"
 no_temp_files
+# With addioCable's report still to come, the READY file must not say that the stick can go.
+grep -q '^You can safely unplug' "$tmp/usb/IONIQAPP-LOGS-READY.txt" || fail "READY file without the last line"
+COLLECT_MORE_FOLLOWS=1 sh "$tmp/collect_logs.sh" "$tmp/usb" > /dev/null 2>&1 || fail "first of two reports"
+grep -q '^Do NOT unplug' "$tmp/usb/IONIQAPP-LOGS-READY.txt" || fail "READY file of the first of two reports"
+if grep -q 'safely unplug' "$tmp/usb/IONIQAPP-LOGS-READY.txt"; then fail "unplug too early"; fi
 
 # 2. SIGTERM (ioniqappd's timeout) ends the run and leaves the earlier report alone.
 rm -f "$tmp/usb/IONIQAPP-LOGS-READY.txt"
