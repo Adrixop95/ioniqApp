@@ -779,26 +779,74 @@ if [ "$DO_DEPLOY" = "1" ]; then
         log "seeded /rw_data/lan/authorized_keys from stick"
     fi
 
-    # Install systemd boot unit only if missing or changed (remounts / back to ro right after!)
-    NEED_SVC=0
-    if [ ! -f /etc/systemd/system/ioniqapp.service ] || [ ! -L /etc/systemd/system/multi-user.target.wants/ioniqapp.service ]; then
-        NEED_SVC=1
-    elif ! cmp -s "$usb_root/ioniqapp/systemd/ioniqapp.service" /etc/systemd/system/ioniqapp.service 2>/dev/null; then
-        NEED_SVC=1
-    fi
-    if [ "$NEED_SVC" = "1" ]; then
-        mount -o remount,rw / 2>/dev/null || true
-        mkdir -p /etc/systemd/system/multi-user.target.wants
-        cp -f "$usb_root/ioniqapp/systemd/ioniqapp.service" /etc/systemd/system/ioniqapp.service
-        chmod 644 /etc/systemd/system/ioniqapp.service 2>/dev/null || true
-        command -v chsmack >/dev/null 2>&1 && chsmack -a '_' /etc/systemd/system/ioniqapp.service 2>/dev/null || true
-        ln -sf ../ioniqapp.service /etc/systemd/system/multi-user.target.wants/ioniqapp.service
-        systemctl daemon-reload 2>/dev/null || true
+    # Install systemd boot unit only if missing or changed (remounts / back to ro right after!).
+    # Retries up to 5 times in case / is transiently busy or ro during early-boot AIO USB inserts.
+    install_systemd_service() {
+        _svc_src=$1
+        _svc_dir=${IONIQ_TEST_SVC_DIR:-/etc/systemd/system}
+        _svc_dst="$_svc_dir/ioniqapp.service"
+        _svc_wants="$_svc_dir/multi-user.target.wants"
+        _svc_link="$_svc_wants/ioniqapp.service"
+        _svc_sleep=${IONIQ_TEST_SVC_SLEEP:-1}
+
+        if [ -f "$_svc_dst" ] && [ -L "$_svc_link" ] && cmp -s "$_svc_src" "$_svc_dst" 2>/dev/null; then
+            log "ioniqapp.service already up to date"
+            return 0
+        fi
+
+        _svc_ok=0
+        _svc_try=0
+        while [ "$_svc_try" -lt 5 ]; do
+            _svc_try=$((_svc_try + 1))
+            if [ -z "${IONIQ_TEST_SVC_DIR:-}" ]; then
+                mount -o remount,rw / 2>/dev/null || "$BB" mount -o remount,rw / 2>/dev/null || true
+            elif [ -n "${IONIQ_TEST_REMOUNT_CMD:-}" ]; then
+                "$IONIQ_TEST_REMOUNT_CMD" rw "$_svc_try" || true
+            fi
+            _svc_tmp="$_svc_dst.new.$$"
+            if mkdir -p "$_svc_wants" 2>/dev/null && \
+               cp -f "$_svc_src" "$_svc_tmp" 2>/dev/null && \
+               chmod 644 "$_svc_tmp" 2>/dev/null && \
+               { ! command -v chsmack >/dev/null 2>&1 || chsmack -a '_' "$_svc_tmp" 2>/dev/null || true; } && \
+               { usb_fsync "$_svc_tmp"; mv -f "$_svc_tmp" "$_svc_dst" 2>/dev/null; } && \
+               ln -sf ../ioniqapp.service "$_svc_link" 2>/dev/null && \
+               cmp -s "$_svc_src" "$_svc_dst" 2>/dev/null && \
+               [ -L "$_svc_link" ]; then
+                usb_fsync "$_svc_dst" "$_svc_dir" "$_svc_wants"
+                _svc_ok=1
+                break
+            fi
+            rm -f "$_svc_tmp" 2>/dev/null || true
+            log "WARN: ioniqapp.service install attempt $_svc_try/5 failed - retrying"
+            [ "$_svc_try" -lt 5 ] && [ "$_svc_sleep" != "0" ] && sleep "$_svc_sleep"
+        done
+
+        if [ "$_svc_ok" = "1" ]; then
+            if [ -z "${IONIQ_TEST_SVC_DIR:-}" ]; then
+                systemctl daemon-reload 2>/dev/null || true
+            fi
+            "$BB" sync 2>/dev/null || sync 2>/dev/null || true
+            if [ -z "${IONIQ_TEST_SVC_DIR:-}" ]; then
+                mount -o remount,ro / 2>/dev/null || "$BB" mount -o remount,ro / 2>/dev/null || true
+            elif [ -n "${IONIQ_TEST_REMOUNT_CMD:-}" ]; then
+                "$IONIQ_TEST_REMOUNT_CMD" ro "$_svc_try" || true
+            fi
+            log "installed/updated ioniqapp.service (attempt $_svc_try/5, verified)"
+            return 0
+        fi
+
         "$BB" sync 2>/dev/null || sync 2>/dev/null || true
-        mount -o remount,ro / 2>/dev/null || true
-        log "installed/updated ioniqapp.service"
-    else
-        log "ioniqapp.service already up to date"
+        if [ -z "${IONIQ_TEST_SVC_DIR:-}" ]; then
+            mount -o remount,ro / 2>/dev/null || "$BB" mount -o remount,ro / 2>/dev/null || true
+        elif [ -n "${IONIQ_TEST_REMOUNT_CMD:-}" ]; then
+            "$IONIQ_TEST_REMOUNT_CMD" ro "$_svc_try" || true
+        fi
+        log "ERROR: failed to persist ioniqapp.service after 5 attempts (rootfs rw remount or write failed)"
+        return 1
+    }
+    SVC_INSTALLED=0
+    if install_systemd_service "$usb_root/ioniqapp/systemd/ioniqapp.service"; then
+        SVC_INSTALLED=1
     fi
 
     CARPLAY_DEPLOYING=0
@@ -814,7 +862,11 @@ if [ "$DO_DEPLOY" = "1" ]; then
 
     if [ "$CARPLAY_DEPLOYING" = "1" ]; then
         # Hand over to addioCable deploy + reboot (addioCable arms unified `collect` after deploy completes).
-        log "DONE: IONIQ Tools staged & ioniqapp.service enabled; handing over to addioCable deploy + reboot"
+        if [ "$SVC_INSTALLED" = "1" ]; then
+            log "DONE: IONIQ Tools staged & ioniqapp.service enabled; handing over to addioCable deploy + reboot"
+        else
+            log "WARN: IONIQ Tools staged but ioniqapp.service persistence failed; handing over to addioCable deploy + reboot"
+        fi
         "$BB" sync 2>/dev/null || sync 2>/dev/null || true
         if chain_next; then
             exit 0
