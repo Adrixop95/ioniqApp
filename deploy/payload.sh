@@ -726,6 +726,7 @@ if [ "$DO_DEPLOY" = "1" ]; then
     rm -rf "$QML_TMP" 2>/dev/null || true
     if [ "$COPY_OK" != "1" ]; then
         log "ERROR: file copy failed - keeping marker intact"
+        wait "${_notice_pid:-}" 2>/dev/null || true
         notify_popup "$(resolve_preinstall_tools_name) - Not Installed" "Copying the files failed (see IONIQAPP-INSTALL.log). Plug the USB stick in again to retry."
         [ "$WAS_INSTALLED" = "1" ] && /bin/sh /rw_data/ioniqapp/bin/ioniqapp-boot.sh start 2>/dev/null || true
         exit 1
@@ -826,6 +827,7 @@ if [ "$DO_DEPLOY" = "1" ]; then
         log "$_skip_msg"
         printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo 0)" "$_skip_msg" >> "$usb_root/INSTALL.log" 2>/dev/null || true
         usb_fsync "$LOG" "$usb_root/INSTALL.log" "$usb_root/deploy-all.done" "$usb_root"
+        wait "${_notice_pid:-}" 2>/dev/null || true
         notify_popup "$_INST_TOOLS - Installed" "$_INST_TOOLS started live; wireless CarPlay/AA skipped (preflight refused — see INSTALL.log)."
         exit 0
     fi
@@ -848,6 +850,7 @@ if [ "$DO_DEPLOY" = "1" ]; then
     log "daemon health: $health"
     pkill -x AppHomeScreen 2>/dev/null || true
     pkill -x Statusbar 2>/dev/null || true
+    wait "${_notice_pid:-}" 2>/dev/null || true
     notify_popup "$_INST_TOOLS - Installed" "$_INST_APP & Terminal installed live! Unplug USB stick and swipe to last Home page."
     log "DONE: IONIQ Tools installed & Home Screen reloaded (no reboot needed; collect-ioniqapp armed)"
     cat /tmp/ioniqapp-boot.log >> "$LOG" 2>/dev/null || true
