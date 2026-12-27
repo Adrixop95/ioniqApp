@@ -231,6 +231,7 @@ Item {
                 p.seconds = 59
             } else if (step === 4) {
                 check(!p.shown, "closes after a minute")
+                p.took({ opening: 0, stage: 3 })
                 p.homeGone = true; p.homeGone = false; p.closed = false
                 p.took({ opening: 3, stage: 0 }); check(p.shown && p.seconds === 0, "CarPlay broke off again")
                 p.closeByDriver(); p.took({ opening: 3, stage: 1 }); check(!p.shown, "the driver closed it")

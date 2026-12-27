@@ -103,7 +103,12 @@ Item {
 
     Timer { id: tapDelay; interval: 600 }
     Timer { id: linger; interval: 2500 }
-    Timer { id: hold; interval: 15000 }     // closed: what the car still does for the same drop does not open it again
+    Timer {
+        // closed: what the car still does for the same drop does not open it again; once the
+        // window expires while away from Home (e.g. back in CarPlay), arm recovery for future drops
+        id: hold; interval: 15000
+        onTriggered: if (page.homeGone) { page.phase = 0; page.closed = false }
+    }
     Timer {
         // The backend notes the tap and opens the projection as soon as it is ready
         id: noteDelay; interval: 1500
