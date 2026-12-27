@@ -4,6 +4,34 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.39] — 2026-12-27 — Blinking Status Bar CarPlay Indicator, Non-Blocking Home Connection Pill with Drop Recovery, Scrollable Settings Pane & Reliable Service Persistence (`#77`, `#79`)
+
+- **Blinking CarPlay icon in the Status Bar while CarPlay opens (`#79`, contributed by `@Adrixop95`):**
+  - The CarPlay shortcut in the top Status Bar now gently blinks while CarPlay is opening — even if you are viewing Radio, Maps, or Climate — so you can always see at a glance that your phone is connecting without covering the screen.
+- **Subtle, non-blocking bottom Home pill with early-tap memory & automatic mid-drive drop recovery (`#77`, contributed by `@Adrixop95`, refined to non-blocking pill):**
+  - If you tap the **Apple CarPlay** or **Android Auto** tile on Home while your phone is still connecting, a compact translucent pill appears near the bottom of Home showing live progress (in all 9 languages) and a small **×** button to cancel, while leaving the rest of the Home screen completely visible and touchable — and automatically opens projection as soon as the phone is ready.
+  - If an active wireless CarPlay session drops mid-drive and returns you to Home, the bottom pill appears and automatically brings CarPlay back as soon as the link recovers (unless you dismiss it with **×** or switch to another screen).
+  - During normal background cold-boot startup (without tapping), Home stays untouched and only the Status Bar CarPlay icon blinks. On standalone IONIQ Tools cars without `addioCable`, both Home and Status Bar automatically stop polling after a single check.
+- **Reliable `ioniqapp.service` install on All-in-One / early-boot USB inserts:**
+  - USB install now retries mounting `/` read-write and writing `ioniqapp.service` up to 5 times with `fsync` and explicit content + symlink verification before remounting read-only, fixing cases where `ioniqapp.service` disappeared on early-boot All-in-One installs.
+- **Scrollable *App Preferences* panel in Settings:**
+  - The right-hand *App Preferences* panel in **IONIQ Control -> Settings** now scrolls smoothly with a subtle scrollbar indicator so the **Auto / Hyundai / Kia** theme buttons and tip are never clipped at the bottom.
+
+<details>
+<summary>Technical details</summary>
+
+- `ui/IoniqOpening.qml`, `backend/ioniqappd.c`, `backend/ioniqapp-ctl.sh`, `backend/ioniq-autoproj.sh`, `backend/ioniq-qmlpatch.c`, `patch/patch_qml.py`, `tests/qml-load.sh`, `tests/qmlpatch-addons.sh`, `tests/home-wait.sh` (`#77`, `#79`):
+  - Renders `ui/IoniqOpening.qml` as a compact translucent bottom pill (`objectName: "openingPill"`, zero full-screen `#000000` cover or full-screen `MouseArea`) shown strictly on early projection tile taps (`tapId === 8 || tapId === 9` after 600 ms) or mid-drive CarPlay break-off (`phase === 3`), keeping untapped cold-boot phases (`1`/`2`) hidden on Home while `iqBarOpening` in `Statusbar_main.qml` blinks `iqBarCarplay`.
+  - Adds `"installed":true/false` (`access("/rw_data/om/iap2", F_OK) == 0 || access("/run/iap2bt", F_OK) == 0`) to zero-fork `GET /api/carplay/opening` in `backend/ioniqappd.c`; both `IoniqOpening.qml` and `iqBarOpeningTimer` set `bridgeInstalled = false` and stop polling when `installed === false`.
+  - Aligns `Statusbar_main.qml` / `Statusbar_main_noev.qml` output between `backend/ioniq-qmlpatch.c` and `patch/patch_qml.py` to 100% byte-for-byte parity (verified in `tests/qmlpatch-addons.sh`).
+- `deploy/payload.sh`, `tests/payload-sums.sh`:
+  - Extracts `install_systemd_service()` with 5-attempt `remount,rw` retry, atomic `.new.$$` copy, `chmod 644`, `chsmack -a '_'`, `usb_fsync`, `mv -f`, `ln -sf ../ioniqapp.service`, `cmp -s` + `[ -L ... ]` verification, `systemctl daemon-reload`, `sync`, and `remount,ro` + BusyBox `1.23.2`-safe regression cases (`8a`–`8c`).
+- `ui/IoniqControlApp.qml`:
+  - Wraps the Settings `App Preferences` right pane `Column` in a clipped `Flickable` (`boundsBehavior: Flickable.StopAtBounds`, `interactive: contentHeight > height`) with an overflow scrollbar indicator.
+</details>
+
+---
+
 ## [v2.8.38] — 2026-12-27 — Clean "Loading…" Startup Cover in IONIQ Control, Compact USB Install Pop-up Title & IONIQ 5 (`260820`) Verification (`#78`)
 
 - **No more flashing wrong switches or English text when opening IONIQ Control (`#78`, contributed by `@Adrixop95`):**
