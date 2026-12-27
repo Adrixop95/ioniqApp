@@ -4,6 +4,23 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.36] — 2026-12-27 — Home Screen "Connecting to the Phone…" Status Pill on Early Projection Taps (`#68`)
+
+- **Clear on-screen feedback when tapping CarPlay / Android Auto too early on the Home screen (`#68`, contributed by `@Adrixop95`):**
+  - If you tap **Phone Projection**, **Apple CarPlay**, or **Android Auto** right after starting the car while your phone is still handshaking over Bluetooth / Wi-Fi, a subtle animated status pill now appears at the bottom of the Home screen in all **9 languages** (*"Connecting to the phone…"* / *"CarPlay is starting…"*), so you know the car heard your tap instead of wondering whether to tap again.
+  - The pill never blocks touches, disappears automatically as soon as CarPlay / another screen opens (or when you tap another Home icon), and only activates for the stock **Android Auto** and **Apple CarPlay / Phone Projection** tiles — never for folders or unrelated Home icons.
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniq-qmlpatch.c`, `patch/patch_qml.py`, `backend/ioniqappd.c`, `backend/ioniqapp-ctl.sh`, `backend/lang_*.txt`, `tests/home-wait.sh`, `tests/qmlpatch-addons.sh` (`#68`):
+  - Injects a non-interactive bottom pill (`id: ioniqWait`, `z: 9998`, strict ES5 Qt 5.4 QML, `loader_block` widened to `16384` B) into `QHMI_HomeScreenMain_Advanced.qml` across all 3 Gen5W_L themes (`eco3.0`, `new2.0`, `genesis`) with byte-identical C and Python patchers.
+  - `ioniqWait.tapped(_itemID)` clears any prior pill/timer and gates polling strictly to disassembly-verified `AppHomeModel` constants **`_itemID === 8`** (`ITEM_ID_ANDROID_AUTO`, `0x71dac3`/`0x763e7e`) and **`_itemID === 9`** (`ITEM_ID_APPLE_CARPLAY` / `ITEM_ID_PROJECTION`, `0x71dc72`/`0x763e88`), avoiding unnecessary `/api/carplay/wait` CGI spawns or false pills on folders/other icons.
+  - Adds `GET /api/carplay/wait` in `ioniqappd.c` and `cmd_carplay_wait()` in `ioniqapp-ctl.sh` parsing `/run/iap2bt/state` via BusyBox-safe `ENVIRON["WAIT_IDLE"] awk` (`<= 45 s` connecting / `<= 120 s` starting) with localized `home_wait_connecting` / `home_wait_starting` strings across all 9 languages (`de, en, es, fr, it, pl, sk, sv, tr`).
+</details>
+
+---
+
 ## [v2.8.35] — 2026-12-27 — Optional Star (★) Toggle Back to Home, Early-Tap CarPlay Auto-Open, Safer Wireless Mode Confirmation & On-Screen USB Install Progress (`#57`, `#63`–`#67`, `#69`–`#71`)
 
 - **Optional 2nd Star (★) button press returns to Home (`#57`, `#69`, contributed by `@Adrixop95`):**
