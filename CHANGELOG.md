@@ -4,6 +4,32 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.37] — 2026-12-27 — Race-Free Star (★) Toggle Back to Home, Faster Parallel Boot, Boot-Timing & Instant Diagnostic Summary (`#72`–`#76`)
+
+- **Rock-solid Star (★) toggle back to Home even when stock ★ is assigned to Home or CarPlay (`#72`, contributed by `@Adrixop95`):**
+  - When **Press Star (★) Again for Home** is enabled, IONIQ Tools now remembers which screen was open right before you pressed ★ — so even if the car's own stock ★ action switches screens a split-second earlier, a second press cleanly returns to Home instead of bouncing back into CarPlay / Android Auto.
+- **Faster cold boot & sub-second startup timing in boot logs (`#73`, `#74`, contributed by `@Adrixop95`):**
+  - Brand and vehicle-language detection now runs in parallel with the QML bind-mounts during early boot (shaving ~1–2 s off startup before the Hyundai launcher continues), and every line in `ioniqapp-boot.log` now records exact kernel uptime plus total startup duration.
+- **Instant "Problems found" summary at the very top of bug reports (`#75`, contributed by `@Adrixop95`):**
+  - `ioniqApp-bugreport.txt` now opens with a concise **Problems found** checklist highlighting known issues (missing or refused QML mounts, self-heal rollback, stopped daemons, full `/rw_data` storage, refused USB installs, or missing `addioCable`) — fully privacy-redacted — so troubleshooting takes seconds instead of scrolling through raw logs.
+- **Automated Qt 5 verification of the patched Status Bar across all 3 themes (`#76`, contributed by `@Adrixop95`):**
+  - Every build now loads the patched **Status Bar** (both EV and non-EV layouts, day & night colors, icons, spacing, and taps) in real Qt 5 (`qmlscene`) across all three Hyundai/Kia/Genesis themes.
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniq-starkey.sh`, `tests/starkey.sh` (`#72`):
+  - When `star_toggle` is active, spawns a session `dbus-monitor` watching `com.lge.avn.appmanager.info.front_drawing_application` and atomically records `<cur> <prev> <uptime_cs>` into `$RUNDIR/starkey.front` (`now_cs()` strips leading zeros via `${_cf#0}`); `front_before_press()` uses `<prev>` when the transition occurred `< 1.0 s` before the ★ press is processed, and cleans up the monitor process group on exit.
+- `systemd/ioniqapp-boot.sh`, `tests/boot-guard.sh` (`#73`, `#74`):
+  - Runs `run_detect_and_sync` inside a background subshell concurrently with QML bind-mounts (atomic `save_setting()` keeps `VEHICLE=` safe for concurrent `has_ev_features` reads) and joins via `wait "$_detect_bg"` before `run_addons start` and Tier-1 watchers; adds zero-fork `uptime_s()` (`read -r _up _up_rest < /proc/uptime`), `[HH:MM:SS up X.XX]` boot log prefixes, and BusyBox-safe `ENVIRON` `awk` `log_took()` duration reporting.
+- `backend/collect_logs.sh`, `tests/logs-export.sh` (`#75`):
+  - Prepends `00-problems.txt` (`== Problems found ==`) passed through `redact_stream` checking install state, Home QML bind-mounts, `ioniqappd`/`ioniqtermd` liveness, required UI assets, boot-log `SELF-HEAL`/`REFUSED`/`WARN`/`ERROR` lines (compatible with `#74` uptime timestamps), last `IONIQAPP-INSTALL.log` outcome, `>= 98%` `/rw_data` usage, and `addioCable` presence.
+- `tests/qml-load.sh` (`#76`):
+  - Extends headless Qt 5 `qmlscene` runtime verification (`QML_LOAD_REQUIRED=1` in CI) to test patched `Statusbar_main.qml` (2 buttons) and `Statusbar_main_noev.qml` (1 button) across `Eco3Day`, `NewDay`, and `Genesis` day/night palettes with real `gen_bar_icons.py` assets and zero proprietary firmware files.
+</details>
+
+---
+
 ## [v2.8.36] — 2026-12-27 — Home Screen "Connecting to the Phone…" Status Pill on Early Projection Taps (`#68`)
 
 - **Clear on-screen feedback when tapping CarPlay / Android Auto too early on the Home screen (`#68`, contributed by `@Adrixop95`):**
