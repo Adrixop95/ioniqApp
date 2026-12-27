@@ -12,7 +12,11 @@
 #     entire ignition cycle.
 #   - Zero background processes when disabled.
 #
-# Usage: ioniq-autoproj.sh {on|off|state|watcher_state|watch|trip_once|restart|stop}
+# open_when_ready is separate from the setting: the driver pressed a CarPlay button (status bar, Star, IONIQ
+# Control) before the phone was connected, so the projection opens once when it is, unless the driver went
+# to another screen in the meantime.
+#
+# Usage: ioniq-autoproj.sh {on|off|state|watcher_state|watch|trip_once|open_when_ready|restart|stop}
 set -u
 
 PATH=${PATH:-/usr/bin:/bin}:/usr/sbin:/sbin:/usr/bin:/bin
@@ -35,6 +39,8 @@ mkdir -p "$LOGDIR" "$RUNDIR" 2>/dev/null || { LOGDIR=/tmp; RUNDIR=/tmp; }
 FLAG="$BASE/auto_projection"
 LOG="$LOGDIR/autoproj.log"
 PGF="$RUNDIR/autoproj.pgid"
+WAITF="$RUNDIR/autoproj.wait"
+WAIT_STEPS=${IONIQ_AUTOPROJ_WAIT_STEPS:-40}
 
 smack_open() {
     command -v chsmack >/dev/null 2>&1 && chsmack -a '_' "$@" 2>/dev/null || true
@@ -326,6 +332,51 @@ auto_foreground_for_trip() {
     return 0
 }
 
+front_app() {
+    ask_appmgr_i32 ask_drawing_application int32:1 || ask_appmgr_i32 ask_appmanager_application int32:1
+}
+
+# About a minute (40 steps of 1.5 s). A second press while it waits changes nothing.
+open_when_ready() {
+    if [ -s "$WAITF" ] && kill -0 "$(cat "$WAITF" 2>/dev/null)" 2>/dev/null; then return 0; fi
+    load_session_bus || return 1
+    _from=$(front_app) || return 1
+    echo $$ > "$WAITF"
+    trap 'rm -f "$WAITF"' EXIT
+    trap 'exit 0' TERM INT
+    log_ap "[button] phone not connected yet -> waiting to open it (from app $_from)"
+    _step=0; _away=0
+    while [ "$_step" -lt "$WAIT_STEPS" ]; do
+        _step=$((_step + 1))
+        sleep_poll
+        _fr=$(front_app) || continue
+        case "$_fr" in 110|111) log_ap "[button] projection is already open (app $_fr)"; return 0 ;; esac
+        # The car's own Star function can go to Home at the same press
+        [ "$_fr" = "11" ] && [ "$_step" -le 2 ] && _from=11
+        # Never opened over another screen. It has to stay for 4 checks, in case our own pop-up counts as one
+        if [ "$_fr" != "$_from" ]; then
+            _away=$((_away + 1))
+            [ "$_away" -ge 4 ] || continue
+            log_ap "[button] the driver went from app $_from to $_fr -> not opened"
+            return 0
+        fi
+        _away=0
+        if cp_session_ready; then _app=110; _rsn=41
+        elif aa_session_ready; then _app=111; _rsn=42
+        else continue; fi
+        sleep_settle
+        [ "$(front_app)" = "$_from" ] || continue
+        if [ "$_app" = "110" ]; then cp_session_ready || continue; else aa_session_ready || continue; fi
+        "$DBUS_SEND" --session --print-reply --reply-timeout=2500 \
+            --dest=com.lge.hyundai.avn.appmanager /transition \
+            com.lge.avn.appmanager.screentransition.request \
+            int32:304 "int32:$_app" "int32:$_rsn" int32:1 int32:0 >/dev/null 2>&1 || true
+        log_ap "[button] opened app $_app, $_step checks after the press"
+        return 0
+    done
+    log_ap "[button] nothing connected in time -> not opened"
+}
+
 start_watcher() {
     is_enabled || { stop_watcher; return 0; }
     is_running && return 0
@@ -377,6 +428,9 @@ case "${1:-state}" in
         ;;
     stop)
         stop_watcher
+        ;;
+    open_when_ready)
+        open_when_ready
         ;;
     trip_once)
         is_enabled || exit 0

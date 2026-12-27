@@ -357,4 +357,33 @@ sh "$SCRIPT" trip_once boot
 [ "$(wc -l < "$CASE_DIR/dbus/transitions.log" | tr -d ' ')" = "1" ] || fail "case6: must NOT re-open CarPlay when driver manually returned to Home!"
 grep -q 'driver returned to Home while cp stayed active -> standing down' "$CASE_DIR/base/logs/autoproj.log" || fail "case6: missing manual Home stand-down log"
 
+# ---- Cases 7-12: a CarPlay button pressed before the phone is connected opens the projection once it is ----
+wait_case() {  # name, screens as printf text; the auto-open setting is off
+    run_case "$1"; rm -f "$CASE_DIR/base/auto_projection"
+    # shellcheck disable=SC2059
+    printf "$2" > "$CASE_DIR/dbus/draw_seq"
+    PATH="$MOCKBIN:$PATH" DBUS_SESSION_BUS_ADDRESS="unix:abstract=/tmp/dbus-mock" MOCK_DBUS_DIR="$CASE_DIR/dbus" \
+        MOCK_IAP2_STATE="$CASE_DIR/iap2.state" IONIQAPP_IAP2_STATE="$CASE_DIR/iap2.state" \
+        IONIQAPP_BASE="$CASE_DIR/base" IONIQAPP_RUNDIR="$CASE_DIR/run" IONIQAPP_AA_ACTIVE="$CASE_DIR/aa.active" IONIQAPP_TCP_PROC="$CASE_DIR/tcp" \
+        IONIQ_AUTOPROJ_POLL_SLEEP=0.01 IONIQ_AUTOPROJ_SETTLE_SLEEP=0.01 IONIQ_AUTOPROJ_WAIT_STEPS=8 sh "$SCRIPT" open_when_ready
+    WAIT_LOG="$CASE_DIR/base/logs/autoproj.log"
+    [ ! -e "$CASE_DIR/run/autoproj.wait" ] || fail "$1: the wait file is left behind"
+}
+opened() { [ "$(cat "$CASE_DIR/dbus/transitions.log" 2>/dev/null || true)" = "$2" ] || fail "$1: expected '$2', got '$(cat "$CASE_DIR/dbus/transitions.log" 2>/dev/null)'"; }
+connects() {  # name: the phone connects at the 3rd check
+    mkdir -p "$TMP/$1/dbus"; printf '0\n0\n1\n' > "$TMP/$1/dbus/cp_en_seq"; printf '44.6 tunnel_start\n' > "$TMP/$1/iap2.state"
+}
+connects case7; wait_case case7 '32\n'
+opened case7 'int32:304 int32:110 int32:41 int32:1 int32:0'
+connects case8; wait_case case8 '32\n32\n32\n1\n'		# the driver opened another screen
+opened case8 ''; grep -q 'went from app 32 to 1 -> not opened' "$WAIT_LOG" || fail "case8: log"
+connects case9; wait_case case9 '32\n11\n'			# the car's own Star function went to Home
+opened case9 'int32:304 int32:110 int32:41 int32:1 int32:0'
+connects case12; wait_case case12 '32\n250\n250\n32\n'	# a short pop-up is not another screen
+opened case12 'int32:304 int32:110 int32:41 int32:1 int32:0'
+wait_case case10 '11\n'					# no phone comes
+opened case10 ''; grep -q 'nothing connected in time' "$WAIT_LOG" || fail "case10: log"
+connects case11; wait_case case11 '11\n110\n'		# it opened by itself
+opened case11 ''; grep -q 'already open (app 110)' "$WAIT_LOG" || fail "case11: log"
+
 echo "autoproj.sh tests: ALL PASSED"
