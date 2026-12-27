@@ -677,6 +677,10 @@ var strings = {
     "No reminder.": "Hatırlatma yok.",
     "Reminds you once a day when fewer km than this are left.": "Kalan km bu değerin altına düşünce günde bir kez hatırlatır.",
     "The car sends this distance only when it starts, so it can take one drive to appear.": "Araç bu mesafeyi yalnızca çalışırken bir kez gönderir, bu yüzden görünmesi bir yolculuk sürebilir.",
+    "Press Star (★) Again for Home": "Ana ekran için Yıldıza (★) tekrar bas",
+    "Enabled — a second press leaves IONIQ Control or CarPlay / AA": "Etkin — ikinci basış IONIQ Control veya CarPlay / AA ekranından çıkar",
+    "Disabled — the button only opens its screen": "Devre dışı — tuş yalnızca kendi ekranını açar",
+    "Works with ★ buttons set to App or CarPlay / AA. If that screen is already open, the button goes back to Home.": "App veya CarPlay / AA olarak ayarlanan ★ tuşlarıyla çalışır. O ekran zaten açıksa tuş ana ekrana döner.",
     "Tap again": "Tekrar dokunun",
     "Android Auto only: an iPhone will not start CarPlay. Tap again to save.": "Yalnızca Android Auto: iPhone CarPlay başlatmaz. Kaydetmek için tekrar dokunun.",
     "CarPlay only: an Android phone will not start Android Auto. Tap again to save.": "Yalnızca CarPlay: Android telefon Android Auto başlatmaz. Kaydetmek için tekrar dokunun."

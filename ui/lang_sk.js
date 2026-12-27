@@ -677,6 +677,10 @@ var strings = {
     "No reminder.": "Bez pripomienky.",
     "Reminds you once a day when fewer km than this are left.": "Pripomenie raz denne, keď zostáva menej km ako zvolená hodnota.",
     "The car sends this distance only when it starts, so it can take one drive to appear.": "Auto posiela túto vzdialenosť iba pri štarte, takže sa môže zobraziť až po jednej jazde.",
+    "Press Star (★) Again for Home": "Druhé stlačenie ★ vráti domov",
+    "Enabled — a second press leaves IONIQ Control or CarPlay / AA": "Zapnuté — druhé stlačenie opustí IONIQ Control alebo CarPlay / AA",
+    "Disabled — the button only opens its screen": "Vypnuté — tlačidlo iba otvorí svoju obrazovku",
+    "Works with ★ buttons set to App or CarPlay / AA. If that screen is already open, the button goes back to Home.": "Funguje s tlačidlami ★ nastavenými na App alebo CarPlay / AA. Ak je táto obrazovka už otvorená, tlačidlo sa vráti na domovskú obrazovku.",
     "Tap again": "Ťuknite znova",
     "Android Auto only: an iPhone will not start CarPlay. Tap again to save.": "Iba Android Auto: iPhone nespustí CarPlay. Ťuknite znova na uloženie.",
     "CarPlay only: an Android phone will not start Android Auto. Tap again to save.": "Iba CarPlay: telefón s Androidom nespustí Android Auto. Ťuknite znova na uloženie."

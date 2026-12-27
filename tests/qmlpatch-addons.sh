@@ -142,4 +142,8 @@ grep -q 'id: ioniqAddonLoader' "$TMP/out_c_addon/QHMI_HomeScreenMain_Advanced.qm
 ADDON_CLOSE_CNT=$(grep -c 'ioniqTerminalOpen = false; ioniqAddonOpen = -1' "$TMP/out_c_addon/QHMI_HomeScreenMain_Advanced.qml")
 [ "$ADDON_CLOSE_CNT" -eq 7 ] || fail "expected 7 add-on close sites, got $ADDON_CLOSE_CNT"
 
+# Star toggle (#57): the poll goes on while Control is open, and a second press closes it
+grep -q 'ioniqControlOpen = !(ioniqStarToggle && ioniqControlOpen)' "$TMP/out_c_plain/QHMI_HomeScreenMain_Advanced.qml" || fail "missing Star toggle"
+grep -q 'running: ioniqStarArmed && (ioniqStarToggle || !ioniqControlOpen) && ' "$TMP/out_c_plain/QHMI_HomeScreenMain_Advanced.qml" || fail "Star poll stops while Control is open"
+
 echo "qmlpatch-addons.sh: ALL PASS"

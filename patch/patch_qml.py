@@ -318,6 +318,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "    }\n"
             "    property bool ioniqStarArmed: true\n"
             "    property int ioniqStarLastCount: -1\n"
+            "    property bool ioniqStarToggle: false\n"
             "    property double ioniqBgTransitionTs: 0\n"
             "    function ioniqRefreshBrand() {\n"
             "        ioniqRefreshModel()\n"
@@ -544,6 +545,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
                 var d = JSON.parse(xhr.responseText)
                 if (!d || !d.ok) return
                 if (d.brand === "kia" || d.brand === "hyundai") ioniqHomeBrand = d.brand
+                ioniqStarToggle = d.toggle === true
                 if (d.armed === false) {{ ioniqStarArmed = false; return }}
                 var cnt = parseInt(d.count, 10)
                 var ts = parseInt(d.ts, 10)
@@ -559,7 +561,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
                     ioniqStarLastCount = cnt
                     if (cnt > 0) {{
                         ioniqTerminalOpen = false
-                        ioniqControlOpen = true
+                        ioniqControlOpen = !(ioniqStarToggle && ioniqControlOpen)
                     }}
                 }}
             }} catch (e) {{}}
@@ -572,7 +574,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
         interval: 650
         repeat: true
         triggeredOnStart: true
-        running: ioniqStarArmed && !ioniqControlOpen && !ioniqTerminalOpen && !(typeof AppHomeModel !== "undefined" && AppHomeModel.isAtOtherApp)
+        running: ioniqStarArmed && (ioniqStarToggle || !ioniqControlOpen) && !ioniqTerminalOpen && !(typeof AppHomeModel !== "undefined" && AppHomeModel.isAtOtherApp)
         onTriggered: {{ if (!ioniqLangSynced) ioniqSyncCarLangOnce(); ioniqCheckStarKey() }}
         Component.onCompleted: {{ ioniqRefreshBrand(); ioniqSyncCarLangOnce() }}
     }}

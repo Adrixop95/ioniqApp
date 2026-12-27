@@ -586,6 +586,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         /* Stops the 650ms Home Screen poll completely when neither Star mode is armed */
         "    property bool ioniqStarArmed: true\n"
         "    property int ioniqStarLastCount: -1\n"
+        "    property bool ioniqStarToggle: false\n"
         "    property double ioniqBgTransitionTs: 0\n"
         /* Read active brand straight from disk so Home tiles update without restarting AppHomeScreen */
         "    function ioniqRefreshBrand() {\n"
@@ -808,6 +809,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "                var d = JSON.parse(xhr.responseText)\n"
         "                if (!d || !d.ok) return\n"
         "                if (d.brand === \"kia\" || d.brand === \"hyundai\") ioniqHomeBrand = d.brand\n"
+        "                ioniqStarToggle = d.toggle === true\n"
         "                if (d.armed === false) { ioniqStarArmed = false; return }\n"
         "                var cnt = parseInt(d.count, 10)\n"
         "                var ts = parseInt(d.ts, 10)\n"
@@ -823,7 +825,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "                    ioniqStarLastCount = cnt\n"
         "                    if (cnt > 0) {\n"
         "                        ioniqTerminalOpen = false\n"
-        "                        ioniqControlOpen = true\n"
+        "                        ioniqControlOpen = !(ioniqStarToggle && ioniqControlOpen)\n"
         "                    }\n"
         "                }\n"
         "            } catch (e) {}\n"
@@ -836,7 +838,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "        interval: 650\n"
         "        repeat: true\n"
         "        triggeredOnStart: true\n"
-        "        running: ioniqStarArmed && !ioniqControlOpen && !ioniqTerminalOpen && !(typeof AppHomeModel !== \"undefined\" && AppHomeModel.isAtOtherApp)\n"
+        "        running: ioniqStarArmed && (ioniqStarToggle || !ioniqControlOpen) && !ioniqTerminalOpen && !(typeof AppHomeModel !== \"undefined\" && AppHomeModel.isAtOtherApp)\n"
         "        onTriggered: { if (!ioniqLangSynced) ioniqSyncCarLangOnce(); ioniqCheckStarKey() }\n"
         "        Component.onCompleted: { ioniqRefreshBrand(); ioniqSyncCarLangOnce() }\n"
         "    }\n"

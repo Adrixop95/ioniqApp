@@ -677,6 +677,10 @@ var strings = {
     "No reminder.": "Nessun promemoria.",
     "Reminds you once a day when fewer km than this are left.": "Avvisa una volta al giorno quando mancano meno km di quelli scelti.",
     "The car sends this distance only when it starts, so it can take one drive to appear.": "L'auto trasmette questa distanza solo all'avvio, quindi può comparire dopo un viaggio.",
+    "Press Star (★) Again for Home": "Premi di nuovo Stella (★) per Home",
+    "Enabled — a second press leaves IONIQ Control or CarPlay / AA": "Attivo — una seconda pressione esce da IONIQ Control o CarPlay / AA",
+    "Disabled — the button only opens its screen": "Disattivato — il tasto apre solo la sua schermata",
+    "Works with ★ buttons set to App or CarPlay / AA. If that screen is already open, the button goes back to Home.": "Funziona con i tasti ★ impostati su App o CarPlay / AA. Se quella schermata è già aperta, il tasto torna alla Home.",
     "Tap again": "Tocca ancora",
     "Android Auto only: an iPhone will not start CarPlay. Tap again to save.": "Solo Android Auto: un iPhone non avvierà CarPlay. Tocca di nuovo per salvare.",
     "CarPlay only: an Android phone will not start Android Auto. Tap again to save.": "Solo CarPlay: un telefono Android non avvierà Android Auto. Tocca di nuovo per salvare."

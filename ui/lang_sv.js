@@ -677,6 +677,10 @@ var strings = {
     "No reminder.": "Ingen påminnelse.",
     "Reminds you once a day when fewer km than this are left.": "Påminner en gång om dagen när färre km än så återstår.",
     "The car sends this distance only when it starts, so it can take one drive to appear.": "Bilen skickar sträckan bara vid start, så det kan ta en körning innan den visas.",
+    "Press Star (★) Again for Home": "Tryck på stjärnan (★) igen för Hem",
+    "Enabled — a second press leaves IONIQ Control or CarPlay / AA": "Aktiverat — ett andra tryck lämnar IONIQ Control eller CarPlay / AA",
+    "Disabled — the button only opens its screen": "Inaktiverat — knappen öppnar bara sin skärm",
+    "Works with ★ buttons set to App or CarPlay / AA. If that screen is already open, the button goes back to Home.": "Fungerar med ★-knappar inställda på App eller CarPlay / AA. Om den skärmen redan är öppen går knappen tillbaka till hemskärmen.",
     "Tap again": "Tryck igen",
     "Android Auto only: an iPhone will not start CarPlay. Tap again to save.": "Endast Android Auto: en iPhone startar inte CarPlay. Tryck igen för att spara.",
     "CarPlay only: an Android phone will not start Android Auto. Tap again to save.": "Endast CarPlay: en Android-telefon startar inte Android Auto. Tryck igen för att spara."
