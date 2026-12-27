@@ -676,5 +676,8 @@ var strings = {
     "Shows a pop-up after you start the engine when the next service is close. The distance comes from the car's own service interval.": "Zeigt nach dem Motorstart ein Pop-up, wenn der nächste Service naht. Die Strecke stammt aus dem Serviceintervall des Autos.",
     "No reminder.": "Keine Erinnerung.",
     "Reminds you once a day when fewer km than this are left.": "Erinnert einmal am Tag, wenn weniger km als hier gewählt übrig sind.",
-    "The car sends this distance only when it starts, so it can take one drive to appear.": "Das Auto sendet diesen Wert nur beim Start, daher erscheint er eventuell erst nach einer Fahrt."
+    "The car sends this distance only when it starts, so it can take one drive to appear.": "Das Auto sendet diesen Wert nur beim Start, daher erscheint er eventuell erst nach einer Fahrt.",
+    "Tap again": "Nochmal tippen",
+    "Android Auto only: an iPhone will not start CarPlay. Tap again to save.": "Nur Android Auto: Ein iPhone startet kein CarPlay. Zum Speichern erneut tippen.",
+    "CarPlay only: an Android phone will not start Android Auto. Tap again to save.": "Nur CarPlay: Ein Android-Telefon startet kein Android Auto. Zum Speichern erneut tippen."
 };

@@ -676,5 +676,8 @@ var strings = {
     "Shows a pop-up after you start the engine when the next service is close. The distance comes from the car's own service interval.": "Visar ett meddelande när motorn har startats och nästa service närmar sig. Sträckan kommer från bilens eget serviceintervall.",
     "No reminder.": "Ingen påminnelse.",
     "Reminds you once a day when fewer km than this are left.": "Påminner en gång om dagen när färre km än så återstår.",
-    "The car sends this distance only when it starts, so it can take one drive to appear.": "Bilen skickar sträckan bara vid start, så det kan ta en körning innan den visas."
+    "The car sends this distance only when it starts, so it can take one drive to appear.": "Bilen skickar sträckan bara vid start, så det kan ta en körning innan den visas.",
+    "Tap again": "Tryck igen",
+    "Android Auto only: an iPhone will not start CarPlay. Tap again to save.": "Endast Android Auto: en iPhone startar inte CarPlay. Tryck igen för att spara.",
+    "CarPlay only: an Android phone will not start Android Auto. Tap again to save.": "Endast CarPlay: en Android-telefon startar inte Android Auto. Tryck igen för att spara."
 };

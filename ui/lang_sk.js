@@ -676,5 +676,8 @@ var strings = {
     "Shows a pop-up after you start the engine when the next service is close. The distance comes from the car's own service interval.": "Po naštartovaní motora zobrazí oznámenie, keď sa blíži ďalší servis. Vzdialenosť pochádza zo servisného intervalu auta.",
     "No reminder.": "Bez pripomienky.",
     "Reminds you once a day when fewer km than this are left.": "Pripomenie raz denne, keď zostáva menej km ako zvolená hodnota.",
-    "The car sends this distance only when it starts, so it can take one drive to appear.": "Auto posiela túto vzdialenosť iba pri štarte, takže sa môže zobraziť až po jednej jazde."
+    "The car sends this distance only when it starts, so it can take one drive to appear.": "Auto posiela túto vzdialenosť iba pri štarte, takže sa môže zobraziť až po jednej jazde.",
+    "Tap again": "Ťuknite znova",
+    "Android Auto only: an iPhone will not start CarPlay. Tap again to save.": "Iba Android Auto: iPhone nespustí CarPlay. Ťuknite znova na uloženie.",
+    "CarPlay only: an Android phone will not start Android Auto. Tap again to save.": "Iba CarPlay: telefón s Androidom nespustí Android Auto. Ťuknite znova na uloženie."
 };
