@@ -42,6 +42,8 @@ TFLAG="$BASE/star_toggle"
 DBUS_SEND=${IONIQ_DBUS_SEND:-dbus-send}
 PGF="$RUNDIR/starkey.pgid"
 CNT="$RUNDIR/starkey.n"
+FRONT="$RUNDIR/starkey.front"   # "<app in front> <the one before> <uptime of the change, 1/100 s>"
+UPTIME_FILE=${IONIQ_UPTIME_FILE:-/proc/uptime}
 
 log_sk() {
     printf '[%s] %s\n' "$(date '+%H:%M:%S' 2>/dev/null || echo 00:00:00)" "$*" >> "$LOG" 2>/dev/null || true
@@ -158,17 +160,52 @@ run_star_script() {
     ) </dev/null >/dev/null 2>&1 &
 }
 
+session_bus() {
+    [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && return 0
+    [ -s /tmp/session_appmgr.env ] && . /tmp/session_appmgr.env 2>/dev/null
+    [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || DBUS_SESSION_BUS_ADDRESS=$(head -n 1 /tmp/session_appmgr 2>/dev/null | tr -d '\r\n')
+    [ -n "$DBUS_SESSION_BUS_ADDRESS" ] || return 1
+    export DBUS_SESSION_BUS_ADDRESS
+}
+
+now_cs() {   # uptime in 1/100 s, without a process
+    read -r _cs _x 2>/dev/null < "$UPTIME_FILE" || return 1
+    case "$_cs" in *[!0-9.]*|*.*.*|'') return 1 ;; *.[0-9][0-9]) ;; *) return 1 ;; esac
+    _ci=${_cs%.*}; _cf=${_cs#*.}
+    echo "$((_ci * 100 + ${_cf#0}))"
+}
+
+# Reads dbus-monitor on stdin and keeps $FRONT up to date. Only the first number of each signal is the app.
+track_front() {
+    _cur=0; _want=""
+    while read -r _a _b _c; do
+        case "$_a $_b $_c" in *member=front_drawing_application*) _want=1; continue ;; esac
+        [ -n "$_want" ] && [ "$_a" = int32 ] || continue
+        _want=""
+        case "$_b" in ''|*[!0-9]*) continue ;; esac
+        [ "$_b" != "$_cur" ] || continue
+        printf '%s %s %s\n' "$_b" "$_cur" "$(now_cs)" > "$FRONT.tmp" 2>/dev/null && mv -f "$FRONT.tmp" "$FRONT" 2>/dev/null
+        _cur=$_b
+    done
+}
+
+# The car has its own action for the button, at the same moment. When the screen changed less than a second ago,
+# that was this press: then $_fr becomes the app from before it.
+front_before_press() {
+    [ -s "$FRONT" ] && read -r _f_now _f_old _f_at < "$FRONT" || return 0
+    case "$_f_now$_f_old$_f_at" in *[!0-9]*) return 0 ;; esac
+    [ -n "$_f_at" ] && [ "$_f_old" != 0 ] && _t=$(now_cs) || return 0
+    [ "$((_t - _f_at))" -ge 0 ] && [ "$((_t - _f_at))" -lt 100 ] || return 0
+    _fr="int32 $_f_old"
+}
+
 # In toggle mode: 0 when CarPlay (110) or Android Auto (111) is on the front screen and Home (11) was asked for.
 back_home() {
     [ -f "$TFLAG" ] && command -v "$DBUS_SEND" >/dev/null 2>&1 || return 1
-    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-        [ -s /tmp/session_appmgr.env ] && . /tmp/session_appmgr.env 2>/dev/null
-        [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || DBUS_SESSION_BUS_ADDRESS=$(head -n 1 /tmp/session_appmgr 2>/dev/null | tr -d '\r\n')
-        [ -n "$DBUS_SESSION_BUS_ADDRESS" ] || return 1
-        export DBUS_SESSION_BUS_ADDRESS
-    fi
+    session_bus || return 1
     _fr=$("$DBUS_SEND" --session --print-reply --reply-timeout=1000 --dest=com.lge.hyundai.avn.appmanager /Information \
         com.lge.avn.appmanager.info.ask_drawing_application int32:1 2>/dev/null | tail -n 1)
+    front_before_press
     case "$_fr" in *"int32 110"|*"int32 111") ;; *) return 1 ;; esac
     "$DBUS_SEND" --session --print-reply --reply-timeout=2500 --dest=com.lge.hyundai.avn.appmanager /transition \
         com.lge.avn.appmanager.screentransition.request int32:304 int32:11 int32:30 int32:1 int32:0 >/dev/null 2>&1 || true
@@ -289,6 +326,7 @@ case "${1:-state}" in
             *) echo "invalid" >&2; exit 2 ;;
         esac
         sync 2>/dev/null || true
+        is_running && { stop_watcher; start_watcher; }   # it follows the app in front only with the toggle on
         log_sk "toggle set to: $2"
         echo "$2"
         ;;
@@ -322,6 +360,14 @@ case "${1:-state}" in
             rm -f "$PGF" 2>/dev/null || true
             exit 0
         fi
+        rm -f "$FRONT" 2>/dev/null || true
+        if [ -f "$TFLAG" ]; then
+            (
+                until session_bus; do sleep 5; done
+                dbus-monitor --session \
+                    "type='signal',interface='com.lge.avn.appmanager.info',member='front_drawing_application'" 2>/dev/null | track_front
+            ) </dev/null &
+        fi
         dbus-monitor --system \
             "type='signal',interface='com.lge.car.micom.can',member='NotifyKeyFrontPannelEvent'" \
             "type='signal',interface='com.lge.car.micom.can',member='NotifyKeySWRCEvent'" 2>>"$LOG" |
@@ -341,6 +387,7 @@ case "${1:-state}" in
         }
         rm -f "$PGF" 2>/dev/null || true
         log_sk "watcher ended (dbus-monitor exited)"
+        trap '' TERM; kill -TERM "-$$" 2>/dev/null || true   # the session dbus-monitor, when this is a group of its own
         ;;
     *)
         echo "Usage: $0 {control|carplay|precond|sli|script|off|wheel <mode>|toggle {on,off}|state|wheel_state|watcher_state|watch|restart|simulate [panel|wheel]}" >&2

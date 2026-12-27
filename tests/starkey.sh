@@ -45,6 +45,56 @@ press panel 32 'ctl carplay_front'			# the car's navigation
 press panel '' 'ctl carplay_front'			# no answer from ApplicationManager
 press wheel 110 'sli trigger'				# an action stays an action
 echo carplay > "$BASE/wheelkey_mode"; press wheel 110 "$HOME_REQ"
+
+# The car's own action for the button is quicker than ours: the screen from before the press counts.
+export IONIQ_UPTIME_FILE="$TMP/uptime"; echo '100.08 1.00' > "$TMP/uptime"
+front() { echo "$*" > "$TMP/run/starkey.front"; }
+front 11 110 9970; press panel 11 "$HOME_REQ"			# the car just went Home from CarPlay
+front 110 11 9970; press panel 110 'ctl carplay_front'		# the car just opened CarPlay from Home
+front 110 11 9900; press panel 110 "$HOME_REQ"			# CarPlay is open for more than a second
+front 110 0 9970; press panel 110 "$HOME_REQ"			# the first screen that was seen
+for bad in '' '110' '110 x 9970' '110 11 ' '110 11 10999'; do front "$bad"; press panel 110 "$HOME_REQ"; done
+rm -f "$TMP/run/starkey.front"
+
+# The watcher itself: the session bus tells the app in front, the system bus the button.
+command -v setsid >/dev/null 2>&1 && [ -d /proc/self ] && real=1 || real=0
+cat > "$TMP/session.txt" <<'EOF2'
+signal sender=org.freedesktop.DBus -> dest=:1.134 serial=2 path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameAcquired
+   string ":1.134"
+signal sender=:1.5 -> dest=(null destination) serial=90 path=/Information; interface=com.lge.avn.appmanager.info; member=front_drawing_application
+   int32 11
+   int32 1
+signal sender=:1.5 -> dest=(null destination) serial=91 path=/Information; interface=com.lge.avn.appmanager.info; member=front_drawing_application
+   int32 110
+   int32 1
+signal sender=:1.5 -> dest=(null destination) serial=92 path=/Information; interface=com.lge.avn.appmanager.info; member=front_drawing_application
+   int32 110
+EOF2
+sed '/^case "${1:-state}" in/,$d' "$BASE/bin/ioniq-starkey.sh" > "$BASE/bin/fns.sh"
+/bin/sh -c '. "$0"; track_front' "$BASE/bin/fns.sh" < "$TMP/session.txt"
+[ "$(cat "$TMP/run/starkey.front")" = "110 11 10008" ] || fail "front app: $(cat "$TMP/run/starkey.front")"
+rm -f "$TMP/run/starkey.front"
+if [ "$real" = 1 ]; then
+    cat > "$TMP/dbus-monitor" <<EOF2
+#!/bin/sh
+case "\$1" in
+    --session) cat "$TMP/session.txt"; : > "$TMP/told"; exec sleep 60 ;;
+    --system) while [ ! -e "$TMP/press" ]; do sleep 1; done
+        printf 'signal x member=NotifyKeyFrontPannelEvent\n   array of bytes [\n      17 01\n   ]\n'; exec sleep 60 ;;
+esac
+EOF2
+    chmod +x "$TMP/dbus-monitor"; printf 110 > "$TMP/front"; : > "$TMP/calls"
+    # the script puts the system folders first in PATH
+    sed -i.bak "s#^PATH=/usr/sbin#PATH=$TMP:/usr/sbin#" "$BASE/bin/ioniq-starkey.sh"
+    wait_for() { n=0; while [ ! -s "$1" ] && [ ! -e "$2" ] && [ $n -lt 15 ]; do sleep 1; n=$((n + 1)); done; }
+    sk restart; wait_for "$TMP/told" "$TMP/told"; sleep 1
+    [ "$(cut -d' ' -f1,2 "$TMP/run/starkey.front")" = "110 11" ] || fail "the watcher does not follow the app in front"
+    : > "$TMP/press"; wait_for "$TMP/calls" "$TMP/none"
+    [ "$(cat "$TMP/calls")" = 'ctl carplay_front' ] || fail "press after the car opened CarPlay itself"
+    pg=$(cat "$TMP/run/starkey.pgid"); sk off; sk wheel off; sleep 1
+    if kill -0 "-$pg" 2>/dev/null; then fail "the watcher left processes behind"; fi
+    echo carplay > "$BASE/starkey_mode"
+fi
 sk toggle off
 press panel 110 'ctl carplay_front'
 if sk toggle maybe 2>/dev/null; then fail "bad value accepted"; fi
