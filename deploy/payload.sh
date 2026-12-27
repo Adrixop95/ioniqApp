@@ -155,12 +155,12 @@ consume_marker() {
     done
 }
 
-notify_popup() {
+notify_popup() {    # <title> <text> [ms]
     _t=$1; _b=$2
     if [ -x /rw_data/ioniqapp/bin/ioniq-popup.sh ]; then
-        /bin/sh /rw_data/ioniqapp/bin/ioniq-popup.sh "$_t" "$_b" 9000 >/dev/null 2>&1 || true
+        /bin/sh /rw_data/ioniqapp/bin/ioniq-popup.sh "$_t" "$_b" "${3:-9000}" >/dev/null 2>&1 || true
     elif [ -f "$usb_root/ioniqapp/bin/ioniq-popup.sh" ]; then
-        /bin/sh "$usb_root/ioniqapp/bin/ioniq-popup.sh" "$_t" "$_b" 9000 >/dev/null 2>&1 || true
+        /bin/sh "$usb_root/ioniqapp/bin/ioniq-popup.sh" "$_t" "$_b" "${3:-9000}" >/dev/null 2>&1 || true
     fi
 }
 
@@ -377,6 +377,87 @@ if [ "$DO_DEPLOY" = "1" ]; then
         printf '%s\n' "$_pt_name"
     }
 
+    # What is being installed and what not to do meanwhile, on the screen from the first second: with
+    # addioCable on the stick the whole install takes 2-4 minutes and ends with a restart.
+    install_notice() {
+        _in_what="$(resolve_preinstall_tools_name) $(tr -d '\r\n' < "$usb_root/ioniqapp/bin/version.txt" 2>/dev/null)"
+        _in_what=${_in_what% }
+        _in_end=live
+        [ "$DO_REBOOT" = "1" ] && _in_end=restart
+        if { has_marker deploy || has_marker deploy-all; } && { [ "${IONIQAIO_NO_CHAIN:-0}" = "1" ] || has_carplay_payload; }; then
+            _in_end=long
+            _in_addio=$(sed -n 's/^ADDIO_VERSION=\([A-Za-z0-9._-]*\).*/\1/p' "$usb_root/iap2/iap2_bridge.sh" 2>/dev/null | head -n 1)
+            _in_what="$_in_what + addioCable${_in_addio:+ $_in_addio}"
+        fi
+        _in_lang=en
+        for _in_ls in "$BASE/bin/ioniq-lang.sh" "$usb_root/ioniqapp/bin/ioniq-lang.sh"; do
+            [ -f "$_in_ls" ] || continue
+            SETTINGS_FILE="$BASE/settings.conf"
+            LANG_DIR="${_in_ls%/*}"
+            # shellcheck disable=SC1090
+            . "$_in_ls"
+            if [ -f "$SETTINGS_FILE" ]; then _in_lang=$(get_lang); else _in_lang=$(detect_lang); fi
+            break
+        done
+        # Texts here and not in lang_*.txt: the installed files are from the version before this one.
+        case "$_in_lang" in
+            de) _in_t="$_in_what wird installiert"
+                _in_b="Bitte nichts berühren, den USB-Stick nicht abziehen und das Auto nicht ausschalten."
+                _in_long="Es dauert 2-4 Minuten, danach startet der Bildschirm von selbst neu."
+                _in_restart="Danach startet der Bildschirm von selbst neu."
+                _in_live="Eine Meldung zeigt, wenn es fertig ist." ;;
+            fr) _in_t="Installation : $_in_what"
+                _in_b="Ne touchez à rien, ne retirez pas la clé USB et ne coupez pas la voiture."
+                _in_long="Cela prend 2 à 4 minutes, puis l'écran redémarre tout seul."
+                _in_restart="L'écran redémarre ensuite tout seul."
+                _in_live="Un message s'affiche à la fin." ;;
+            it) _in_t="Installazione: $_in_what"
+                _in_b="Non toccare nulla, non rimuovere la chiavetta USB e non spegnere l'auto."
+                _in_long="Ci vogliono 2-4 minuti, poi lo schermo si riavvia da solo."
+                _in_restart="Poi lo schermo si riavvia da solo."
+                _in_live="Un messaggio avvisa quando ha finito." ;;
+            sv) _in_t="Installerar $_in_what"
+                _in_b="Rör ingenting, ta inte ut USB-minnet och stäng inte av bilen."
+                _in_long="Det tar 2-4 minuter, sedan startar skärmen om av sig själv."
+                _in_restart="Sedan startar skärmen om av sig själv."
+                _in_live="Ett meddelande visas när det är klart." ;;
+            tr) _in_t="Yükleniyor: $_in_what"
+                _in_b="Lütfen hiçbir şeye dokunmayın, USB belleği çıkarmayın ve aracı kapatmayın."
+                _in_long="2-4 dakika sürer, sonra ekran kendiliğinden yeniden başlar."
+                _in_restart="Sonra ekran kendiliğinden yeniden başlar."
+                _in_live="Bitince bir mesaj görünür." ;;
+            pl) _in_t="Trwa instalacja: $_in_what"
+                _in_b="Niczego nie dotykaj, nie wyjmuj pendrive'a i nie wyłączaj auta."
+                _in_long="Potrwa to 2-4 minuty, potem ekran sam uruchomi się ponownie."
+                _in_restart="Potem ekran sam uruchomi się ponownie."
+                _in_live="Po zakończeniu pojawi się komunikat." ;;
+            sk) _in_t="Inštaluje sa: $_in_what"
+                _in_b="Ničoho sa nedotýkajte, nevyťahujte USB kľúč a nevypínajte auto."
+                _in_long="Potrvá to 2-4 minúty, potom sa obrazovka sama reštartuje."
+                _in_restart="Potom sa obrazovka sama reštartuje."
+                _in_live="Po dokončení sa zobrazí správa." ;;
+            es) _in_t="Instalando $_in_what"
+                _in_b="No toque nada, no retire la memoria USB ni apague el coche."
+                _in_long="Tarda de 2 a 4 minutos y después la pantalla se reinicia sola."
+                _in_restart="Después la pantalla se reinicia sola."
+                _in_live="Un mensaje avisa cuando termina." ;;
+            *)  _in_t="Installing $_in_what"
+                _in_b="Please do not touch anything, unplug the USB stick or switch the car off."
+                _in_long="It takes 2-4 minutes, then the screen restarts by itself."
+                _in_restart="The screen then restarts by itself."
+                _in_live="A message shows when it is done." ;;
+        esac
+        # Nothing may be written to the unit before the checks: a first install has no log folder yet
+        [ -d "$BASE/logs" ] || { IONIQAPP_BASE=/tmp/.iq-popup; export IONIQAPP_BASE; }
+        case "$_in_end" in
+            long) notify_popup "$_in_t" "$_in_b $_in_long" 60000 ;;
+            restart) notify_popup "$_in_t" "$_in_b $_in_restart" 15000 ;;
+            *) notify_popup "$_in_t" "$_in_b $_in_live" 10000 ;;
+        esac
+    }
+    ( install_notice ) < /dev/null > /dev/null 2>&1 &
+    _notice_pid=$!
+
     deploy_fail() {
         _df_msg=$1
         log "$_df_msg"
@@ -391,6 +472,7 @@ if [ "$DO_DEPLOY" = "1" ]; then
             echo "3. See IONIQAPP-INSTALL.log on this stick for full details."
         } > "$usb_root/IONIQAPP-INSTALL-FAILED.txt" 2>/dev/null || true
         usb_fsync "$LOG" "$usb_root/IONIQAPP-INSTALL-FAILED.txt" "$usb_root"
+        wait "$_notice_pid" 2>/dev/null || true    # not after this one
         notify_popup "$_df_tools - USB Copy Incomplete" "USB stick files failed verification (unit untouched). Re-extract ZIP and Safely Eject USB."
         exit 1
     }
@@ -644,6 +726,7 @@ if [ "$DO_DEPLOY" = "1" ]; then
     rm -rf "$QML_TMP" 2>/dev/null || true
     if [ "$COPY_OK" != "1" ]; then
         log "ERROR: file copy failed - keeping marker intact"
+        notify_popup "$(resolve_preinstall_tools_name) - Not Installed" "Copying the files failed (see IONIQAPP-INSTALL.log). Plug the USB stick in again to retry."
         [ "$WAS_INSTALLED" = "1" ] && /bin/sh /rw_data/ioniqapp/bin/ioniqapp-boot.sh start 2>/dev/null || true
         exit 1
     fi
