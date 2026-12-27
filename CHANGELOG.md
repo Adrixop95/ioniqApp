@@ -4,6 +4,43 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.34] — 2026-12-27 — Split-Screen Live Power & Petrol Dashboard, Custom Profile Photos, Slovak Language, Fast-Boot Smoothness & Full 9-Language Toast Localization (`#30`, `#39`, `#43`, `#44`, `#46`–`#56`, `#60`)
+
+- **Faster, rock-solid Split-Screen EV Dashboard (`#55`, `#56`, `#60`, reported by `@MMMZZZZ` and `@tacjazo`):**
+  - **Never freezes on Compass / Clock / EV slots (`#60`):** Fixed a silent D-Bus bug (`systemd 225` `busctl` vs `dbus-send`) that allowed Hyundai's live power timer to shut off mid-drive when the EV Dashboard was placed on the **Compass**, **Clock**, or **EV** split-screen cards, and added a freshness guard so stale power numbers are never left frozen on screen.
+  - **3× faster live updates & persistent history graph (`#55`, `#56`):** Updates every **3 seconds** (instead of 10 seconds) on all Split-Screen card slots, preserves your 5-minute power and 30-km consumption bar charts when you switch apps or close Split-Screen for a while, and integrates live **IONIQ 6** 12V/electronics power into **"This drive"** consumption so averages match the car's trip computer much more closely.
+- **Smoother Cold Boot with Fast Boot enabled (`#30`, reported with logs by `@tacjazo`):**
+  - **Fast Boot** now hands CPU priority back to normal as soon as the Home screen appears (instead of holding elevated Home priority for an extra 35 seconds) and no longer throttles `AppSetup`, preventing Hyundai's 10-second `AppLauncher` watchdog from restarting CarPlay / Android Auto during cold starts.
+- **Petrol & Hybrid cars: Live Engine Split-Screen Panel, Drive History CSV Export & Blue 3D Theme Icons (`#44`, `#46`, `#51`, `#53`, contributed by `@Adrixop95`):**
+  - Non-EV Hyundai and Kia Gen5W_L cars (such as **Elantra**, **i30**, **Tucson**, **Kona**, **Sportage**) now get a dedicated **Fuel & Engine Split-Screen Dashboard** (coolant & gearbox temperature, fuel range, average consumption, 12V battery, odometer, and service reminder), optional **Drive History** recording with its own toggle and **CSV export to USB**, and matching **Blue 3D (`new2.0`)** Home Screen icons titled **Hyundai Control** / **Kia Control**.
+- **Custom Driver Profile Photos (`#39`, `#48`, contributed by `@Adrixop95`):**
+  - Set any square/portrait photo from your USB stick as your Hyundai/Kia driver profile avatar right on the top Status Bar, Standby Clock welcome screen, and Profile picker — with one-tap restore to stock anytime.
+- **Slovak (`Slovenčina`) language & 100% translated pop-up messages across all 9 languages (`#43`, `#47`, `#49`, `#50`, requested & reviewed by `@blfarkas`, contributed by `@Adrixop95`):**
+  - Full **Slovenčina (`sk`)** support across the entire UI, Split-Screen dashboards, touch keyboard, and system notifications (`9` languages total: `DE`, `EN`, `ES`, `FR`, `IT`, `PL`, `SK`, `SV`, `TR`), plus complete translation of all 48 remaining status/error toast messages so non-Italian cars never see leftover Italian error banners.
+- **Smarter Bluelink / Kia Connect Remote Heated Seats & safer USB exports (`#52`, `addioCable#113`, `addioCable#114`):**
+  - Fixed **`Low` / `Med` / `High`** remote heated-seat modes so they also activate on normal winter remote-climate starts (checking outside and target temperatures automatically without requiring the Defrost checkbox in the phone app), displays your exact installed **IONIQ Tools** version in **Settings** and bug reports, and serializes USB exports safely on exFAT sticks.
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniq-evpanel.sh`, `ui/IoniqSplitPanel.qml`, `tests/evpanel.sh` (`#55`, `#56`, `#60`):
+  - Replaces unsupported `busctl emit` (`systemd 225` lacks `emit`) in `emit_power_timer()` with `/usr/bin/dbus-send --session --type=signal /PhevInterface com.lge.hkmc.avn.appfunc.appphev.phevinterface.requestSetPowerConsumpTimer boolean:true|false` + 30 s visible keep-alive refresh so `AppHomeScreen` (`AppPHEVModel::setPowerConsumptionTimer` at `0x9b7780`) continuously logs CAN `0x253`/`0x092`/`0x257`/`0x397`/`0x091`; switches visible `write_box_line()` calls to fast 3 s mode; preserves `/tmp/ioniq_evstats/line` (`ph=`/`kh=`) across >40 s idle `keeper` restarts; exports `kwage` and guards `o.kw` on `kwage < 120`; integrates IONIQ 6 `0x09425502` (`257` `elw`) watt-seconds when `0x09425503` (`258` `el`) is on `can1` only; and avoids `gawk 5.3.2` untyped `V[]` auto-vivification.
+- `backend/ioniq-fastboot.sh`, `tests/fastboot.sh` (`#30`):
+  - Restores `AppHomeScreen` (`nice -5 -> 0`) and `run_late` (`nice -15 -> 0`) immediately upon `Home ready` via `restore_home_prio()` and removes `AppSetup:60` from `LATER` (`nice +3`), eliminating `AppLauncher::appLoadTimeoutSlot` (`10,000 ms` `SIGTERM`) respawns of `AppProjection` and `AppSetup` during cold boot.
+- `ui/IoniqControlApp.qml`, `ui/IoniqTerminalApp.qml` (`#54`):
+  - Hooks `AppHomeModel.onIsAtOtherAppChanged` inside the injected Home Screen loader to dismiss `IONIQ Control` / `Terminal` overlays whenever another native app takes foreground focus.
+- `backend/ioniq-carinfo.c`, `backend/ioniq-carinfo.sh`, `ui/IoniqFuelPanel.qml`, `backend/ioniq-qmlpatch.c`, `patch/patch_qml.py`, `ui/gen_icon.py` (`#44`, `#46`, `#51`, `#53`):
+  - Adds `2D`/petrol live telemetry collector (`ioniq-carinfo`), `IoniqFuelPanel.qml`, independent `Record drives` toggle + USB CSV export, `-gui:1` (`new2.0`) procedural 3D blue Home tiles (`Hyundai Control` / `Kia Control` + Elantra sedan silhouette), and matching `add_addons_menu()` anchors in C and Python (`tests/qmlpatch-addons.sh`).
+- `backend/ioniq-avatar.sh`, `backend/ioniq-qmlpatch.c`, `tests/avatar.sh` (`#39`, `#48`):
+  - Non-destructively hooks `QHMI_ProfileImage.qml`, `Statusbar/main.qml`, and `Q_DriverImage.qml` (`property alias img: bug.ioniqStockSource`) to load `file:///rw_data/ioniqapp/avatars/...` PNG/JPEGs alongside Gen5W_L's stock `.png.astc.{header,lz4}` GPU textures.
+- `ui/lang_sk.js`, `backend/lang_sk.txt`, `backend/ioniqapp-ctl.sh`, `scripts/check_i18n.py` (`#43`, `#47`, `#49`, `#50`):
+  - Adds complete Slovak (`sk`) locale, migrates all 48 legacy hardcoded Italian `"message":` JSON responses in `ioniqapp-ctl.sh` to `msg <key>` (`194` backend keys × `9` languages), and enforces a permanent CI check against hardcoded non-English JSON messages.
+- `backend/ioniq-rclimate.sh`, `deploy/payload.sh`, `backend/ioniq-qmlpatch.c` (`#52`, `addioCable#113`, `addioCable#114`):
+  - Extends `REQ_NEED_TEMP=1` temperature probing to fixed `RC_SEATS_HEAT=6|7|8` when `heating1=0, defrost=0` (`TEMP_X10 < AH_VT1*10` and `tv_num > 10`), embeds `version.txt` in System Info & bug reports, shares `/tmp/ioniq-usb-export.lock` across USB payload exports, and adds `ioniq-qmlpatch --fsync` for Tuxera `texfat.ko`.
+</details>
+
+---
+
 ## [v2.8.33] — 2026-12-26 — Automatic Kia & Hyundai Neon Dark Themes, Automatic Vehicle Language Sync & Tab-Aware Polling (`#41`)
 
 - **Automatic Kia (`Kia Control`) & Hyundai (`IONIQ Control`) branding and Kia Neon Dark theme (`#41`, contributed by `@Gust3n`, reviewed by `@Adrixop95`):**
