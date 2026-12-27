@@ -1021,15 +1021,28 @@ def patch_statusbar(src, ui_base="file:///rw_data/ioniqapp/ui", with_precond=Tru
         interval: iqBarOpening.phase > 0 ? 1000 : 2000
         repeat: true
         running: iqBarCarplay.visible
+        property var asked: null
+        property int age: 0
         onTriggered: {
+            if (asked) {    // one at a time, given up after 5 rounds
+                age = age + 1
+                if (age < 5) return
+                var old = asked
+                asked = null
+                iqBarOpening.phase = 0
+                try { old.abort() } catch (e) {}
+            }
+            age = 0
             var xhr = new XMLHttpRequest()
+            asked = xhr
             xhr.onreadystatechange = function() {
-                if (xhr.readyState !== XMLHttpRequest.DONE) return
+                if (xhr.readyState !== XMLHttpRequest.DONE || iqBarOpeningTimer.asked !== xhr) return
+                iqBarOpeningTimer.asked = null
                 var p = 0
                 try { p = JSON.parse(xhr.responseText).opening || 0 } catch (e) {}
                 iqBarOpening.phase = p
             }
-            try { xhr.open("GET", "http://127.0.0.1:8787/api/carplay/opening", true); xhr.send(null) } catch (e) { iqBarOpening.phase = 0 }
+            try { xhr.open("GET", "http://127.0.0.1:8787/api/carplay/opening", true); xhr.send(null) } catch (e) { asked = null; iqBarOpening.phase = 0 }
         }
     }
 """
