@@ -4,6 +4,32 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.40] — 2026-12-27 — Reverse Steering-Wheel Track Controls (`#80`), Custom `MAP`/`NAV` & `MODE` Button Remapping, and One-Press CarPlay Maps / Music / Climate Shortcuts (`#81`)
+
+- **Reverse Steering-Wheel Track Controls (`#80`):**
+  - New toggle under **Vehicle & Controls -> Reverse Steering-Wheel Track Controls** flips Hyundai/Kia's steering-wheel Seek/Track rocker so **Up = Next Track / Fast-Forward** and **Down = Previous Track / Rewind** across CarPlay, Android Auto, Radio, Bluetooth, and USB — live with no reboot when `addioCable` is installed.
+- **Custom Console `MAP`/`NAV` & Steering-Wheel `MODE` Button Remapping (`#81`):**
+  - Remap the physical center-console **MAP / NAV** buttons (intercepted before stock Hyundai Navigation opens) and the steering-wheel **MODE** button to any shortcut — right alongside the Console **★** and Steering-Wheel **★** buttons.
+- **New One-Press Shortcuts Across All 4 Hardware Buttons (`#81`):**
+  - **CarPlay Maps:** Jumps straight into Apple CarPlay Maps (falls back to Android Auto when active).
+  - **CarPlay Music:** Jumps straight into Apple CarPlay Now Playing / Music.
+  - **Climate:** Opens Hyundai/Kia's native Climate control screen directly — and when **Press Star (★) Again for Home** is enabled, pressing again toggles cleanly back to CarPlay / Android Auto or Home.
+- **Full 9-language support:** All new controls, option guides, and confirmation toasts are translated across all 9 supported languages (`de, en, es, fr, it, pl, sk, sv, tr`).
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniq-starkey.sh`, `backend/ioniqappd.c`, `backend/ioniqapp-ctl.sh`, `backend/collect_logs.sh`, `tests/starkey.sh` (`#80`, `#81`):
+  - Adds `$BASE/swrc_swap` toggle (`/api/swrc_swap`, `swrc_swap on|off|state`) and exposes `"hudshim_active"` (checked via `/proc/<micommanager_pid>/maps`) and `"swrc_swap"` in `/api/status`.
+  - Adds `$BASE/mapkey_mode` (`/api/starkey/map`) and `$BASE/modekey_mode` (`/api/starkey/modekey`), extends `/api/starkey/poll` armed check to all 4 mode files, and spawns a blocking non-spinning `/run/iap2bt/hwkey.fifo` reader (`exec 3<>"$HWKEY_FIFO"`) in `ioniq-starkey.sh watch` to dispatch `"map"` and `"mode"` presses suppressed by `addioCable`'s `libhudshim.so`.
+  - Adds `carplay_maps` (`cpaac.requi="maps:\n"` + `carplay_front`), `carplay_music` (`cpaac.requi="nowplaying:\n"` + `carplay_front`), and `climate` (disassembly-verified `APP_CLIMATE = 470` / `0x1d6` via `screentransition.request`, toggling back to `110`/`111` or `11` when `star_toggle` is enabled).
+  - Extends `tests/starkey.sh` to cover `mapkey_mode`, `modekey_mode`, `carplay_maps`/`cpaac.requi`, `carplay_music`, `climate (470)` + toggle return, live `hwkey.fifo` dispatch + process-group cleanup, and `swrc_swap`.
+- `ui/IoniqControlApp.qml`, `ui/lang_*.js`, `backend/lang_*.txt`:
+  - Upgrades all 4 hardware-button cards (`Console ★`, `Wheel ★`, `Console MAP/NAV`, `Wheel MODE`) to a clean 2-row option grid, adds the `Reverse Steering-Wheel Track Controls` switch row + option-guide help entries, and adds complete translations across all 9 languages.
+</details>
+
+---
+
 ## [v2.8.39] — 2026-12-27 — Blinking Status Bar CarPlay Indicator, Non-Blocking Home Connection Pill with Drop Recovery, Scrollable Settings Pane & Reliable Service Persistence (`#77`, `#79`)
 
 - **Blinking CarPlay icon in the Status Bar while CarPlay opens (`#79`, contributed by `@Adrixop95`):**
