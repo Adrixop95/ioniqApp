@@ -58,4 +58,11 @@ grep -q 'inet6 fe80::2a0f:ebff:fexx:xxxx/64 scope link' "$tmp/out"
 grep -q '  1: 000080FE00000000xxxxxxxxxxxxxxxx:1B58 000080FE00000000xxxxxxxxxxxxxxxx:C001 01' "$tmp/out"
 grep -q 'fw=CE_E.EUR.S5W_L.001.001.260128 ref=123e4567-e89b-12d3-a456-426614174000' "$tmp/out"
 grep -q 'usb_transport_identifier: <UDID-REDACTED> }) end' "$tmp/out"
+# phone numbers of a call list
+r=$(printf '%s\n' '+CLCC: 1,1,4,0,0,"+48 555000111",145' '+CNUM: "Work","555000111",129' '+CCWA: "555000111",129' '+CLCC: 1,0,0,0,0' 'say "555"' | sh backend/collect_logs.sh --redact-stdin)
+[ "$r" = '+CLCC: 1,1,4,0,0,"<PHONE-REDACTED>",145
++CNUM: "Work","<PHONE-REDACTED>",129
++CCWA: "<PHONE-REDACTED>",129
++CLCC: 1,0,0,0,0
+say "555"' ] || { echo "FAIL: phone numbers: $r"; exit 1; }
 echo "redact: ok"
