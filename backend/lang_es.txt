@@ -246,6 +246,8 @@ swrc_swap_on=Control de pista del volante invertido (Arriba = Siguiente, Abajo =
 swrc_swap_off=Control de pista del volante restaurado al sentido original.
 dual_nav_on=Navegación dual activada (navegador integrado + CarPlay / AA a la vez).
 dual_nav_off=Navegación dual desactivada (comportamiento de fábrica).
+mute_pause_on=Silenciar ahora pausa CarPlay. Desconecta CarPlay una vez y vuelve a conectarlo.
+mute_pause_off=Silenciar ya no pausa CarPlay.
 tbt_source_onboard=Indicaciones del cuadro / HUD ajustadas a Navegación integrada.
 tbt_source_phone=Indicaciones del cuadro / HUD ajustadas a Teléfono (CarPlay / AA).
 star_carplay_home=Botón Estrella -> abrir Inicio / Apps de CarPlay.
