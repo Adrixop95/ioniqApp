@@ -58,6 +58,8 @@ typedef struct {
     Cell main_buf[MAX_ROWS][MAX_COLS];
     Cell alt_buf[MAX_ROWS][MAX_COLS];
     int main_cx, main_cy;
+    Cell pushed[MAX_ROWS][MAX_COLS];    /* rows that a smaller window pushed out at the top */
+    int npushed;
 
     /* Parser state */
     int state;      /* 0=normal, 1=ESC, 2=CSI, 3=OSC, 4=OSC_ESC, 5=CHARSET */
@@ -194,6 +196,7 @@ static void clear_row(Term *t, int r, int c0, int c1) {
 }
 
 static void clear_screen(Term *t) {
+    if (!t->in_alt) t->npushed = 0;
     for (int r = 0; r < t->rows; r++) clear_row(t, r, 0, t->cols);
 }
 
@@ -202,6 +205,7 @@ static void scroll_up(Term *t, int top, int bot, int n) {
     if (bot >= t->rows) bot = t->rows - 1;
     if (top >= bot || n <= 0) return;
     Cell (*b)[MAX_COLS] = active_buf(t);
+    if (!t->in_alt) t->npushed = 0;     /* the rows would no longer fit together */
     if (n > bot - top + 1) n = bot - top + 1;
     for (int r = top; r <= bot - n; r++) {
         memcpy(b[r], b[r + n], sizeof(Cell) * (size_t)t->cols);
@@ -240,9 +244,38 @@ static void term_init(Term *t, int cols, int rows) {
     t->seq = 1;
 }
 
+/* The keyboard opens: the rows with the cursor stay, the ones at the top go. They come back when it closes. */
+static void fit_rows(Term *t, int rows) {
+    int *cy = t->in_alt ? &t->main_cy : &t->cy;
+    int n = *cy - (rows - 1);
+    if (n > 0) {
+        if (t->npushed + n > MAX_ROWS) t->npushed = 0;
+        memcpy(t->pushed[t->npushed], t->main_buf[0], sizeof(t->main_buf[0]) * (size_t)n);
+        t->npushed += n;
+        memmove(t->main_buf[0], t->main_buf[n], sizeof(t->main_buf[0]) * (size_t)(MAX_ROWS - n));
+    } else {
+        n = rows - t->rows;
+        if (n > t->npushed) n = t->npushed;
+        if (n <= 0) return;
+        memmove(t->main_buf[n], t->main_buf[0], sizeof(t->main_buf[0]) * (size_t)(MAX_ROWS - n));
+        t->npushed -= n;
+        memcpy(t->main_buf[0], t->pushed[t->npushed], sizeof(t->main_buf[0]) * (size_t)n);
+        n = -n;
+    }
+    *cy -= n;
+    if (!t->in_alt) t->saved_cy -= n;
+    for (int r = rows; n > 0 && r < MAX_ROWS; r++) {    /* the copies below the window */
+        for (int c = 0; c < MAX_COLS; c++) {
+            memset(&t->main_buf[r][c], 0, sizeof(Cell));
+            t->main_buf[r][c].ch = ' ';
+        }
+    }
+}
+
 static void term_resize(Term *t, int cols, int rows) {
     cols = clamp_int(cols, 20, MAX_COLS);
     rows = clamp_int(rows, 5, MAX_ROWS);
+    fit_rows(t, rows);
     t->cols = cols;
     t->rows = rows;
     t->scroll_top = 0;

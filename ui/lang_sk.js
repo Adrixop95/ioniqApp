@@ -436,7 +436,6 @@ var strings = {
     "OTA allowed — %1 & SOS are never touched": "OTA povolené — %1 a SOS sa nikdy nemenia",
     "OTA guard": "Blokovanie OTA",
     "OTA guard disabled.": "Blokovanie OTA vypnuté.",
-    "OTA updates blocked (%1 & SOS unaffected).": "Aktualizácie OTA zablokované (%1 a SOS fungujú).",
     "Odometer": "Najazdené",
     "Off": "Vyp.",
     "Off / Auto / Door / Always": "Vyp. / Auto / Dvere / Vždy",

@@ -742,11 +742,22 @@ Item {
                 bar2.active = true
             } else if (host.step === 9) {
                 check(bar2.status === Loader.Ready && bar2.item.fawBridge.fsmState === "DONE_SKIPPED" && host.writes === 2, "Unequipped car skips with zero writes")
+                modelUsm.listModelUsmDriveAssistDAW = [{ idx: 490, itemVisible: true, itemEnabled: true }]
+            } else if (host.step === 11) {
+                // switched off in IONIQ Tools while the bridge waits to write
+                var x = new XMLHttpRequest(); x.open("PUT", cfgFile, false); x.send(cfgOff)
+                bar1.item.fawBridge.fsmState = "WAIT_FEEDBACK"
+                bar1.item.fawBridge.evaluate("test")
+                check(bar1.item.fawBridge.fsmState === "SETTLING", "The bridge waits to write")
+            } else if (host.step === 13) {
+                check(modelUsm.usmGazeOnTheRoadWarning === true && host.writes === 2, "Switched off meanwhile: nothing is written")
                 Qt.quit()
             }
         }
     }
 }
 EOF2
-show "TopBar FAW USM bridge" 5
+sed -i.bak "s|cfgFile|\"file://$TMP/sli_cfg.json\"|; s|cfgOff|'{\"target\":\"disabled\",\"faw_off\":false,\"settle_ms\":200}'|" "$TMP/app/main.qml"
+QML_XHR_ALLOW_FILE_WRITE=1; export QML_XHR_ALLOW_FILE_WRITE
+show "TopBar FAW USM bridge" 7
 echo "qml-load.sh: ALL PASS ($QML)"

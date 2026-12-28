@@ -2053,7 +2053,9 @@ static int run_autoheat_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg,
         return 0;
     }
 
-    int want_wheel = (snap.has_temp && cfg->wheel_mode == MODE_AUTO && !(*wheel_done) &&
+    /* A passenger got in during the drive: only what waits for that door. The driver's seat and the wheel had their turn. */
+    int boarding = (strcmp(reason, "door_boarded") == 0);
+    int want_wheel = (!boarding && snap.has_temp && cfg->wheel_mode == MODE_AUTO && !(*wheel_done) &&
                       snap.temp_c < (double)cfg->t_wheel) ? 1 : 0;
     int any_heat_wanted = want_wheel;
     int any_vent_wanted = 0;
@@ -2070,7 +2072,7 @@ static int run_autoheat_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg,
     if (snap.has_temp) {
         for (int z = 0; z < NUM_SEATS; z++) {
             ZoneMode zm = cfg->seat_mode[z];
-            if (zm == MODE_OFF || zone_done[z]) continue;
+            if (zm == MODE_OFF || zone_done[z] || (boarding && zm != MODE_DOOR)) continue;
 
             if (zm == MODE_DOOR) {
                 if (!zone_is_occupied(dt, &snap, z, now)) {
@@ -2146,6 +2148,9 @@ static int run_autoheat_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg,
         if (cfg->vent_ign != VENT_OFF) {
             for (int z = ZONE_DRV; z <= ZONE_PAS; z++) {
                 if (heat_wanted_zone[z] || zone_done[z]) continue;
+                if (boarding && (z != ZONE_PAS || cfg->vent_ign != VENT_DOOR)) continue;
+                /* no cooling needed, but the heating of this seat may still wait for its door */
+                int heat_waits = (cfg->seat_mode[z] == MODE_DOOR && !zone_is_occupied(dt, &snap, z, now));
 
                 if (z == ZONE_PAS) {
                     if (cfg->vent_ign == VENT_DRIVER) continue;
@@ -2159,7 +2164,7 @@ static int run_autoheat_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg,
                 if (snap.temp_c < (double)cfg->vent_t1) {
                     log_msg("ZONE %s [%s]: temp=%.1f C < %d C vent threshold -> keeping vent off",
                             kZoneShort[z], reason, snap.temp_c, cfg->vent_t1);
-                    zone_done[z] = 1;
+                    if (!heat_waits) zone_done[z] = 1;
                     continue;
                 }
                 any_vent_wanted = 1;
@@ -2167,7 +2172,7 @@ static int run_autoheat_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg,
                 if (vst < 3 || vst > 5) {
                     log_msg("ZONE %s [%s]: seat option %u has no ventilation -> skipped",
                             kZoneShort[z], reason, snap.seat_opt[z]);
-                    zone_done[z] = 1;
+                    if (!heat_waits) zone_done[z] = 1;
                     continue;
                 }
                 if (snap.seat_seen[z] && snap.seat_state[z] != 2) {
@@ -2212,7 +2217,7 @@ static int run_autoheat_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg,
             }
         }
 
-        if (cfg->wheel_mode == MODE_AUTO && !(*wheel_done)) {
+        if (cfg->wheel_mode == MODE_AUTO && !(*wheel_done) && !boarding) {
             if (!want_wheel) {
                 *wheel_done = 1;
             } else if (!snap.wheel_seen) {
@@ -3447,6 +3452,30 @@ static int run_selftest(void) {
         CHECK(!canrec_wanted(rt, 2, &rn, 0x7E8u, 8, d_a, 9500) && rn == 1, "canrec leaves out diagnostics");
         CHECK(canrec_wanted(rt, 2, &rn, 0x386u, 8, d_a, 9500), "canrec second ID");
         CHECK(!canrec_wanted(rt, 2, &rn, 0x100u, 8, d_a, 9500) && rn == 2, "canrec table full");
+
+        /* whole passes on a cold day: who gets warm at the start, and who when a passenger gets in later */
+        setenv("IONIQAPP_MOCK", "1", 1);
+        setenv("IONIQAPP_MOCK_TEMP_C", "-3", 1);
+        setenv("IONIQAPP_MOCK_DOORS", "0x10", 1);
+        for (int v = 0; v < 2; v++) {
+            AutoHeatConfig bc;
+            DoorTracker bt;
+            int zd[NUM_SEATS] = {0, 0, 0, 0}, wd = 0, dos = 0, fr[2];
+            char sum[256] = "";
+            door_tracker_init(&bt);
+            config_parse_text(&bc, v ? "pas=door\nvent_ign=always\n" : "pas=door\nvent_ign=door\n");
+            (void)run_autoheat_pass(NULL, &bc, &bt, "ign_on", 0, zd, &wd, &dos, fr, sum, sizeof(sum));
+            CHECK(!zd[ZONE_PAS], "pas=door waits for its door, also with seat cooling on");
+            /* the driver switches on more in the app, then the passenger gets in */
+            config_parse_text(&bc, "drv=auto\nwheel=auto\npas=door\n");
+            bt.live_boarded_mask |= 1 << ZONE_PAS;
+            (void)run_autoheat_pass(NULL, &bc, &bt, "door_boarded", 0, zd, &wd, &dos, fr, sum, sizeof(sum));
+            CHECK(strstr(sum, "Pas") != NULL, "the passenger who got in is warmed");
+            CHECK(!strstr(sum, "Drv") && !strstr(sum, "Whl"), "and nobody else");
+        }
+        unsetenv("IONIQAPP_MOCK_TEMP_C");
+        unsetenv("IONIQAPP_MOCK_DOORS");
+        unsetenv("IONIQAPP_MOCK");
 
         char dp[PATH_MAX];
         snprintf(dp, sizeof(dp), "%s/autoheat.doors", test_rd);

@@ -125,6 +125,14 @@ RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" faw_trigger --force)
 [ "$RES" = "ok:needs_reboot" ] || fail "unknown model expected ok:needs_reboot, got $RES"
 ! grep -q 'SetCANMicomRecv' "$BUS_LOG" || fail "unknown model must not transmit raw CAN: $(cat "$BUS_LOG")"
 
+# 5d. the car refuses the frames -> not "ok", and not remembered as sent
+printf 'AX_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
+printf '#!/bin/sh\nexit 1\n' > "$TMP/mock-busctl"
+cp "$TMP/mock-busctl" "$IONIQAPP_RUNDIR/AppHomeScreen"; rm -f "$IONIQAPP_RUNDIR/faw.last"
+RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" faw_trigger --force || true)
+[ "$RES" = "err:not_sent" ] || fail "refused FAW frames expected err:not_sent, got $RES"
+[ ! -e "$IONIQAPP_RUNDIR/faw.last" ] || fail "refused FAW frames remembered as sent"
+
 # 6. ioniqapp-ctl.sh faw_set / faw_trigger / status JSON
 CTL="$REPO/backend/ioniqapp-ctl.sh"
 R1=$(IONIQAPP_BASE="$IONIQAPP_BASE" IONIQAPP_RUNDIR="$IONIQAPP_RUNDIR" IONIQAPP_MOCK=1 IQ_EXTRA=on sh "$CTL" faw_set)

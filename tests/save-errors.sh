@@ -27,9 +27,20 @@ for h in bootlogo canlog; do printf '#!/bin/sh\nexit 1\n' > "$tmp/base/bin/ioniq
 case "$(ctl bootlogo_set kia1)" in *'"error":"apply_failed"'*) ;; *) fail "a helper that says nothing" ;; esac
 cp backend/ioniq-bootlogo.sh backend/ioniq-canlog.sh "$tmp/base/bin/"
 
+# "sent" and "blocked" only when it was
+for c in 'sli_trigger ok:oem true sli_sent' 'sli_trigger off false sli_trigger_off' 'sli_trigger err:not_sent false trigger_not_sent' \
+	'sli_trigger - false trigger_not_sent' 'faw_trigger ok:can_00db true faw_sent' 'faw_trigger ok:needs_reboot true trigger_needs_reboot' \
+	'faw_trigger err:not_sent false trigger_not_sent' 'ota_enable blocked true ota_blocked' 'ota_enable armed true ota_armed'; do
+    set -- $c
+    for h in sli ota; do printf '#!/bin/sh\n[ %s = - ] && exit 1\necho %s\n' "$2" "$2" > "$tmp/base/bin/ioniq-$h.sh"; done
+    r=$(ctl "$1"); t=$(sed -n "s/^$4=//p" backend/lang_pl.txt | sed 's/@CONNECT@.*//')
+    case "$r" in "{\"ok\":$3,"*"\"message\":\"$t"*) ;; *) fail "$1, $2: $r" ;; esac
+done
+cp backend/ioniq-sli.sh backend/ioniq-ota.sh "$tmp/base/bin/"
+
 # storage: normal, then not writable, then normal again
 
-set_all='starkey_mode=control swrc_swap=on dual_nav=on tbt_source=onboard aa_dpi=200 autoproj_enable= confirm_enable= precond_auto=on'
+set_all='starkey_mode=control swrc_swap=on dual_nav=on tbt_source=onboard aa_dpi=200 autoproj_enable= confirm_enable= precond_auto=on ota_enable='
 for a in $set_all; do
     case "$(ctl "${a%%=*}" "${a#*=}")" in *'"ok":true'*) ;; *) fail "$a on a normal storage" ;; esac
 done

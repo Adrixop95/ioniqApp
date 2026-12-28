@@ -2462,7 +2462,9 @@ cmd_precond_min_soc() {
 cmd_ota_enable() {
     _h=$(helper_path ioniq-ota.sh)
     res=$(/bin/sh "$_h" on 2>/dev/null || echo "armed")
-    printf '{"ok":true,"enabled":true,"state":"%s","message":"%s"}\n' "$(jesc "$res")" "$(msg ota_blocked)"
+    _t=$(msg ota_blocked)
+    [ "$res" = "blocked" ] || _t=$(msg ota_armed)
+    printf '{"ok":true,"enabled":true,"state":"%s","message":"%s"}\n' "$(jesc "$res")" "$_t"
 }
 
 cmd_ota_disable() {
@@ -2830,10 +2832,18 @@ cmd_sli_mode() {
     esac
 }
 
+trigger_result() {  # what the helper said, message when it was sent, message when it is switched off
+    case "$1" in
+        ok:needs_reboot) printf '{"ok":true,"result":"%s","message":"%s"}\n' "$1" "$(msg trigger_needs_reboot)" ;;
+        ok*) printf '{"ok":true,"result":"%s","message":"%s"}\n' "$(jesc "$1")" "$2" ;;
+        off) printf '{"ok":false,"error":"off","result":"off","message":"%s"}\n' "$3" ;;
+        *)   printf '{"ok":false,"error":"not_sent","result":"%s","message":"%s"}\n' "$(jesc "${1:-err}")" "$(msg trigger_not_sent)" ;;
+    esac
+}
+
 cmd_sli_trigger() {
     _h=$(helper_path ioniq-sli.sh)
-    res=$(/bin/sh "$_h" trigger 2>/dev/null || echo "err")
-    printf '{"ok":true,"result":"%s","message":"%s"}\n' "$(jesc "$res")" "$(msg sli_sent)"
+    trigger_result "$(/bin/sh "$_h" trigger 2>/dev/null || true)" "$(msg sli_sent)" "$(msg sli_trigger_off)"
 }
 
 cmd_faw_set() {
@@ -2856,8 +2866,7 @@ cmd_faw_set() {
 
 cmd_faw_trigger() {
     _h=$(helper_path ioniq-sli.sh)
-    res=$(/bin/sh "$_h" faw_trigger --force 2>/dev/null || echo "err")
-    printf '{"ok":true,"result":"%s","message":"%s"}\n' "$(jesc "$res")" "$(msg faw_sent)"
+    trigger_result "$(/bin/sh "$_h" faw_trigger --force 2>/dev/null || true)" "$(msg faw_sent)" "$(msg faw_off)"
 }
 
 cmd_autoheat_set() {
@@ -5681,7 +5690,7 @@ cmd_system_reboot() {
 case "$ACTION" in
     carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_radio|carplay_dock|carplay_corners|\
     confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
-    modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero)
+    modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|ota_enable|avatar_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero)
         can_save || { log "$ACTION: cannot write to $BASE"; save_failed; exit 0; } ;;
 esac
 

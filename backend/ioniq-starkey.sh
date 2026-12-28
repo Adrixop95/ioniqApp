@@ -414,14 +414,20 @@ dispatch_action() {
             _pop=$(helper_bin ioniq-popup.sh)
             log_sk "$_which pressed -> trigger SLI / ISLA mute"
             (
+                _r=""
                 if [ -x "$_sli" ] || [ -f "$_sli" ]; then
-                    /bin/sh "$_sli" trigger >/dev/null 2>&1 || true
+                    _r=$(/bin/sh "$_sli" trigger 2>/dev/null) || true
                 fi
+                case "$_r" in
+                    ok*) _t=$(msg sli_sent) ;;
+                    off) _t=$(msg sli_trigger_off) ;;
+                    *)   _t=$(msg trigger_not_sent) ;;
+                esac
                 if [ -x "$_pop" ] || [ -f "$_pop" ]; then
-                    /bin/sh "$_pop" "$(msg sli_popup_title)" "$(msg sli_sent)" 3500 >/dev/null 2>&1 || true
+                    /bin/sh "$_pop" "$(msg sli_popup_title)" "$_t" 3500 >/dev/null 2>&1 || true
                 fi
                 if [ -p /run/iap2bt/vs.notice ]; then
-                    ( exec 3<>/run/iap2bt/vs.notice && printf 'speedometer|%s|%s\n' "$(msg sli_popup_title)" "$(msg sli_sent)" >&3 ) 2>/dev/null || true
+                    ( exec 3<>/run/iap2bt/vs.notice && printf 'speedometer|%s|%s\n' "$(msg sli_popup_title)" "$_t" >&3 ) 2>/dev/null || true
                 fi
             ) </dev/null >/dev/null 2>&1 &
             ;;
