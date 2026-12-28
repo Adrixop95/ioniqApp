@@ -145,6 +145,8 @@ Rectangle {
     property bool starKeyToggle: false
     property string wheelKeyMode: "off"
     property string mapKeyMode: "off"
+    property string navKeyMode: "off"
+    property string mediaKeyMode: "off"
     property string modeKeyMode: "off"
     property bool starKeyWatcher: false
     property bool swrcSwap: false
@@ -601,6 +603,8 @@ Rectangle {
                 starKeyMode = d.starkey.mode || "off";
                 wheelKeyMode = d.starkey.wheel_mode || "off";
                 mapKeyMode = d.starkey.map_mode || "off";
+                navKeyMode = d.starkey.nav_mode || "off";
+                mediaKeyMode = d.starkey.media_mode || "off";
                 modeKeyMode = d.starkey.mode_mode || "off";
                 starKeyWatcher = !!d.starkey.watcher;
                 starKeyToggle = !!d.starkey.toggle;
@@ -1377,8 +1381,10 @@ Rectangle {
     function starActionDesc(m) {
         if (m === "control") return tr("Opens %1 (set ★ to Home in car Settings)", brandAppName);
         if (m === "carplay") return tr("Jumps to Apple CarPlay or Android Auto");
+        if (m === "carplay_home") return tr("Opens CarPlay directly to the Home / App Grid");
         if (m === "carplay_maps") return tr("Opens CarPlay directly to Maps (falls back to AA)");
-        if (m === "carplay_music") return tr("Opens CarPlay directly to Now Playing / Music");
+        if (m === "carplay_music") return tr("Opens Apple Music directly in CarPlay");
+        if (m === "carplay_nowplaying") return tr("Opens CarPlay directly to Now Playing");
         if (m === "climate") return tr("Opens the native Climate control screen");
         if (m === "precond") return tr("Toggles battery pre-conditioning with native pop-up");
         if (m === "sli") return tr("Sends Speed Limit Info (ISLA mute) pulse + pop-up");
@@ -1396,20 +1402,22 @@ Rectangle {
 
     function hwKeyRow1() {
         return [
-            { val: "off",           label: tr("Off"),            w: 96 },
-            { val: "control",       label: "App",                w: 104 },
-            { val: "carplay",       label: "CarPlay / AA",       w: 194 },
-            { val: "carplay_maps",  label: tr("CarPlay Maps"),   w: 214 },
-            { val: "carplay_music", label: tr("CarPlay Music"),  w: 214 }
+            { val: "off",           label: tr("Off"),          w: 82 },
+            { val: "control",       label: "App",              w: 86 },
+            { val: "carplay",       label: "CarPlay / AA",     w: 156 },
+            { val: "carplay_home",  label: tr("CarPlay Home"), w: 162 },
+            { val: "carplay_maps",  label: tr("CarPlay Maps"), w: 164 },
+            { val: "carplay_music", label: tr("Apple Music"),  w: 162 }
         ];
     }
 
     function hwKeyRow2() {
         var r = [
-            { val: "climate", label: tr("Climate"),   w: 164 },
-            { val: "precond", label: tr("Pre-cond."), w: 174 },
-            { val: "sli",     label: "SLI / ISLA",    w: 164 },
-            { val: "script",  label: tr("Script"),    w: 150 }
+            { val: "carplay_nowplaying", label: tr("Now Playing"), w: 178 },
+            { val: "climate",            label: tr("Climate"),     w: 156 },
+            { val: "precond",            label: tr("Pre-cond."),   w: 168 },
+            { val: "sli",                label: "SLI / ISLA",      w: 160 },
+            { val: "script",             label: tr("Script"),      w: 150 }
         ];
         return r.filter(function(o) { return evFeatures || o.val !== "precond"; });
     }
@@ -1936,18 +1944,42 @@ Rectangle {
         if (key === "star_toggle") {
             return {
                 title: tr("Press Star (★) Again for Home"),
-                summary: tr("Works with remapped buttons set to App, CarPlay / AA, CarPlay Maps, CarPlay Music, or Climate. Pressing again returns to Home (or back to CarPlay / AA from Climate)."),
+                summary: tr("Works with remapped buttons set to App, CarPlay / AA, or Climate. Pressing again returns to Home (or back to CarPlay / AA from Climate). CarPlay sub-page shortcuts stay inside CarPlay so you can switch apps directly."),
                 options: [],
                 note: ""
             };
         }
         if (key === "map_key") {
             return {
-                title: tr("Console MAP / NAV Buttons"),
-                summary: tr("Intercepts the physical center-console MAP and NAV buttons before Hyundai Navigation opens and runs your chosen shortcut instead."),
+                title: tr("Console MAP Button"),
+                summary: tr("Intercepts the physical center-console MAP button before Hyundai Navigation opens and runs your chosen shortcut instead."),
                 options: [
-                    { name: tr("Off"), desc: tr("Keeps the stock Hyundai MAP and NAV button behavior.") },
-                    { name: tr("CarPlay Maps / Music"), desc: tr("Jumps straight into Apple CarPlay Maps or Now Playing (falls back to Android Auto when active).") },
+                    { name: tr("Off"), desc: tr("Keeps the stock Hyundai MAP button behavior.") },
+                    { name: tr("CarPlay Shortcuts"), desc: tr("Jumps straight into CarPlay Home / Apps, Maps, Apple Music, or Now Playing (falls back to Android Auto when active).") },
+                    { name: tr("Climate / App / Actions"), desc: tr("Opens the native Climate screen, IONIQ Control, pre-conditioning, SLI mute, or your custom star.sh script.") }
+                ],
+                note: tr("Requires addioCable's early-boot shim (active immediately on AIO installs; reboot once after upgrading).")
+            };
+        }
+        if (key === "nav_key") {
+            return {
+                title: tr("Console NAV Button"),
+                summary: tr("Intercepts the physical center-console NAV button independently from MAP — ideal for CarPlay Home / App Grid, Maps, or Climate."),
+                options: [
+                    { name: tr("Off"), desc: tr("Keeps the stock Hyundai NAV button behavior.") },
+                    { name: tr("CarPlay Shortcuts"), desc: tr("Jumps straight into CarPlay Home / Apps, Maps, Apple Music, or Now Playing (falls back to Android Auto when active).") },
+                    { name: tr("Climate / App / Actions"), desc: tr("Opens the native Climate screen, IONIQ Control, pre-conditioning, SLI mute, or your custom star.sh script.") }
+                ],
+                note: tr("Requires addioCable's early-boot shim (active immediately on AIO installs; reboot once after upgrading).")
+            };
+        }
+        if (key === "media_key") {
+            return {
+                title: tr("Console MEDIA Button"),
+                summary: tr("Intercepts the physical center-console MEDIA button independently — ideal for jumping straight to Apple Music or Now Playing in CarPlay."),
+                options: [
+                    { name: tr("Off"), desc: tr("Keeps the stock Hyundai MEDIA button behavior.") },
+                    { name: tr("CarPlay Shortcuts"), desc: tr("Jumps straight into CarPlay Home / Apps, Maps, Apple Music, or Now Playing (falls back to Android Auto when active).") },
                     { name: tr("Climate / App / Actions"), desc: tr("Opens the native Climate screen, IONIQ Control, pre-conditioning, SLI mute, or your custom star.sh script.") }
                 ],
                 note: tr("Requires addioCable's early-boot shim (active immediately on AIO installs; reboot once after upgrading).")
@@ -1959,7 +1991,7 @@ Rectangle {
                 summary: tr("Intercepts the steering-wheel MODE button (instead of cycling FM/DAB/BT sources) and triggers your chosen shortcut while driving."),
                 options: [
                     { name: tr("Off"), desc: tr("Keeps the stock steering-wheel audio source cycling.") },
-                    { name: tr("CarPlay Maps / Music"), desc: tr("Switches straight to CarPlay Maps or Now Playing / Music.") },
+                    { name: tr("CarPlay Shortcuts"), desc: tr("Jumps straight into CarPlay Home / Apps, Maps, Apple Music, or Now Playing (falls back to Android Auto when active).") },
                     { name: tr("Climate / App / Actions"), desc: tr("Opens Climate, IONIQ Control, battery pre-conditioning, SLI mute, or star.sh.") }
                 ],
                 note: tr("Requires addioCable's early-boot shim (active immediately on AIO installs; reboot once after upgrading).")
@@ -5859,7 +5891,7 @@ Rectangle {
                         }
                     }
 
-                    // Row 4d: Console MAP / NAV Buttons Remap (#81)
+                    // Row 4d: Console MAP Button Remap (#81)
                     Rectangle {
                         width: parent.width; height: 178
                         color: appRoot.helpTopic === "map_key" ? cRailActiveBg : (mapKeyHelpMa.pressed ? cRowPressed : "transparent")
@@ -5874,7 +5906,7 @@ Rectangle {
 
                             Text {
                                 id: mapKeyTitle
-                                text: tr("Console MAP / NAV Buttons")
+                                text: tr("Console MAP Button")
                                 color: cTextStrong
                                 font.family: "HKMC_FONT_R"
                                 font.pixelSize: 29
@@ -5947,6 +5979,208 @@ Rectangle {
                                         MouseArea {
                                             id: mapKeyMa2; anchors.fill: parent
                                             onClicked: { playBeep(); runAction(tr("Configuring button..."), "/api/starkey/map", "extra=" + modelData.val); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
+                    // Row 4d2: Console NAV Button Remap (#81)
+                    Rectangle {
+                        width: parent.width; height: 178
+                        color: appRoot.helpTopic === "nav_key" ? cRailActiveBg : (navKeyHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "nav_key"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: navKeyHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("nav_key") }
+
+                        Row {
+                            anchors.top: parent.top; anchors.topMargin: 14
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            spacing: 14
+
+                            Text {
+                                id: navKeyTitle
+                                text: tr("Console NAV Button")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 29
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - navKeyTitle.width - 14
+                                text: hwKeyDesc(navKeyMode, true)
+                                color: navKeyMode !== "off" ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(19)
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Column {
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 14
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            spacing: 8
+
+                            Row {
+                                spacing: 8
+                                Repeater {
+                                    model: hwKeyRow1()
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 46; radius: 10
+                                        property bool sel: appRoot.navKeyMode === modelData.val
+                                        color: sel ? cAccent : (navKeyMa1.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(20)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15
+                                        }
+                                        MouseArea {
+                                            id: navKeyMa1; anchors.fill: parent
+                                            onClicked: { playBeep(); runAction(tr("Configuring button..."), "/api/starkey/nav", "extra=" + modelData.val); }
+                                        }
+                                    }
+                                }
+                            }
+                            Row {
+                                spacing: 8
+                                Repeater {
+                                    model: hwKeyRow2()
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 46; radius: 10
+                                        property bool sel: appRoot.navKeyMode === modelData.val
+                                        color: sel ? cAccent : (navKeyMa2.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(20)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15
+                                        }
+                                        MouseArea {
+                                            id: navKeyMa2; anchors.fill: parent
+                                            onClicked: { playBeep(); runAction(tr("Configuring button..."), "/api/starkey/nav", "extra=" + modelData.val); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
+                    // Row 4d3: Console MEDIA Button Remap (#81)
+                    Rectangle {
+                        width: parent.width; height: 178
+                        color: appRoot.helpTopic === "media_key" ? cRailActiveBg : (mediaKeyHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "media_key"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: mediaKeyHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("media_key") }
+
+                        Row {
+                            anchors.top: parent.top; anchors.topMargin: 14
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            spacing: 14
+
+                            Text {
+                                id: mediaKeyTitle
+                                text: tr("Console MEDIA Button")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 29
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - mediaKeyTitle.width - 14
+                                text: hwKeyDesc(mediaKeyMode, true)
+                                color: mediaKeyMode !== "off" ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(19)
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Column {
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 14
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            spacing: 8
+
+                            Row {
+                                spacing: 8
+                                Repeater {
+                                    model: hwKeyRow1()
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 46; radius: 10
+                                        property bool sel: appRoot.mediaKeyMode === modelData.val
+                                        color: sel ? cAccent : (mediaKeyMa1.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(20)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15
+                                        }
+                                        MouseArea {
+                                            id: mediaKeyMa1; anchors.fill: parent
+                                            onClicked: { playBeep(); runAction(tr("Configuring button..."), "/api/starkey/media", "extra=" + modelData.val); }
+                                        }
+                                    }
+                                }
+                            }
+                            Row {
+                                spacing: 8
+                                Repeater {
+                                    model: hwKeyRow2()
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 46; radius: 10
+                                        property bool sel: appRoot.mediaKeyMode === modelData.val
+                                        color: sel ? cAccent : (mediaKeyMa2.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(20)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15
+                                        }
+                                        MouseArea {
+                                            id: mediaKeyMa2; anchors.fill: parent
+                                            onClicked: { playBeep(); runAction(tr("Configuring button..."), "/api/starkey/media", "extra=" + modelData.val); }
                                         }
                                     }
                                 }

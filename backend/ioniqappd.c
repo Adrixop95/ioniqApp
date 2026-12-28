@@ -661,6 +661,9 @@ static int starkey_mode_file_armed(const char *path) {
         char *s = buf;
         while (*s == ' ' || *s == '\t') s++;
         if (strcmp(s, "control") == 0 || strcmp(s, "carplay") == 0 ||
+            strcmp(s, "carplay_home") == 0 || strcmp(s, "carplay_maps") == 0 ||
+            strcmp(s, "carplay_music") == 0 || strcmp(s, "carplay_nowplaying") == 0 ||
+            strcmp(s, "climate") == 0 ||
             strcmp(s, "precond") == 0 || strcmp(s, "sli") == 0 ||
             strcmp(s, "script") == 0) {
             armed = 1;
@@ -788,6 +791,8 @@ static void handle_client(int cfd) {
         int armed = starkey_mode_file_armed("/rw_data/ioniqapp/starkey_mode") ||
                     starkey_mode_file_armed("/rw_data/ioniqapp/wheelkey_mode") ||
                     starkey_mode_file_armed("/rw_data/ioniqapp/mapkey_mode") ||
+                    starkey_mode_file_armed("/rw_data/ioniqapp/navkey_mode") ||
+                    starkey_mode_file_armed("/rw_data/ioniqapp/mediakey_mode") ||
                     starkey_mode_file_armed("/rw_data/ioniqapp/modekey_mode");
         char sbuf[192];
         snprintf(sbuf, sizeof(sbuf), "{\"ok\":true,\"count\":%ld,\"ts\":%ld,\"armed\":%s,\"toggle\":%s,\"brand\":\"%s\"}",
@@ -924,6 +929,10 @@ static void handle_client(int cfd) {
         action = "wheelkey_mode";
     } else if (strcmp(path, "/api/starkey/map") == 0) {
         action = "mapkey_mode";
+    } else if (strcmp(path, "/api/starkey/nav") == 0) {
+        action = "navkey_mode";
+    } else if (strcmp(path, "/api/starkey/media") == 0) {
+        action = "mediakey_mode";
     } else if (strcmp(path, "/api/starkey/modekey") == 0) {
         action = "modekey_mode";
     } else if (strcmp(path, "/api/swrc_swap") == 0) {

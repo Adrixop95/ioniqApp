@@ -4,6 +4,34 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.42] — 2026-12-28 — Independent `MAP`, `NAV` & `MEDIA` Console Buttons, CarPlay Home / Apple Music / Now Playing Shortcuts & Fixed Climate Screen (`#81`)
+
+- **Fixed `MAP` (and CarPlay shortcuts) bouncing back to Hyundai Home when already inside CarPlay (`#81`):**
+  - Pressing a button mapped to **CarPlay Maps**, **CarPlay Home**, **Apple Music**, or **Now Playing** while already inside CarPlay now switches directly to that CarPlay screen instead of returning to Hyundai Home — even when *Press Star (★) Again for Home* is enabled.
+- **Fixed the native Climate shortcut on IONIQ 6 / Gen5W_L (`#81`):**
+  - Corrected the OEM screen transition to Hyundai's actual front Climate screen (`APP_CLIMATE = 13`, `reason = 801`), and pressing again when *Press Star (★) Again for Home* is enabled cleanly returns to CarPlay / Android Auto or Home.
+- **Independent Console `MAP`, `NAV`, and `MEDIA` Button Remapping (`#81`):**
+  - **Console MAP**, **Console NAV**, and **Console MEDIA** now each have their own independent selector card under **Vehicle & Controls** (alongside Console ★, Steering-Wheel ★, and Steering-Wheel MODE).
+  - For example, map **MAP** -> *CarPlay Maps*, **NAV** -> *CarPlay Home* (4×2 App Grid), and **MEDIA** -> *Apple Music*.
+- **New CarPlay Sub-Page Targets (`#81`):**
+  - **CarPlay Home:** Opens Apple CarPlay's Home / App Grid (`""`).
+  - **Apple Music:** Opens Apple Music directly (`music:`), distinct from **Now Playing** (`nowplaying:`).
+- **Full 9-language support:** All new button cards, targets, option guides, and confirmation toasts translated across all 9 languages (`de, en, es, fr, it, pl, sk, sv, tr`).
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniq-starkey.sh`, `backend/ioniqappd.c`, `backend/ioniqapp-ctl.sh`, `backend/collect_logs.sh`, `tests/starkey.sh` (`#81`):
+  - Fixes `CLIMATE_APP_ID=13` (`0x0d`, `APP_CLIMATE` in `ApplicationManager 0x2c55f`) and `CLIMATE_REASON=801` (`0x321`, verified in `AppHomeScreen 0x7b15db`/`0x7ea6e1` -> `inter_show_window_fg 0x7f1170 -> 0x7f2e38 -> showFrontClimateControlScreen()`), replacing legacy `470 / 30` (`APP_PASSENGER_WATCH`).
+  - Adds `open_carplay_subpage()` + `carplay_is_front()`: explicit CarPlay sub-page shortcuts (`carplay_home` -> `"\n"`, `carplay_maps` -> `"maps:\n"`, `carplay_music` -> `"music:\n"`, `carplay_nowplaying` -> `"nowplaying:\n"`) never invoke `back_home` and skip redundant `carplay_front` calls when CarPlay (`110`) is already foreground.
+  - Adds independent `navkey_mode` (`POST /api/starkey/nav`, `"nav"` on `/run/iap2bt/hwkey.fifo`, `0x16`) and `mediakey_mode` (`POST /api/starkey/media`, `"media"` on `/run/iap2bt/hwkey.fifo`, `0x12`), matching `addioCable`'s `libhudshim.so` FrontPanel split (`0x15=MAP`, `0x16=NAV`, `0x12=MEDIA`), exposes `"nav_mode"` and `"media_mode"` in `/api/status`, and updates `starkey_mode_file_armed()` in `ioniqappd.c`.
+  - Extends `tests/starkey.sh` with regression checks for `MAP`/`NAV`/`MEDIA` while CarPlay (`110`) is foreground with `star_toggle` ON, `APP_CLIMATE = 13 / 801` + toggle return, and live `hwkey.fifo` dispatch for all 4 hardware keys.
+- `ui/IoniqControlApp.qml`, `ui/lang_*.js`, `backend/lang_*.txt`:
+  - Splits *Console MAP Button*, *Console NAV Button*, and *Console MEDIA Button* into independent cards, lays out all 11 button actions across two balanced rows (`hwKeyRow1`/`hwKeyRow2`), updates help entries, and adds complete 9-language translations (`744` UI / `266` backend keys).
+</details>
+
+---
+
 ## [v2.8.41] — 2026-12-27 — Dual Navigation & Cluster / HUD Directions Source Controls (`addioCable#146`)
 
 - **Dual Navigation (Built-in + CarPlay / Android Auto):**
