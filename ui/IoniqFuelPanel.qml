@@ -98,8 +98,8 @@ Item {
         var xhr = new XMLHttpRequest()
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
-            var m = /LANG=([a-z]+)/.exec("" + xhr.responseText)
-            if (m && I18n.isSupported(m[1])) root.appLang = m[1]
+            var m = /(^|\n)LANG=([a-z]+)/.exec("" + xhr.responseText)    // not DETECTED_LANG=
+            if (m && I18n.isSupported(m[2])) root.appLang = m[2]
         }
         try { xhr.open("GET", "file:///rw_data/ioniqapp/settings.conf", true); xhr.send(null) } catch (e) {}
     }

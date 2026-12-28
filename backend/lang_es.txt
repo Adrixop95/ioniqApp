@@ -183,6 +183,7 @@ cp_not_installed=addioCable no está instalado (instala addioCable o IONIQ-AIO p
 cp_ap_start_failed=No se pudo iniciar el punto de acceso de CarPlay / Android Auto. Revisa /tmp/ioniqapp.log.
 cp_live_on=CarPlay / Android Auto inalámbrico iniciado en vivo (sin reiniciar).
 cp_live_on_reboot=Punto de acceso iniciado. Reinicia una vez para audio AAC inalámbrico (la unidad arrancó sin shim de audio).
+cp_live_starting=CarPlay / Android Auto inalámbrico aún se está iniciando. El estado cambiará aquí cuando el punto de acceso esté activo.
 cp_live_off=CarPlay / Android Auto inalámbrico en pausa (sin reiniciar). Wi-Fi libre para redes.
 cp_autostart_on=CarPlay / Android Auto inalámbrico al arrancar: ACTIVADO.
 cp_autostart_off=CarPlay / Android Auto inalámbrico al arrancar: DESACTIVADO.

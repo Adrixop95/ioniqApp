@@ -183,6 +183,7 @@ cp_not_installed=addioCable is not installed (install addioCable or IONIQ-AIO fo
 cp_ap_start_failed=Could not start the CarPlay / Android Auto hotspot. Check /tmp/ioniqapp.log.
 cp_live_on=Wireless CarPlay / Android Auto started live (no reboot needed).
 cp_live_on_reboot=Wireless hotspot started. Reboot once for wireless AAC audio (unit booted without audio shim).
+cp_live_starting=Wireless CarPlay / Android Auto is still starting. The status here changes when the hotspot is on.
 cp_live_off=Wireless CarPlay / Android Auto paused (no reboot). Wi-Fi is free for networks.
 cp_autostart_on=Wireless CarPlay / Android Auto at boot: ON.
 cp_autostart_off=Wireless CarPlay / Android Auto at boot: OFF.

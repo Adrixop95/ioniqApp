@@ -345,6 +345,8 @@ cmd_set_vehicle() {
     fi
     [ -x "$BIN_DIR/ioniqapp-boot.sh" ] && /bin/sh "$BIN_DIR/ioniqapp-boot.sh" apply-vehicle >/dev/null 2>&1 || true
     sync 2>/dev/null || true
+    # a key for battery preconditioning: back to the car, or ours again
+    /bin/sh "$(helper_path ioniq-starkey.sh)" restart >/dev/null 2>&1 || true
     log "set_vehicle: setting=$VEHICLE_SETTING detected=$VEHICLE_TYPE ev=$VEHICLE_EV"
     printf '{"ok":true,"vehicle":"%s","message":"%s"}\n' "$_v" "$(msg vehicle_set)"
 }
@@ -4904,7 +4906,11 @@ cmd_carplay_live_on() {
         return
     fi
 
-    if shim_is_loaded; then
+    if [ "$ap_up" != "1" ]; then
+        # a slow start (driver, free channel): not "started" before the hotspot is there
+        log "carplay_live_on: no AP after ${i}s, bootrun still works on it"
+        printf '{"ok":true,"starting":true,"message":"%s"}\n' "$(msg cp_live_starting)"
+    elif shim_is_loaded; then
         printf '{"ok":true,"reboot_required":false,"message":"%s"}\n' "$(msg cp_live_on)"
     else
         printf '{"ok":true,"reboot_required":true,"message":"%s"}\n' "$(msg cp_live_on_reboot)"
