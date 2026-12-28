@@ -891,5 +891,21 @@ var strings = {
     "60 min": "60 min",
     "Max duration": "Durata max",
     "Updating preconditioning duration...": "Aggiornamento durata precondizionamento...",
-    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Invia richieste CAN di precondizionamento fino alla durata massima scelta (30, 45 o 60 min; si riarma automaticamente a 30 min) quando la batteria è sotto ~21 °C."
+    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Invia richieste CAN di precondizionamento fino alla durata massima scelta (30, 45 o 60 min; si riarma automaticamente a 30 min) quando la batteria è sotto ~21 °C.",
+    "CarPlay Display Scale": "Scala di CarPlay",
+    "CarPlay Ultra Display Scale": "Scala di CarPlay Ultra",
+    "Small": "Piccola",
+    "Default": "Predefinita",
+    "Medium": "Media",
+    "Large": "Grande",
+    "Smaller text and buttons, more fits on the screen": "Testo e pulsanti più piccoli, più contenuto sullo schermo",
+    "The size CarPlay picks for this screen": "La dimensione che CarPlay sceglie per questo schermo",
+    "Larger text and buttons": "Testo e pulsanti più grandi",
+    "The largest text and buttons": "Testo e pulsanti al massimo",
+    "%1 % - set by hand": "%1 % - impostata a mano",
+    "Set with a display.conf file, which is kept": "Impostata con un file display.conf, che resta",
+    "How large CarPlay draws its text and buttons. The picture stays sharp and fills the same space.": "Quanto grandi sono testo e pulsanti di CarPlay. L'immagine resta nitida e occupa lo stesso spazio.",
+    "The size of text and buttons in the full-screen Ultra style. In Split Screen the setting of normal CarPlay counts.": "La dimensione di testo e pulsanti nello stile Ultra a schermo intero. Con lo schermo diviso conta l'impostazione del CarPlay normale.",
+    "Experimental: the iPhone may change the size only in steps, and Ultra may ignore it. Disconnect and reconnect the phone to apply.": "Sperimentale: l'iPhone può cambiare la dimensione solo a scatti, e Ultra può ignorarla. Scollega e ricollega il telefono per applicare.",
+    "Changing the display scale...": "Modifica della scala..."
 };

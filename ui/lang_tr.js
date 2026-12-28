@@ -891,5 +891,21 @@ var strings = {
     "60 min": "60 dk",
     "Max duration": "Azami süre",
     "Updating preconditioning duration...": "Ön ısıtma süresi güncelleniyor...",
-    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Batarya sıcaklığı ~21 °C altındayken seçilen azami süreye kadar (30, 45 veya 60 dk; 30. dakikada otomatik yenilenir) CAN ön ısıtma istekleri gönderir."
+    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Batarya sıcaklığı ~21 °C altındayken seçilen azami süreye kadar (30, 45 veya 60 dk; 30. dakikada otomatik yenilenir) CAN ön ısıtma istekleri gönderir.",
+    "CarPlay Display Scale": "CarPlay Ekran Ölçeği",
+    "CarPlay Ultra Display Scale": "CarPlay Ultra Ekran Ölçeği",
+    "Small": "Küçük",
+    "Default": "Varsayılan",
+    "Medium": "Orta",
+    "Large": "Büyük",
+    "Smaller text and buttons, more fits on the screen": "Daha küçük yazı ve düğmeler, ekrana daha çok şey sığar",
+    "The size CarPlay picks for this screen": "CarPlay'in bu ekran için seçtiği boyut",
+    "Larger text and buttons": "Daha büyük yazı ve düğmeler",
+    "The largest text and buttons": "En büyük yazı ve düğmeler",
+    "%1 % - set by hand": "%1 % - elle ayarlandı",
+    "Set with a display.conf file, which is kept": "Bir display.conf dosyasıyla ayarlandı, dosya korunur",
+    "How large CarPlay draws its text and buttons. The picture stays sharp and fills the same space.": "CarPlay'in yazı ve düğmeleri ne kadar büyük çizdiği. Görüntü net kalır ve aynı alanı kaplar.",
+    "The size of text and buttons in the full-screen Ultra style. In Split Screen the setting of normal CarPlay counts.": "Tam ekran Ultra stilinde yazı ve düğmelerin boyutu. Bölünmüş ekranda normal CarPlay ayarı geçerlidir.",
+    "Experimental: the iPhone may change the size only in steps, and Ultra may ignore it. Disconnect and reconnect the phone to apply.": "Deneysel: iPhone boyutu yalnızca kademeli değiştirebilir, Ultra ise yok sayabilir. Uygulamak için telefonu ayırıp yeniden bağlayın.",
+    "Changing the display scale...": "Ekran ölçeği değiştiriliyor..."
 };

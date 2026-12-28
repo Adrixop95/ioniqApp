@@ -310,3 +310,7 @@ hud_daynight=Automatisk HUD-ljusstyrka inställd på Dag / Natt.
 hud_sent=Uppdatering av HUD-ljusstyrka skickad.
 hud_invalid=Ogiltig inställning för automatisk HUD-ljusstyrka.
 precond_max_min_set=Maximal tid för manuell batteriförvärmning inställd på %s min.
+cp_scale_set=Skalan är sparad. Återanslut telefonen för att använda den.
+cp_scale_invalid=Ogiltig skala.
+cp_scale_custom=En display.conf-fil anger storleken på CarPlay. Ta bort den först (USB-markör clear-display).
+cp_scale_old=Denna addioCable kan inte ändra skalan. Uppdatera den först.

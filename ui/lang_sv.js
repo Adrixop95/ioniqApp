@@ -891,5 +891,21 @@ var strings = {
     "60 min": "60 min",
     "Max duration": "Max tid",
     "Updating preconditioning duration...": "Uppdaterar förvärmningstid...",
-    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Skickar CAN-begäran om batteriförvärmning upp till vald maxtid (30, 45 eller 60 min; återaktiveras automatiskt vid 30 min) när batteriet är under ~21 °C."
+    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Skickar CAN-begäran om batteriförvärmning upp till vald maxtid (30, 45 eller 60 min; återaktiveras automatiskt vid 30 min) när batteriet är under ~21 °C.",
+    "CarPlay Display Scale": "Skala för CarPlay",
+    "CarPlay Ultra Display Scale": "Skala för CarPlay Ultra",
+    "Small": "Liten",
+    "Default": "Standard",
+    "Medium": "Mellan",
+    "Large": "Stor",
+    "Smaller text and buttons, more fits on the screen": "Mindre text och knappar, mer får plats på skärmen",
+    "The size CarPlay picks for this screen": "Storleken som CarPlay väljer för den här skärmen",
+    "Larger text and buttons": "Större text och knappar",
+    "The largest text and buttons": "Störst text och knappar",
+    "%1 % - set by hand": "%1 % - inställt för hand",
+    "Set with a display.conf file, which is kept": "Inställt med en display.conf-fil, som behålls",
+    "How large CarPlay draws its text and buttons. The picture stays sharp and fills the same space.": "Hur stora text och knappar är i CarPlay. Bilden förblir skarp och fyller samma yta.",
+    "The size of text and buttons in the full-screen Ultra style. In Split Screen the setting of normal CarPlay counts.": "Storleken på text och knappar i Ultra-stilen på hela skärmen. Med delad skärm gäller inställningen för vanliga CarPlay.",
+    "Experimental: the iPhone may change the size only in steps, and Ultra may ignore it. Disconnect and reconnect the phone to apply.": "Experimentellt: iPhone kanske bara ändrar storleken i steg, och Ultra kanske ignorerar den. Koppla från och återanslut telefonen för att använda den.",
+    "Changing the display scale...": "Ändrar skalan..."
 };
