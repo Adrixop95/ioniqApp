@@ -170,12 +170,12 @@ Item {
 EOF2
 
 cc -O1 "$ROOT/backend/ioniq-qmlpatch.c" -o "$TMP/patcher"
-show() {  # label, number of checks: runs $TMP/app/main.qml
+show() {  # label, number of checks, seconds: runs $TMP/app/main.qml
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_LOGGING_TO_CONSOLE=1 QT_FORCE_STDERR_LOGGING=1 QML_XHR_ALLOW_FILE_READ=1 LC_ALL=C.UTF-8 \
         "$QML" -I "$TMP/import" "$TMP/app/main.qml" > "$TMP/log" 2>&1 &
     pid=$!; n=0
-    while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 40 ]; do sleep 1; n=$((n + 1)); done
-    if [ "$n" = 40 ]; then kill "$pid" 2>/dev/null || true; fail "$1: did not end"; fi
+    while kill -0 "$pid" 2>/dev/null && [ "$n" -lt "${3:-40}" ]; do sleep 1; n=$((n + 1)); done
+    if [ "$n" = "${3:-40}" ]; then kill "$pid" 2>/dev/null || true; fail "$1: did not end"; fi
     wait "$pid" || fail "$1: exit code"
     ! grep -q 'CHECK bad' "$TMP/log" || fail "$1"
     [ "$(grep -c 'CHECK ok' "$TMP/log")" = "$2" ] || fail "$1: not every check ran"
@@ -471,6 +471,148 @@ show "Control, slow backend" 8
 grep -q '^/api/autoheat/set extra=drv_t1=12,' "$TMP/posts" || fail "a temperature changed just before the page closed is lost"
 grep -q '^/api/rclimate/set extra=min_min=7,' "$TMP/posts" || fail "a time changed just before the page closed is lost"
 [ "$(grep -c autoheat "$TMP/posts")" = 2 ] || fail "temperatures saved more than once"
+
+# ---- Control, auto-heat: temperatures that could not be saved. The backend answers as each step says ----
+kill "$server" 2>/dev/null || true
+cat > "$TMP/server2.py" <<'EOF2'
+import json, os, sys, threading, time, urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+car = {"drv_t1": 10, "drv": "off", "min_min": 20}; plan = []; posts = []; now = 0; most = 0; lock = threading.Lock()
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def answer(self, b, code=200):
+        try: self.send_response(code); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        except OSError: pass        # the page did not wait
+    def do_GET(self):
+        if self.path == "/posts": return self.answer(json.dumps({"posts": posts, "most": most}).encode())
+        if plan and plan[0] == "off": return self.answer(b"", 503)
+        self.answer(json.dumps({"ok": True, "settings": {"lang": "en"}, "autoheat": {"drv": car["drv"], "drv_t1": car["drv_t1"]}, "rclimate": {"min_min": car["min_min"], "max_min": 60}}).encode())
+    def do_POST(self):
+        global plan, posts, now, most
+        b = urllib.parse.unquote_plus(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
+        if self.path == "/plan": plan = b.split(); posts = []; most = 0; return self.answer(b"{}")
+        v = dict(x.split("=") for x in b[6:].split(",") if "=" in x)
+        with lock:
+            how = plan.pop(0) if plan else "ok"; n = how not in ("hang", "late"); now += n; most = max(most, now)   # the page gives up on those two
+            posts.append("t%s" % v["drv_t1"] if "drv_t1" in v else b[6:] or self.path)
+        if how in ("ok", "slow", "late"): car.update((k, int(x) if x.isdigit() else x) for k, x in v.items())
+        time.sleep({"slow": 1.2, "late": 4, "hang": 4, "slowfail": 1.2}.get(how, 0.1))
+        with lock: now -= n
+        if how == "500": return self.answer(b"", 500)
+        if how == "bad": return self.answer(b"{\"ok\":tr")
+        if how in ("fail", "slowfail"): return self.answer(b'{"ok":false,"message":"disk full"}')
+        self.answer(json.dumps({"ok": True, "message": "saved " + posts[-1]}).encode())
+s = ThreadingHTTPServer(("127.0.0.1", 0), H)
+with open(sys.argv[1] + ".new", "w") as f: f.write(str(s.server_port))
+os.rename(sys.argv[1] + ".new", sys.argv[1])
+threading.Timer(120, lambda: os._exit(0)).start()
+s.serve_forever()
+EOF2
+rm -f "$TMP/port"; python3 "$TMP/server2.py" "$TMP/port" & server=$!
+n=0; while [ ! -s "$TMP/port" ] && [ "$n" -lt 20 ]; do sleep 1; n=$((n + 1)); done
+port=$(cat "$TMP/port")
+# the same page with shorter waits: 2 s instead of 35 s for an answer, 0.6 s instead of 5 s before saving
+sed -e "s|file:///rw_data|file://$TMP/rw_data|g" -e "s|127\.0\.0\.1:8787|127.0.0.1:$port|g" -e 's/|| 35000/|| 2000/' -e 's/(xhr, 35000,/(xhr, 2000,/' \
+    -e '/id: ahSaveTimer/,/}/s/5000/600/' "$UI/IoniqControlApp.qml" > "$TMP/app/IoniqControlApp.qml"
+sed "s|PORT|$port|" > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+Item {
+    id: top
+    width: 1920; height: 720
+    property var a: app.item
+    property int n: 0
+    property int waited: 0
+    property bool ready: true
+    property int closed: 0
+    property int most: 0
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    Loader { id: app; source: "IoniqControlApp.qml" }
+    Connections { target: app.item; onCloseRequested: closed += 1 }
+    function http(method, path, body, cb) {
+        var x = new XMLHttpRequest(); x.open(method, "http://127.0.0.1:PORT" + path)
+        x.onreadystatechange = function() { if (x.readyState === 4) cb(x.responseText) }
+        x.send(body)
+    }
+    // a finger on the button with this text
+    function tap(o, text) {
+        for (var i = 0; i < o.children.length; i++) {
+            var c = o.children[i]
+            if (!c.visible) continue
+            if (c.text === text) for (var k = 0; k < o.children.length; k++)
+                if (typeof o.children[k].containsMouse === "boolean") { o.children[k].clicked(null); return true }
+            if (tap(c, text)) return true
+        }
+        return false
+    }
+    function warm(t) { a.adjustAhThreshold("drv_t1", t) }
+    function idle() { return !a.busy && !a.ahThreshSaving && !a.rcDurSaving && !a.statusInFlight }
+    function failed(what, text) {
+        return { plan: what, go: function() { warm(15); tap(a, "All Doors") }, end: idle, posts: "t15", name: what + ": no preset", see: function() {
+            return a.toastIsError && a.toastText.indexOf(text) >= 0 && a.ahThreshDirty && a.ahDrvT1 === 15 && a.ahDrv === "off" } }
+    }
+    function again(what) {
+        return { plan: "", go: function() { tap(a, "All Doors") }, end: idle, posts: "t15 preset=all_doors", name: "again after " + what, see: function() {
+            return !a.toastIsError && !a.ahThreshDirty && a.ahDrvT1 === 15 } }
+    }
+    function late(ms) { return function() { return waited >= ms && idle() } }
+    property var steps: [
+        { plan: "", go: function() { a.currentTab = 1; warm(12); tap(a, "All Doors") }, end: idle, posts: "t12 preset=all_doors", name: "saved, then the preset",
+          see: function() { return !a.toastIsError && a.toastText === "saved preset=all_doors" && !a.ahThreshDirty } },
+        failed("fail", "disk full"), again("fail"), failed("500", "HTTP 500"), again("500"),
+        failed("bad", "JSON"), again("bad"), failed("hang", "timed out"), again("hang"),
+        { plan: "", go: function() { warm(11); warm(12); warm(13); warm(14) }, end: late(1200), posts: "t14", name: "quick changes are one save", see: function() { return !a.ahThreshDirty && a.ahDrvT1 === 14 } },
+        { plan: "slow", go: function() { warm(15); a.flushAhThresholds(null); warm(16) }, end: late(2800), posts: "t15 t16", name: "a change during a save", see: function() { return !a.ahThreshDirty && a.ahDrvT1 === 16 } },
+        { plan: "slow", go: function() { warm(15); a.flushAhThresholds(null); warm(17); tap(a, "All Doors") }, end: late(1500), posts: "t15 t17 preset=all_doors", name: "a preset waits for the newest value", see: function() { return !a.ahThreshDirty && a.ahDrvT1 === 17 } },
+        { plan: "slowfail", go: function() { warm(15); a.flushAhThresholds(null); tap(a, "All Doors") }, end: late(1500), posts: "t15", name: "a preset during a save that fails", see: function() { return a.toastIsError && a.ahThreshDirty } },
+        { plan: "slow", go: function() { tap(a, "All Doors"); tap(a, "All Doors"); tap(a, "Auto") }, end: late(1500), posts: "t15 preset=all_doors", name: "taps during a save", see: function() { return !a.ahThreshDirty } },
+        { plan: "", go: function() { warm(12); tap(a, "Auto") }, end: idle, posts: "t12 drv=auto", name: "a zone", see: function() { return a.ahDrv === "auto" } },
+        { plan: "fail", go: function() { warm(13); tap(a, "Off") }, end: idle, posts: "t13", name: "a zone, not saved", see: function() { return a.ahDrv === "auto" && a.toastIsError && a.ahDrvT1 === 13 } },
+        { plan: "late slow", go: function() { warm(14); a.flushAhThresholds(null) }, end: late(3500), then: function() { warm(18); a.flushAhThresholds(null) }, posts: "t14", name: "no answer in time", see: function() { return a.toastIsError && a.ahThreshDirty } },
+        { keep: true, end: function() { return waited >= 800 }, name: "the answer to the old save comes now", see: function() { return a.ahThreshDirty && a.ahThreshSaving && a.ahDrvT1 === 18 } },
+        { keep: true, end: idle, posts: "t14 t18", name: "the new save", see: function() { return !a.ahThreshDirty && a.ahDrvT1 === 18 } },
+        { plan: "fail", go: function() { warm(16); tap(a, "<  Home") }, end: idle, posts: "t16", name: "Home, not saved", see: function() { return closed === 0 && a.toastIsError && a.ahThreshDirty } },
+        { plan: "", go: function() { tap(a, "<  Home") }, end: idle, posts: "", name: "Home again", see: function() { return closed === 1 } },
+        { plan: "", go: function() { warm(17); tap(a, "<  Home") }, end: idle, posts: "t17", name: "Home, saved", see: function() { return closed === 2 } },
+        { plan: "fail", go: function() { a.adjustRcDuration("min", 1); a.flushRcDuration(null) }, end: idle, posts: "*", name: "time of remote climate, not saved", see: function() { return a.toastIsError && a.rcDurDirty && a.rcMinMin !== 20 } },
+        { plan: "", go: function() { a.flushRcDuration(null) }, end: idle, posts: "*", name: "time of remote climate, again", see: function() { return !a.toastIsError && !a.rcDurDirty && a.rcMinMin !== 20 } },
+        { plan: "slow", go: function() { warm(14); a.flushAhThresholds(null) }, end: function() { return waited >= 300 }, then: function() { app.active = false }, name: "closing during a save", see: function() { return a.ahThreshSaving } },
+        { keep: true, end: function() { return waited >= 1500 }, then: function() { app.active = true }, posts: "t14", name: "saved once", see: function() { return true } },
+        { plan: "slow", end: function() { return waited >= 600 && a.backendOnline && idle() }, then: function() { warm(12); a.flushAhThresholds(null); warm(13); app.active = false }, name: "open again", see: function() { return a.ahDrvT1 === 14 } },
+        { keep: true, end: function() { return waited >= 1500 }, posts: "t12 t13", name: "closing with a newer value", overlap: true, see: function() { return true } },
+        { plan: "off", go: function() { app.active = true }, end: function() { return waited >= 600 }, then: function() { warm(20); a.adjustRcDuration("min", 1); a.currentTab = 1; a.currentTab = 2 }, posts: "", name: "no backend yet", see: function() { return !a.ahThreshKnown } },
+        { plan: "", go: function() { a.refreshStatus() }, end: function() { return waited >= 600 && idle() }, posts: "", name: "defaults are not saved over the values of the car", see: function() { return a.ahThreshKnown && a.rcDurKnown && !a.ahThreshDirty && !a.rcDurDirty && a.ahDrvT1 === 13 } },
+        { plan: "fail fail", go: function() { a.currentTab = 1; a.adjustRcDuration("min", 1); a.flushRcDuration(null) }, end: idle, then: function() { closed = 0; warm(14); tap(a, "<  Home") }, posts: "*", name: "two kinds of values", see: function() { return a.rcDurFailed } },
+        { keep: true, end: idle, posts: "*", name: "Home tries the newer one too", see: function() { return closed === 0 && a.ahThreshFailed } },
+        { plan: "", go: function() { tap(a, "<  Home") }, end: idle, posts: "", name: "Home again, two kinds", see: function() { return closed === 1 } },
+        { plan: "ok fail", go: function() { a.applyVentIgnMode("door") }, end: idle, posts: "t14 vent_ign=door", name: "ventilation mode, not saved", see: function() { return a.toastIsError && a.ahVentIgn === "off" } }
+    ]
+    Timer {
+        interval: 50; repeat: true; running: true
+        onTriggered: {
+            if (!ready) return
+            if (n === steps.length) { Qt.quit(); return }
+            var s = steps[n]
+            if (waited === 0 && n === 0 && !(a && a.backendOnline)) return
+            if (waited === 0 && !s.started) {
+                s.started = true
+                if (!s.keep) { ready = false; http("POST", "/plan", s.plan, function() { if (s.go) s.go(); ready = true }) }
+                waited = 1; return
+            }
+            waited += 50
+            if (waited < 200 || (!s.end() && waited < 8000)) return
+            ready = false
+            http("GET", "/posts", null, function(t) {
+                var r = JSON.parse(t), p = r.posts.join(" ")
+                check((s.posts === undefined || s.posts === "*" || p === s.posts) && (s.overlap || r.most <= 1) && s.see(),
+                      s.name + " [" + p + "] " + (a ? a.toastText + " dirty=" + a.ahThreshDirty + " t=" + a.ahDrvT1 : ""))
+                if (s.then) s.then()
+                waited = 0; n += 1; ready = true
+            })
+        }
+    }
+}
+EOF2
+show "Control, temperatures not saved" 34 85
 
 # ---- the status bar: both buttons, in the colours of each theme, on electric and other cars ----
 cat > "$M/ColorOverlay.qml" <<'EOF2'
