@@ -2397,7 +2397,10 @@ cmd_carplay_hotspot() {
     [ "$_hw" = auto ] || { chmod 666 "$_hd/no_vht" "$_hd/band_24"; chsmack -a '*' "$_hd/no_vht" "$_hd/band_24"; } 2>/dev/null || true
     sync 2>/dev/null || true
     log "carplay_hotspot: $_ho -> $_hw, from the next start"
-    printf '{"ok":true,"hotspot_mode":"%s","message":"%s"}\n' "$_hw" "$_m"
+    _rb=""
+    read_token "$RUNDIR/hotspot.boot" _hb
+    [ -z "$_hb" ] || [ "$_hb" = "$_hw" ] || _rb=',"reboot":true'
+    printf '{"ok":true,"hotspot_mode":"%s"%s,"message":"%s"}\n' "$_hw" "$_rb" "$_m"
 }
 
 # The display scale of CarPlay: how large the text and buttons are, in percent. The only place with the values.
@@ -3131,6 +3134,12 @@ cmd_aa_dpi() {
     fi
 }
 
+# Into _rb: what an answer adds when the change only works after a restart of the screen, so that the page can ask
+reboot_hint() { # reboot_hint FLAG
+    _rb=""
+    [ ! -f "$RUNDIR/$1" ] || _rb=',"reboot":true'
+}
+
 cmd_sli_mode() {
     _h=$(helper_path ioniq-sli.sh)
     _m=${IQ_EXTRA:-off}
@@ -3143,10 +3152,11 @@ cmd_sli_mode() {
     esac
     [ "$_m" != off ] || gone "$BASE/sli_mode" || { save_failed; return; }
     /bin/sh "$_h" "$_m" >/dev/null 2>&1 || true
+    reboot_hint sli.boot
     case "$_m" in
-        oem)    printf '{"ok":true,"mode":"oem","message":"%s"}\n' "$(msg sli_oem)" ;;
+        oem)    printf '{"ok":true,"mode":"oem"%s,"message":"%s"}\n' "$_rb" "$(msg sli_oem)" ;;
         mute2s) printf '{"ok":true,"mode":"mute2s","message":"%s"}\n' "$(msg sli_mute2s)" ;;
-        can4ae) printf '{"ok":true,"mode":"can4ae","message":"%s"}\n' "$(msg sli_can4ae)" ;;
+        can4ae) printf '{"ok":true,"mode":"can4ae"%s,"message":"%s"}\n' "$_rb" "$(msg sli_can4ae)" ;;
         *)      printf '{"ok":true,"mode":"off","message":"%s"}\n' "$(msg sli_off)" ;;
     esac
 }
@@ -3202,6 +3212,8 @@ cmd_hud_set() {
         read_token "$BASE/hud_mode" _hm
     fi
     case "$_hm" in cluster|daynight) ;; *) _hm="off" ;; esac
+    _hnew=""
+    [ "$_hm" != "off" ] || _hnew="new"
 
     _ho=0
     if [ -r "$BASE/hud_offset" ]; then
@@ -3286,15 +3298,16 @@ cmd_hud_set() {
         keep "$BASE/hud_night" "$_hn" || { save_failed; return; }
     fi
 
-    /bin/sh "$_h" hud_apply >/dev/null 2>&1 || true
+    /bin/sh "$_h" hud_apply $_hnew >/dev/null 2>&1 || true
+    reboot_hint hud.boot
     case "$_hm" in
         cluster)  _m=$(msg hud_cluster) ;;
         daynight) _m=$(msg hud_daynight) ;;
         *)        _m=$(msg hud_off) ;;
     esac
     log "hud_set: mode=$_hm offset=$_ho day=$_hd night=$_hn"
-    printf '{"ok":true,"mode":"%s","offset":%d,"day":%d,"night":%d,"message":"%s"}\n' \
-        "$_hm" "$_ho" "$_hd" "$_hn" "$_m"
+    printf '{"ok":true,"mode":"%s","offset":%d,"day":%d,"night":%d%s,"message":"%s"}\n' \
+        "$_hm" "$_ho" "$_hd" "$_hn" "$_rb" "$_m"
 }
 
 cmd_hud_trigger() {
@@ -4460,7 +4473,7 @@ run_mock() {
             cp_ap_b=false; [ "$M_CP_AP" = "1" ] && cp_ap_b=true
             cp_shim_b=false; [ "$M_CP_SHIM" = "1" ] && cp_shim_b=true
             cp_rb_b=false; [ "$M_CP_AUTO" = "1" ] && [ "$M_CP_SHIM" = "0" ] && cp_rb_b=true
-            [ -f "$RUNDIR/sli.boot" ] && cp_rb_b=true
+            { [ -f "$RUNDIR/sli.boot" ] || [ -f "$RUNDIR/hud.boot" ]; } && cp_rb_b=true
             ssh_b=false; [ "$M_SSH" = "1" ] && ssh_b=true
             cf_en=false; confirm_skip_enabled && cf_en=true
             cf_bd=false; confirm_is_bound && cf_bd=true
@@ -5295,7 +5308,7 @@ cmd_status() {
         hotspot_mode_into _hn
         [ "$_hb" = "$_hn" ] || cp_reboot_pending=true
     fi
-    [ -f "$RUNDIR/sli.boot" ] && cp_reboot_pending=true
+    { [ -f "$RUNDIR/sli.boot" ] || [ -f "$RUNDIR/hud.boot" ]; } && cp_reboot_pending=true
 
     ssh_run=false; ssh_is_running && ssh_run=true
     ssh_bin=false; has_dropbear && ssh_bin=true

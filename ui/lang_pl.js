@@ -929,5 +929,9 @@ var strings = {
     "How large CarPlay draws its text and buttons. The picture stays sharp and fills the same space.": "Jak duże są tekst i przyciski w CarPlay. Obraz pozostaje ostry i zajmuje to samo miejsce.",
     "The size of text and buttons in the full-screen Ultra style. In Split Screen the setting of normal CarPlay counts.": "Rozmiar tekstu i przycisków w pełnoekranowym stylu Ultra. W podzielonym ekranie liczy się ustawienie zwykłego CarPlay.",
     "Experimental: the iPhone may change the size only in steps, and Ultra may ignore it. Disconnect and reconnect the phone to apply.": "Eksperymentalne: iPhone może zmieniać rozmiar tylko skokowo, a Ultra może to zignorować. Rozłącz i połącz telefon ponownie, aby zadziałało.",
-    "Changing the display scale...": "Zmieniam skalę obrazu..."
+    "Changing the display scale...": "Zmieniam skalę obrazu...",
+    "Restart needed": "Potrzebny restart",
+    "The change is saved and starts working after a restart. The screen goes dark meanwhile, so restart only while parked.": "Zmiana jest zapisana i zacznie działać po restarcie. Ekran w tym czasie gaśnie, więc restartuj tylko na postoju.",
+    "Undo change": "Cofnij zmianę",
+    "Later": "Później"
 };

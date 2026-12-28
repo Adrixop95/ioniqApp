@@ -42,6 +42,11 @@ status auto false   # as it was when the hotspot started
 : > "$O/vht80"; set_to 20; [ "$(files)" = 'no_vht ' ] || fail "80 to 20: $(files)"
 : > "$O/ht40"; set_to auto; [ -z "$(files)" ] || fail "40 to auto: $(files)"
 
+# the answer says when a restart is needed, and that the way back needs none
+rm -f "$tmp/run/hotspot.boot"
+case "$(ctl carplay_hotspot 24)" in *'"reboot":true'*) ;; *) fail "24: no word about the restart" ;; esac
+case "$(ctl carplay_hotspot auto)" in *'"reboot":true'*) fail "back to auto: asks for a restart" ;; esac
+
 # after a start: what is set now is what runs
 set_to 24; rm "$tmp/run/hotspot.boot"; status 24 false; set_to 24; status 24 false; set_to auto; status auto true
 

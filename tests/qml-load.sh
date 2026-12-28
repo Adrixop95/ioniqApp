@@ -662,6 +662,110 @@ EOF2
 show "Control, drive data" 13
 kill "$drive" 2>/dev/null || true
 trap 'kill "$server" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+
+# ---- IONIQ Control, a setting that needs a restart: the page asks, later, undo, restart ----
+cat > "$TMP/restart.py" <<'EOF2'
+import json, os, sys, threading, urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+car = {"hud": "off", "sli": "off", "fail": False}; posts = []
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def answer(self, d):
+        b = json.dumps(d).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        if self.path == "/posts": return self.answer(posts)
+        if self.path == "/fail": car["fail"] = not car["fail"]
+        self.answer({"ok": True, "settings": {"lang": "en"}, "hud": {"mode": car["hud"]}, "sli": {"mode": car["sli"]}, "carplay": {"reboot_pending": car["hud"] != "off" or car["sli"] != "off"}})
+    def do_POST(self):
+        b = urllib.parse.unquote_plus(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
+        posts.append(self.path + " " + b)
+        if car["fail"]: return self.answer({"ok": False, "message": "disk full"})
+        k = "hud" if "/hud/" in self.path else "sli" if "/sli/" in self.path else ""
+        if k: car[k] = b.split("=", 1)[1].replace("mode:", "")
+        self.answer({"ok": True, "message": "saved", "reboot": bool(k) and car[k] != "off"})
+s = ThreadingHTTPServer(("127.0.0.1", 0), H)
+with open(sys.argv[1] + ".new", "w") as f: f.write(str(s.server_port))
+os.rename(sys.argv[1] + ".new", sys.argv[1])
+threading.Timer(60, lambda: os._exit(0)).start()
+s.serve_forever()
+EOF2
+python3 "$TMP/restart.py" "$TMP/restart.port" & restart=$!
+trap 'kill "$server" "$restart" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+n=0; while [ ! -s "$TMP/restart.port" ] && [ "$n" -lt 20 ]; do sleep 1; n=$((n + 1)); done
+sed "s|127\.0\.0\.1:8787|127.0.0.1:$(cat "$TMP/restart.port")|g" "$UI/IoniqControlApp.qml" > "$TMP/app/IoniqControlApp.qml"
+sed "s|PORT|$(cat "$TMP/restart.port")|" > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+Item {
+    width: 1920; height: 720
+    property var a: app.item
+    property int step: 0
+    property var posts: []
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    function count(it, text) {  // shown items with this text
+        var n = 0
+        for (var i = 0; i < it.children.length; i++) {
+            var c = it.children[i]
+            if (c.visible) n += (c.text === text ? 1 : 0) + count(c, text)
+        }
+        return n
+    }
+    function get(path) {
+        var x = new XMLHttpRequest(); x.open("GET", "http://127.0.0.1:PORT" + path)
+        x.onreadystatechange = function() { if (x.readyState === 4 && path === "/posts") posts = JSON.parse(x.responseText) }
+        x.send()
+    }
+    function hud(m) { a.runRebootAction("HUD", "", "/api/hud/set", "extra=mode:" + m, "extra=mode:" + a.hudMode) }
+    function sli(m) { a.runRebootAction("SLI", "", "/api/sli/mode", "extra=" + m, "extra=" + a.sliMode) }
+    Loader { id: app; source: "IoniqControlApp.qml" }
+    Timer {
+        interval: 1300; repeat: true; running: true
+        onTriggered: {
+            step = step + 1
+            if (step === 1) {
+                a.rebootModalVisible = true
+                check(count(a, "Reboot head unit?") === 1 && count(a, "Cancel") === 1 && !count(a, "Undo change") && !count(a, "Later"), "nothing waits: as before")
+                a.rebootModalVisible = false
+                hud("cluster")
+            } else if (step === 2) {
+                check(a.rebootModalVisible && count(a, "Restart needed") === 1 && count(a, "HUD") === 1, "it asks by itself")
+                check(count(a, "Undo change") === 1 && count(a, "Later") === 1 && count(a, "Reboot now") === 1 && !count(a, "Cancel"), "three answers")
+                a.rebootModalVisible = false
+                check(count(a, "Reboot (required)") === 1, "later: the button on top still says so")
+                hud("daynight")
+            } else if (step === 3) {
+                check(a.rebootUndo.length === 1 && a.rebootUndo[0].body === "extra=mode:off", "changed twice: back to what runs now")
+                a.rebootModalVisible = false; sli("oem")
+            } else if (step === 4) {
+                check(count(a, "HUD, SLI") === 1, "two settings wait")
+                get("/fail"); a.undoRebootChange()
+            } else if (step === 5) {
+                check(a.toastIsError && a.rebootUndo.length === 2 && a.sliMode === "oem", "not undone: still offered")
+                get("/fail")
+            } else if (step === 6) {
+                a.undoRebootChange()
+            } else if (step === 7) {
+                check(a.sliMode === "off" && a.hudMode === "daynight" && a.rebootUndo.length === 1 && count(a, "Reboot (required)") === 1, "the newest is undone, the other one waits")
+                a.undoRebootChange()
+            } else if (step === 8) {
+                check(a.hudMode === "off" && !a.rebootUndo.length && !a.rebootModalVisible && count(a, "Reboot") === 1, "all undone: no restart needed")
+                hud("cluster")
+            } else if (step === 9) {
+                a.rebootUndo = []; a.rebootModalVisible = false; hud("cluster")   // the page was opened again in the meantime
+            } else if (step === 10) {
+                check(a.rebootModalVisible && !count(a, "Undo change") && count(a, "Later") === 1, "nothing to go back to: no undo")
+                get("/posts")
+            } else if (step === 11) {
+                check(posts.join("|").indexOf("/api/system/reboot") < 0, "no restart without a tap")
+                Qt.quit()
+            }
+        }
+    }
+}
+EOF2
+show "Control, restart needed" 11
+kill "$restart" 2>/dev/null || true
+trap 'kill "$server" 2>/dev/null || true; rm -rf "$TMP"' EXIT
 grep -q '^/api/autoheat/set extra=drv_t1=12,' "$TMP/posts" || fail "a temperature changed just before the page closed is lost"
 grep -q '^/api/rclimate/set extra=min_min=7,' "$TMP/posts" || fail "a time changed just before the page closed is lost"
 [ "$(grep -c autoheat "$TMP/posts")" = 2 ] || fail "temperatures saved more than once"
