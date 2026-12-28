@@ -78,6 +78,7 @@ case "$member" in
             exit 1
         fi
         val=$(read_val appmgr_app 11)
+        [ "$val" != "ERR" ] || exit 1
         printf 'method return time=1.0 sender=:1.1 -> destination=:1.99 serial=2 reply_serial=1\n   int32 %s\n' "$val"
         exit 0
         ;;
@@ -422,6 +423,18 @@ opened case20 'int32:304 int32:110 int32:41 int32:1 int32:0'
 connects case21; printf '44.6 tunnel_start\n90.1 tunnel_end\n90.1 tunnel_session_closed\n90.9 receiver_info_ok\n' > "$TMP/case21/iap2.state"
 wait_case case21 '11\n' 110					# broken off, and the phone is not back
 opened case21 ''
+# the star is pressed on a screen that goes away by itself: on the start screen, with the reversing camera on, and
+# before ApplicationManager answers
+n=23
+for first in 10 25 12 ERR; do
+    connects case$n; [ "$first" != ERR ] || echo ERR > "$TMP/case$n/dbus/appmgr_app"
+    wait_case case$n "$first\\n$first\\n$first\\n$first\\n$first\\n$first\\n11\\n"
+    opened case$n 'int32:304 int32:110 int32:41 int32:1 int32:0'
+    [ ! -e "$TMP/case$n/dbus/draw_seq" ] || fail "case$n: opened over screen $first"
+    n=$((n + 1))
+done
+connects case27; wait_case case27 '25\n25\n11\n1\n'		# and then the driver goes to the radio
+opened case27 ''
 # the car gives up while we wait: then it is our turn
 connects case22; am case22 110 "$now"
 ( sleep 1; back case22 "$now" ) & IONIQ_T=$!
