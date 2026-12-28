@@ -694,7 +694,7 @@ Item {
     Loader { id: bar1; source: "TopBar.qml" }
     Loader { id: bar2; active: false; source: "TopBar.qml" }
     Timer {
-        interval: 350; repeat: true; running: true
+        interval: 450; repeat: true; running: true
         onTriggered: {
             host.step = host.step + 1
             if (host.step === 1) {

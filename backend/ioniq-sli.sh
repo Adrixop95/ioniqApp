@@ -788,7 +788,7 @@ mount_sli_topbar() {
     for _theme in qml_eco3.0 qml_new2.0 qml_genesis; do
         _tb="$APPSETUP_SHARE/$_theme/components/mainComponents/Q_Appsetting_TopBar_New.qml"
         [ -f "$_tb" ] || continue
-        if grep -q 'ioniqFawBridge' "$_tb" 2>/dev/null; then
+        if grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_tb" 2>/dev/null && grep -q 'id: ioniqFawBridge' "$_tb" 2>/dev/null; then
             _any_mounted=1
             continue
         fi
@@ -809,7 +809,7 @@ mount_sli_topbar() {
             cat "$_snip"
             tail -n +"$_last_brace" "$_tb"
         } > "$_staged" 2>/dev/null || continue
-        if ! grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_staged" 2>/dev/null || ! grep -q 'ioniqFawBridge' "$_staged" 2>/dev/null || ! grep -q 'id: rootTopBar' "$_staged" 2>/dev/null; then
+        if ! grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqFawBridge' "$_staged" 2>/dev/null || ! grep -q 'id: rootTopBar' "$_staged" 2>/dev/null; then
             rm -f "$_staged" 2>/dev/null || true
             continue
         fi
