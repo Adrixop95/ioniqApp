@@ -548,11 +548,13 @@ done
 
 # ---- AppNavi OpenSSL 1.1.x vs libssl.so.1.0.2 safety (addioCable#146): zero XHR inside AppNavi ----
 rm -rf "$TMP/app"; mkdir -p "$TMP/app"
-sed -e 's/ST_DEVICE_WIDTH/1920/g' -e 's/127\.0\.0\.1:8787/127.0.0.1:9/g' \
-    -e 's/^    property bool voice: false$/&; property string ImageProviderID: "appnavi"; property var pollTimer: iqBarOpeningTimer/' \
+# On the car, ImageProviderID is an uppercase C++ QQmlContext property; QML property names must start lowercase,
+# so map ImageProviderID -> testHostId in the test copies to exercise the exact iqBarSafeHost expression.
+sed -e 's/ST_DEVICE_WIDTH/1920/g' -e 's/127\.0\.0\.1:8787/127.0.0.1:9/g' -e 's/ImageProviderID/testHostId/g' \
+    -e 's/^    property bool voice: false$/&; property string testHostId: "appnavi"; property var pollTimer: iqBarOpeningTimer/' \
     "$TMP/out/Statusbar_main.qml" > "$TMP/app/BarNavi.qml"
-sed -e 's/ST_DEVICE_WIDTH/1920/g' -e 's/127\.0\.0\.1:8787/127.0.0.1:9/g' \
-    -e 's/^    property bool voice: false$/&; property string ImageProviderID: "AppHomeScreen"; property var pollTimer: iqBarOpeningTimer/' \
+sed -e 's/ST_DEVICE_WIDTH/1920/g' -e 's/127\.0\.0\.1:8787/127.0.0.1:9/g' -e 's/ImageProviderID/testHostId/g' \
+    -e 's/^    property bool voice: false$/&; property string testHostId: "AppHomeScreen"; property var pollTimer: iqBarOpeningTimer/' \
     "$TMP/out/Statusbar_main.qml" > "$TMP/app/BarHome.qml"
 cat > "$TMP/app/main.qml" <<'EOF2'
 import QtQuick 2.0
