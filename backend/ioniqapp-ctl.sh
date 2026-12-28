@@ -268,9 +268,16 @@ emit_saved_json() {
 }
 
 # save_setting() is provided by backend/ioniq-lang.sh (atomic sync+rename, skips unchanged writes, preserves VEHICLE=).
-# The app shows its own translated "Operation failed" when there is no message.
-save_failed() { printf '{"ok":false,"error":"save_failed"}
-'; }
+save_failed() { printf '{"ok":false,"error":"save_failed","message":"%s"}\n' "$(msg save_failed)"; }
+# Full or read-only storage: many settings are saved deep inside a helper, which cannot tell the page about it.
+can_save() {
+    [ "${IONIQAPP_MOCK:-0}" != 1 ] || return 0
+    [ "$BASE" = "${IONIQAPP_BASE:-/rw_data/ioniqapp}" ] || return 1     # in /tmp it is gone after the next start
+    { echo 1 > "$BASE/.can_save.$$"; } 2>/dev/null && [ -s "$BASE/.can_save.$$" ]
+    _cs=$?
+    rm -f "$BASE/.can_save.$$" 2>/dev/null
+    return $_cs
+}
 
 # Handle POST /api/settings/lang (IQ_LANG = "auto" or installed code; optional IQ_EXTRA QML hint).
 # Runs detect_lang() ONLY when manually switching back to "auto"; preserves VEHICLE= and BRAND=.
@@ -978,7 +985,7 @@ fast_bootlogo_usb_into() {
     [ "${PROC_MOUNTS_LOADED:-0}" = "1" ] || load_proc_mounts
     case "$PROC_MOUNTS" in
         *" /media/usb"*|*" /run/media"*|*" /mnt/usb"*) ;;
-        *) return ;;
+        *) rm -f "$RUN_IQ/bootlogo.usb_cache" 2>/dev/null; return ;;    # vfat has no time for its top folder: look again
     esac
     _ucache="$RUN_IQ/bootlogo.usb_cache"
     _ukey=""
@@ -2990,7 +2997,7 @@ cmd_popup_test() {
 
 cmd_canlog_start() {
     _h=$(helper_path ioniq-canlog.sh)
-    res=$(/bin/sh "$_h" on 2>/dev/null || echo "err:failed")
+    res=$(/bin/sh "$_h" on 2>/dev/null) || res=${res:-err:failed}     # it says why and fails
     case "$res" in
         err:no_dlt_convert)
             printf '{"ok":false,"error":"no_dlt","message":"%s"}\n' "$(msg canlog_no_converter)"
@@ -3410,7 +3417,7 @@ cmd_usb_run() {
 cmd_bootlogo_set() {
     _h=$(helper_path ioniq-bootlogo.sh)
     _p=${IQ_EXTRA:-stock}
-    res=$(/bin/sh "$_h" apply "$_p" 2>/dev/null || echo "err:failed")
+    res=$(/bin/sh "$_h" apply "$_p" 2>/dev/null) || res=${res:-err:failed}
     case "$res" in
         ok:*)
             _ap=${res#ok:}
@@ -5399,6 +5406,14 @@ cmd_system_reboot() {
     fi
     printf '{"ok":true,"message":"%s"}\n' "$(msg reboot_starting)"
 }
+
+# Off switches that only remove a file still work on a full disk, and so does starting CarPlay now.
+case "$ACTION" in
+    carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_dock|carplay_corners|\
+    confirm_enable|fastboot_enable|autoproj_enable|precond_auto|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
+    modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot)
+        can_save || { log "$ACTION: cannot write to $BASE"; save_failed; exit 0; } ;;
+esac
 
 case "$ACTION" in
     status)                cmd_status ;;

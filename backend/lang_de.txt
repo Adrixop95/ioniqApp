@@ -269,3 +269,4 @@ aa_dpi_stock=Android Auto Skalierung auf Werkseinstellung (240 DPI) zurückgeset
 aa_dpi_set=Android Auto Skalierung auf %s DPI gesetzt.
 precond_auto_on=Automatische Vorkonditionierung für Google Maps & Apple Karten aktiviert.
 precond_auto_off=Automatische Vorkonditionierung deaktiviert.
+save_failed=Nicht gespeichert: Der Speicher des Autos ist voll oder schreibgeschützt.
