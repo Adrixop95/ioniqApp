@@ -2,6 +2,12 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.8.58 (2026-12-28)
+
+- Updated `ioniqapp-ctl.sh` with atomic `keep()` writes and verified `gone()` removals so CarPlay radio, Ultra, EV, wireless mode, and 30+ other toggles report `save_failed` instead of `ok:true` when persistent storage cannot be modified, while keeping live safety stops (`vs-cmd`, `hudshim.off`, SSH) immediate and preserving `extra.conf` and previous Ultra styles on write errors (#101).
+- Unified Auto-Heat temperature threshold and Remote Climate duration saving in `IoniqControlApp.qml` (`flushEdited()` / `sendEdited()`) so presets, zones, Test, ventilation mode, and Home exit wait for a confirmed save, mark unsaved edits with a warning border instead of discarding them, guard edits until live car values load, and avoid late-XHR `ReferenceError` on page close (#102).
+- Expanded `tests/save-errors.sh`, `tests/radio-mode.sh`, `tests/start-fuse.sh`, and `tests/qml-load.sh` (34 Qt 5 runtime checks covering failed saves, retries, timeouts, and close behavior).
+
 ## v2.8.57 (2026-12-28)
 
 - Fixed blank button labels on native Hyundai/Kia system notification popups in `ioniq-popup.sh` by passing `btnA=1` (`STR_HOME_OK`, localized `"OK"` across all head-unit languages) in the `NotifySystemPopupRequest` payload while keeping `keyID=2001` high-priority tap-outside dismissal and `closePopupbyclick` active (#59).
