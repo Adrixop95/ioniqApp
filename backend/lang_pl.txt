@@ -298,3 +298,7 @@ cp_theme_either=Tryb Dzień / Noc ustawiony na Ciemny, gdy którykolwiek (na ży
 cp_theme_dark=Tryb Dzień / Noc ustawiony na Ciemny (na żywo).
 cp_theme_light=Tryb Dzień / Noc ustawiony na Jasny (na żywo).
 cp_theme_invalid=Nieprawidłowy tryb Dzień / Noc.
+cp_hotspot_auto=Wi-Fi z auta: automatycznie. Uruchom ekran ponownie, aby zadziałało.
+cp_hotspot_20=Wi-Fi z auta: 5 GHz, wąski kanał. Uruchom ekran ponownie, aby zadziałało.
+cp_hotspot_24=Wi-Fi z auta: 2,4 GHz. Uruchom ekran ponownie, aby zadziałało.
+cp_hotspot_invalid=Nieprawidłowe ustawienie Wi-Fi z auta.

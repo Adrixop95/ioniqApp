@@ -82,6 +82,9 @@ Everything related to wireless phone projection, screen layout, startup speed, a
   - **`Dark if Either`:** Switches to dark mode whenever either the car UI is dark or the light sensor detects a tunnel or night.
   - **`Dark` / `Light`:** Forces dark or light appearance at all times.
   - *Apple CarPlay note:* Open **Settings -> Appearance** inside CarPlay and select **Automatic** (iOS defaults to *Always Dark* and ignores vehicle night-mode updates until set to *Automatic*).
+- **Car Hotspot Wi-Fi (`Automatic` / `5 GHz, narrow` / `2.4 GHz`):**
+  - **What it does:** Sets the Wi-Fi the car opens for wireless CarPlay and Android Auto, after a restart of the screen. The same as the USB markers `vht-on` + `band-5`, `no-vht` and `band-24`, without a stick.
+  - Leave it on **`Automatic`**. If sound and picture stop for a moment again and again, try **`5 GHz, narrow`** first. A width set with `ht40-on` or `vht80-on` is shown as such; choosing `Automatic` clears it.
 - **Android Auto Display Scale — DPI (`Stock` / `140` / `160` / `180` / `200` / `280`):**
   - **What it does:** Just like the famous DPI setting on an AAWireless dongle! By default, Hyundai/Kia tells Android Auto the screen is `240 DPI`, making buttons and cards huge on a 12.3" widescreen.
   - **Which number to pick:**

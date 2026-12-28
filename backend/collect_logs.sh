@@ -486,6 +486,25 @@ sha_cmd() {
     fi
 }
 
+# How well the car hears the phone, asked once per report (addioCable asks during the drive only with diag-on, as it
+# can hold up the stream). bcmdhd has no station dump; a USB adapter has no wl. No address is printed.
+phone_signal() {
+    echo "-- hotspot: settings and the phone's signal --"
+    for _hf in no_vht band_24 ht40 vht80 diag; do [ ! -f "$RW_OM/iap2/$_hf" ] || echo "$_hf is set"; done
+    _ph=""
+    ! command -v wl >/dev/null 2>&1 || _ph=$(wl -i wlan0 assoclist 2>/dev/null | sed -n 's/^assoclist  *//p' | head -n 1)
+    if [ -n "$_ph" ]; then
+        echo "phone: $(wl -i wlan0 rssi "$_ph" 2>/dev/null | sed -n 's/^\(-[0-9][0-9]*\).*/\1/p' | head -n 1) dBm"
+        wl -i wlan0 sta_info "$_ph" 2>/dev/null |
+            grep -iE '^[[:space:]]*(idle|in network|tx (total|ucast|failures|pkts)|rate of last|rx (total|ucast|decrypt)|per antenna rssi)' | head -n 14
+    elif command -v iw >/dev/null 2>&1; then
+        iw dev wlan0 station dump 2>/dev/null | grep -E '^[[:space:]]*(inactive time|signal|tx (bitrate|retries|failed)|rx bitrate)' | head -n 14
+    fi
+    # with diag-on addioCable asks right after a dropout; that says more than one value at the end
+    grep 'radio: ' "$RW_OM/flight-recorder.log" 2>/dev/null | tail -n 20
+    return 0
+}
+
 redact_file() {
     _src=$1; _dst=$2; _max=${3:-0}
     [ -f "$_src" ] || return 0
@@ -750,6 +769,7 @@ rm -f "$STAGE/problems.tmp"
     fi
     command -v iw >/dev/null 2>&1 && { echo "-- iw dev wlan0 info --"; iw dev wlan0 info 2>&1 || true; }
     command -v wl >/dev/null 2>&1 && { echo "-- wl status/chanspec --"; wl -i wlan0 status 2>&1 || true; wl -i wlan0 chanspec 2>&1 || true; }
+    phone_signal
     command -v ip >/dev/null 2>&1 && {
         echo "-- ip addr wlan0 --"; ip addr show dev wlan0 2>&1 || true
         echo "-- ip route --"; ip route show 2>&1 || true

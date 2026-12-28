@@ -468,6 +468,47 @@ Item {
 }
 EOF2
 show "Control, slow backend" 8
+
+# ---- IONIQ Control: the car's hotspot, also a width set with a USB marker, and a backend that does not know it ----
+sed "s|127\.0\.0\.1:8787|127.0.0.1:1|g" "$UI/IoniqControlApp.qml" > "$TMP/app/IoniqControlApp.qml"
+cat > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+Item {
+    id: main
+    width: 1920; height: 720
+    property var a: app.item
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    function find(it, text) {   // the shown item with this text
+        for (var i = 0; i < it.children.length; i++) {
+            var c = it.children[i]
+            if (c.visible === false) continue
+            var r = c.text === text ? c : find(c, text)
+            if (r) return r
+        }
+        return null
+    }
+    function chosen(label) { var t = find(a, label); return t ? t.parent.sel : null }
+    Loader { id: app; source: "IoniqControlApp.qml" }
+    Timer {
+        interval: 1000; running: true
+        onTriggered: {
+            a.appLang = "en"
+            for (var t = 0; t < 8 && !find(a, "Day / Night Mode"); t++) { a.cpInstalled = true; a.currentTab = t }
+            check(find(a, "Day / Night Mode") && !find(a, "Car Hotspot Wi-Fi"), "an older backend: not shown")
+            a.cpHotspotMode = "auto"
+            check(find(a, "5 GHz - recommended") && chosen("Automatic") && !chosen("5 GHz, narrow"), "automatic")
+            a.cpHotspotMode = "20"
+            check(chosen("5 GHz, narrow") && !chosen("Automatic"), "narrow")
+            a.cpHotspotMode = "40"
+            check(find(a, "5 GHz, 40 MHz - set with a USB marker") && chosen("Automatic") === false && chosen("2.4 GHz") === false, "set with a marker")
+            a.cpInstalled = false
+            check(!find(a, "Car Hotspot Wi-Fi"), "without addioCable: not shown")
+            Qt.quit()
+        }
+    }
+}
+EOF2
+show "Control, hotspot" 5
 grep -q '^/api/autoheat/set extra=drv_t1=12,' "$TMP/posts" || fail "a temperature changed just before the page closed is lost"
 grep -q '^/api/rclimate/set extra=min_min=7,' "$TMP/posts" || fail "a time changed just before the page closed is lost"
 [ "$(grep -c autoheat "$TMP/posts")" = 2 ] || fail "temperatures saved more than once"

@@ -126,6 +126,7 @@ Rectangle {
     property string cpDockMode: "auto"
     property string cpCornersMode: "rounded"
     property string cpThemeMode: "vehicle"
+    property string cpHotspotMode: ""       // empty: an older backend, nothing is offered
     property bool sshRunning: false
     property int sshPort: 2222
     property bool sshBinPresent: true
@@ -792,6 +793,7 @@ Rectangle {
                 cpDockMode = d.carplay.dock_mode || "auto";
                 cpCornersMode = d.carplay.corners_mode || "rounded";
                 cpThemeMode = d.carplay.theme_mode || "vehicle";
+                cpHotspotMode = d.carplay.hotspot_mode || "";
             }
             if (d.ssh) {
                 sshRunning = !!d.ssh.running;
@@ -1823,6 +1825,18 @@ Rectangle {
                     { name: tr("Light"), desc: tr("Always requests light appearance.") }
                 ],
                 note: tr("In Apple CarPlay, open Settings -> Appearance and select Automatic (iOS defaults to Always Dark and ignores car night-mode updates until set to Automatic).")
+            };
+        }
+        if (key === "cp_hotspot") {
+            return {
+                title: tr("Car Hotspot Wi-Fi"),
+                summary: tr("The Wi-Fi the car opens for wireless CarPlay and Android Auto. Change it only if sound and picture stop for a moment again and again."),
+                options: [
+                    { name: tr("Automatic"), desc: tr("5 GHz with the channel width that fits your region. Best for most cars.") },
+                    { name: tr("5 GHz, narrow"), desc: tr("A 20 MHz channel: slower, but it can reach the phone better. Try this first.") },
+                    { name: tr("2.4 GHz"), desc: tr("Longer range, but slower and shared with Bluetooth. Only as a test.") }
+                ],
+                note: tr("Takes effect after a restart of the screen.")
             };
         }
         if (key === "skip_confirm") {
@@ -3713,6 +3727,95 @@ Rectangle {
                                         runAction(
                                             tr("Updating Day / Night mode..."),
                                             "/api/carplay/theme", "extra=" + modelData.val
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        height: 1; color: cDivider
+                    }
+                }
+
+                // Row 2g3: the hotspot of addioCable (addioCable#34)
+                Rectangle {
+                    visible: cpInstalled && cpHotspotMode !== ""
+                    width: parent.width; height: 126
+                    color: appRoot.helpTopic === "cp_hotspot" ? cRailActiveBg : (cpHotspotHelpMa.pressed ? cRowPressed : "transparent")
+                    Rectangle { visible: appRoot.helpTopic === "cp_hotspot"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                    MouseArea { id: cpHotspotHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("cp_hotspot") }
+
+                    Row {
+                        anchors.top: parent.top; anchors.topMargin: 14
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        anchors.right: parent.right; anchors.rightMargin: 32
+                        spacing: 14
+
+                        Text {
+                            id: cpHotspotTitle
+                            text: tr("Car Hotspot Wi-Fi")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: 29
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - cpHotspotTitle.width - 14
+                            text: cpHotspotMode === "40" || cpHotspotMode === "80"
+                                  ? tr("5 GHz, %1 MHz - set with a USB marker", cpHotspotMode)
+                                  : cpHotspotMode === "20"
+                                  ? tr("5 GHz, narrow 20 MHz channel")
+                                  : cpHotspotMode === "24"
+                                  ? tr("2.4 GHz - only as a test")
+                                  : tr("5 GHz - recommended")
+                            color: cpHotspotMode !== "auto" ? cAccent : cTextSub
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: fs(19)
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 16
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Row {
+                        anchors.bottom: parent.bottom; anchors.bottomMargin: 14
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        spacing: 10
+
+                        Repeater {
+                            model: [
+                                { val: "auto", label: tr("Automatic"),     w: 190 },
+                                { val: "20",   label: tr("5 GHz, narrow"), w: 230 },
+                                { val: "24",   label: tr("2.4 GHz"),       w: 160 }
+                            ]
+                            delegate: Rectangle {
+                                width: modelData.w; height: 48; radius: 10
+                                property bool sel: appRoot.cpHotspotMode === modelData.val
+                                color: sel ? cAccent : (cpHotspotMa.pressed ? cBtnPressed : cBtnBg)
+                                border.color: sel ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: parent.sel ? "#FFFFFF" : cText
+                                    font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                    font.pixelSize: fs(20)
+                                    width: parent.width - 14; height: parent.height
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                }
+                                MouseArea {
+                                    id: cpHotspotMa; anchors.fill: parent
+                                    onClicked: {
+                                        playBeep();
+                                        if (sel) return;
+                                        runAction(
+                                            tr("Changing the car's hotspot..."),
+                                            "/api/carplay/hotspot", "extra=" + modelData.val
                                         );
                                     }
                                 }
