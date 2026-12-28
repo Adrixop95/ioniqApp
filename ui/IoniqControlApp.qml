@@ -125,6 +125,7 @@ Rectangle {
     property bool cpSplitScreen: false
     property string cpDockMode: "auto"
     property string cpCornersMode: "rounded"
+    property string cpThemeMode: "vehicle"
     property bool sshRunning: false
     property int sshPort: 2222
     property bool sshBinPresent: true
@@ -790,6 +791,7 @@ Rectangle {
                 cpSplitScreen = !!d.carplay.split_screen;
                 cpDockMode = d.carplay.dock_mode || "auto";
                 cpCornersMode = d.carplay.corners_mode || "rounded";
+                cpThemeMode = d.carplay.theme_mode || "vehicle";
             }
             if (d.ssh) {
                 sshRunning = !!d.ssh.running;
@@ -1807,6 +1809,20 @@ Rectangle {
                     { name: tr("Square"), desc: tr("True edge-to-edge full-bleed video with no black corner triangles (reconnect CarPlay to apply).") }
                 ],
                 note: ""
+            };
+        }
+        if (key === "cp_theme") {
+            return {
+                title: tr("Day / Night Mode"),
+                summary: tr("Controls how wireless CarPlay and Android Auto switch between Day (light) and Night (dark) appearance. Applies live within 1 second with no reboot."),
+                options: [
+                    { name: tr("Hyundai UI"), desc: tr("Follows the head unit's White / Black display theme.") },
+                    { name: tr("Light Sensor"), desc: tr("Follows the vehicle's headlight and tunnel ambient light sensor.") },
+                    { name: tr("Dark if Either"), desc: tr("Switches to dark mode when either the car UI is dark or the light sensor detects a tunnel / night.") },
+                    { name: tr("Dark"), desc: tr("Always requests dark appearance.") },
+                    { name: tr("Light"), desc: tr("Always requests light appearance.") }
+                ],
+                note: tr("In Apple CarPlay, open Settings -> Appearance and select Automatic (iOS defaults to Always Dark and ignores car night-mode updates until set to Automatic).")
             };
         }
         if (key === "skip_confirm") {
@@ -3605,6 +3621,98 @@ Rectangle {
                                         runAction(
                                             tr("Updating CarPlay corners..."),
                                             "/api/carplay/corners", "extra=" + modelData.val
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        height: 1; color: cDivider
+                    }
+                }
+
+                // Row 2g2: Projection Day / Night Mode (#166)
+                Rectangle {
+                    visible: cpInstalled
+                    width: parent.width; height: 126
+                    color: appRoot.helpTopic === "cp_theme" ? cRailActiveBg : (cpThemeHelpMa.pressed ? cRowPressed : "transparent")
+                    Rectangle { visible: appRoot.helpTopic === "cp_theme"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                    MouseArea { id: cpThemeHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("cp_theme") }
+
+                    Row {
+                        anchors.top: parent.top; anchors.topMargin: 14
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        anchors.right: parent.right; anchors.rightMargin: 32
+                        spacing: 14
+
+                        Text {
+                            id: cpThemeTitle
+                            text: tr("Day / Night Mode")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: 29
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - cpThemeTitle.width - 14
+                            text: cpThemeMode === "sensor"
+                                  ? tr("Light Sensor - follows headlights & tunnels (live)")
+                                  : cpThemeMode === "either"
+                                  ? tr("Dark if Either - dark when car UI is dark or in a tunnel (live)")
+                                  : cpThemeMode === "dark"
+                                  ? tr("Dark - always dark mode (live)")
+                                  : cpThemeMode === "light"
+                                  ? tr("Light - always light mode (live)")
+                                  : tr("Hyundai UI - follows car White/Black theme (live)")
+                            color: cpThemeMode !== "vehicle" ? cAccent : cTextSub
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: fs(19)
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 16
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Row {
+                        anchors.bottom: parent.bottom; anchors.bottomMargin: 14
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        spacing: 10
+
+                        Repeater {
+                            model: [
+                                { val: "vehicle", label: tr("Hyundai UI"),     w: 168 },
+                                { val: "sensor",  label: tr("Light Sensor"),   w: 174 },
+                                { val: "either",  label: tr("Dark if Either"), w: 196 },
+                                { val: "dark",    label: tr("Dark"),           w: 120 },
+                                { val: "light",   label: tr("Light"),          w: 120 }
+                            ]
+                            delegate: Rectangle {
+                                width: modelData.w; height: 48; radius: 10
+                                property bool sel: appRoot.cpThemeMode === modelData.val
+                                color: sel ? cAccent : (cpThemeMa.pressed ? cBtnPressed : cBtnBg)
+                                border.color: sel ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: parent.sel ? "#FFFFFF" : cText
+                                    font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                    font.pixelSize: fs(20)
+                                    width: parent.width - 14; height: parent.height
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                }
+                                MouseArea {
+                                    id: cpThemeMa; anchors.fill: parent
+                                    onClicked: {
+                                        playBeep();
+                                        runAction(
+                                            tr("Updating Day / Night mode..."),
+                                            "/api/carplay/theme", "extra=" + modelData.val
                                         );
                                     }
                                 }

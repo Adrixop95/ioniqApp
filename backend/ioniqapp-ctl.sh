@@ -2200,6 +2200,51 @@ viewarea=1' || { save_failed; return; }
     printf '{"ok":true,"corners_mode":"%s","message":"%s"}\n' "$_cm" "$_m"
 }
 
+cmd_carplay_theme() {
+    _tm=$(printf '%s' "${IQ_EXTRA:-}" | tr 'A-Z' 'a-z' | tr -d '\r\n ')
+    case "$_tm" in
+        vehicle|gui|auto) _tm="vehicle" ;;
+        sensor|stock)     _tm="sensor" ;;
+        either|both)      _tm="either" ;;
+        dark|night)       _tm="dark" ;;
+        light|day)        _tm="light" ;;
+        *)
+            printf '{"ok":false,"error":"invalid_theme","message":"%s"}\n' "$(msg cp_theme_invalid)"
+            return
+            ;;
+    esac
+    case "$_tm" in
+        sensor) _m=$(msg cp_theme_sensor) ;;
+        either) _m=$(msg cp_theme_either) ;;
+        dark)   _m=$(msg cp_theme_dark) ;;
+        light)  _m=$(msg cp_theme_light) ;;
+        *)      _m=$(msg cp_theme_vehicle) ;;
+    esac
+    if [ "${IONIQAPP_MOCK:-0}" = "1" ]; then
+        mkdir -p "$BASE" 2>/dev/null || true
+        printf '%s\n' "$_tm" > "$BASE/mock_cp_theme" 2>/dev/null || true
+        printf '{"ok":true,"theme_mode":"%s","message":"%s"}\n' "$_tm" "$_m"
+        return
+    fi
+    mkdir -p /rw_data/om/iap2 "$IAP2_RUN" 2>/dev/null || true
+    case "$_tm" in
+        vehicle)
+            gone /rw_data/om/iap2/theme.conf "$IAP2_RUN/cpaac.theme" || { save_failed; return; }
+            ;;
+        sensor|either|dark|light)
+            keep /rw_data/om/iap2/theme.conf "theme=$_tm" || { save_failed; return; }
+            chmod 644 /rw_data/om/iap2/theme.conf 2>/dev/null || true
+            chsmack -a '*' /rw_data/om/iap2/theme.conf 2>/dev/null || true
+            keep "$IAP2_RUN/cpaac.theme" "theme=$_tm" || true
+            chmod 644 "$IAP2_RUN/cpaac.theme" 2>/dev/null || true
+            chsmack -a '*' "$IAP2_RUN/cpaac.theme" 2>/dev/null || true
+            ;;
+    esac
+    sync 2>/dev/null || true
+    log "carplay_theme: set to $_tm"
+    printf '{"ok":true,"theme_mode":"%s","message":"%s"}\n' "$_tm" "$_m"
+}
+
 get_carplay_ev_plug() {
     if [ "${IONIQAPP_MOCK:-0}" = "1" ]; then
         if [ -f "$BASE/mock_ev_plug" ]; then
@@ -3805,6 +3850,7 @@ fast_read_carplay_settings() {
     radio_ready_into CP_RADIO_READY
     CP_DOCK="auto"
     CP_CORNERS="rounded"
+    CP_THEME="vehicle"
     CP_ULTRA_READY="false"
     CP_SPLIT="false"
     check_carplay_ultra_ready_into CP_ULTRA_READY
@@ -3856,6 +3902,10 @@ fast_read_carplay_settings() {
         if [ -r "$BASE/mock_cp_corners" ]; then
             read_token "$BASE/mock_cp_corners" _mcc
             case "$_mcc" in rounded|square) CP_CORNERS="$_mcc" ;; esac
+        fi
+        if [ -r "$BASE/mock_cp_theme" ]; then
+            read_token "$BASE/mock_cp_theme" _mct
+            case "$_mct" in vehicle|sensor|either|dark|light) CP_THEME="$_mct" ;; esac
         fi
         return
     fi
@@ -3965,6 +4015,27 @@ fast_read_carplay_settings() {
             esac
         done < "$_cf_c"
     done
+    for _tf_c in /rw_data/om/iap2/theme.conf "$IAP2_RUN/cpaac.theme"; do
+        [ -r "$_tf_c" ] || continue
+        while IFS= read -r _tln || [ -n "${_tln:-}" ]; do
+            _tln=${_tln%%#*}
+            strip_ws_var _tln
+            [ -n "$_tln" ] || continue
+            case "$_tln" in
+                theme=*) _tv=${_tln#theme=} ;;
+                *)       _tv="$_tln" ;;
+            esac
+            strip_ws_var _tv
+            lower_ascii_into "$_tv" _tv
+            case "$_tv" in
+                sensor|stock)     CP_THEME="sensor"; break 2 ;;
+                either|both)      CP_THEME="either"; break 2 ;;
+                dark|night)       CP_THEME="dark"; break 2 ;;
+                light|day)        CP_THEME="light"; break 2 ;;
+                vehicle|gui|auto) CP_THEME="vehicle"; break 2 ;;
+            esac
+        done < "$_tf_c"
+    done
 }
 
 run_mock() {
@@ -4005,12 +4076,12 @@ run_mock() {
             _m_ip="$M_WIFI_IP"; _m_mode="$M_WIFI_MODE"; _m_ssid="$M_WIFI_SSID"; _m_bssid="$M_WIFI_BSSID"
             _m_sec="$M_WIFI_SEC"; _m_gw="$M_WIFI_GW"
             jesc_var CP_WMODE; jesc_var CP_EVPACK; jesc_var CP_EVPLUG
-            jesc_var CP_ULTRA; jesc_var CP_USTYLE; jesc_var CP_DOCK; jesc_var CP_CORNERS
+            jesc_var CP_ULTRA; jesc_var CP_USTYLE; jesc_var CP_DOCK; jesc_var CP_CORNERS; jesc_var CP_THEME
             jesc_var _m_ip; jesc_var ssh_cmd_m; jesc_var _m_mode; jesc_var _m_ssid
             jesc_var _m_bssid; jesc_var _m_sec; jesc_var _m_gw; jesc_var hn
-            printf '{"ok":true,"mock":true,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":true,"autostart":%s,"service_enabled":true,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":false,"start_stopped":false,"wiredboot":false,"hudshim_loaded":true,"hudshim_active":%s,"hudshim_enabled":true,"ap_ssid":"IONIQ6-CarPlay","reboot_pending":%s,"waiting_adapter":false,"ev_soc":"","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s","radio_mode":"%s","radio_ready":%s},"ssh":{"running":%s,"port":%d,"binary_present":true,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":true,"has_hw":true,"iface":"wlan0","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"fe80::292:a5ff:fe5d:5b5e","mac":"00:92:a5:5d:5b:5e","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":1843200,"tx_bytes":4920110},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"CE_E.EUR.S5W_L.001.001.260128","car_type":"55","lcd_type":"4","app_version":"v2.8"}}\n' \
+            printf '{"ok":true,"mock":true,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":true,"autostart":%s,"service_enabled":true,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":false,"start_stopped":false,"wiredboot":false,"hudshim_loaded":true,"hudshim_active":%s,"hudshim_enabled":true,"ap_ssid":"IONIQ6-CarPlay","reboot_pending":%s,"waiting_adapter":false,"ev_soc":"","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s","theme_mode":"%s","radio_mode":"%s","radio_ready":%s},"ssh":{"running":%s,"port":%d,"binary_present":true,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":true,"has_hw":true,"iface":"wlan0","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"fe80::292:a5ff:fe5d:5b5e","mac":"00:92:a5:5d:5b:5e","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":1843200,"tx_bytes":4920110},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"CE_E.EUR.S5W_L.001.001.260128","car_type":"55","lcd_type":"4","app_version":"v2.8"}}\n' \
                 "$CUR_LANG" "$CUR_LANG_MODE" "$CUR_DET_LANG" "$CUR_BRAND_MODE" "$CUR_DET_BRAND" "$CUR_ACT_BRAND" "$cf_en" "$cf_bd" "$T12_JSON" \
-                "$cp_auto_b" "$cp_shim_b" "$cp_ap_b" "$cp_ap_b" "$cp_ap_b" "$cp_rb_b" "$CP_WMODE" "$CP_EVPACK" "$CP_EVPLUG" "$CP_ULTRA" "$CP_USTYLE" "$CP_ULTRA_READY" "$CP_SPLIT" "$CP_DOCK" "$CP_CORNERS" "$CP_RADIO" "$CP_RADIO_READY" \
+                "$cp_auto_b" "$cp_shim_b" "$cp_ap_b" "$cp_ap_b" "$cp_ap_b" "$cp_rb_b" "$CP_WMODE" "$CP_EVPACK" "$CP_EVPLUG" "$CP_ULTRA" "$CP_USTYLE" "$CP_ULTRA_READY" "$CP_SPLIT" "$CP_DOCK" "$CP_CORNERS" "$CP_THEME" "$CP_RADIO" "$CP_RADIO_READY" \
                 "$ssh_b" "$SSH_PORT" "$_m_ip" "$ssh_cmd_m" \
                 "$_m_mode" "$conn" "$_m_ssid" "$_m_bssid" \
                 "$_m_ip" "$M_WIFI_FREQ" "$ch" "$M_WIFI_SIG" "$bars" \
@@ -4165,6 +4236,7 @@ run_mock() {
         carplay_radio)       cmd_carplay_radio ;;
         carplay_dock)        cmd_carplay_dock ;;
         carplay_corners)   cmd_carplay_corners ;;
+        carplay_theme)     cmd_carplay_theme ;;
         carplay_front)     cmd_carplay_front ;;
         carplay_wait)      cmd_carplay_wait ;;
         precond_start)     cmd_precond_start ;;
@@ -4849,16 +4921,16 @@ cmd_status() {
 
     _w_if=${W:-wlan0}
     jesc_var ap_ssid; jesc_var ev_soc; jesc_var CP_WMODE; jesc_var CP_EVPACK; jesc_var CP_EVPLUG
-    jesc_var CP_ULTRA; jesc_var CP_USTYLE; jesc_var CP_DOCK; jesc_var CP_CORNERS
+    jesc_var CP_ULTRA; jesc_var CP_USTYLE; jesc_var CP_DOCK; jesc_var CP_CORNERS; jesc_var CP_THEME
     jesc_var ssh_ip; jesc_var ssh_cmd; jesc_var _w_if; jesc_var wifi_mode
     jesc_var wifi_ssid; jesc_var wifi_bssid; jesc_var wifi_ip; jesc_var wifi_ip6; jesc_var wifi_mac
     jesc_var wifi_state; jesc_var wifi_sec; jesc_var wifi_gw
     jesc_var hn; jesc_var fw_ver; jesc_var app_ver; jesc_var car_type; jesc_var lcd_type
 
-    printf '{"ok":true,"mock":false,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":%s,"autostart":%s,"service_enabled":%s,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":%s,"start_stopped":%s,"wiredboot":%s,"hudshim_loaded":%s,"hudshim_active":%s,"hudshim_enabled":%s,"ap_ssid":"%s","reboot_pending":%s,"waiting_adapter":%s,"ev_soc":"%s","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s","radio_mode":"%s","radio_ready":%s},"ssh":{"running":%s,"port":%d,"binary_present":%s,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":%s,"has_hw":%s,"iface":"%s","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"%s","mac":"%s","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":%s,"tx_bytes":%s},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"%s","car_type":"%s","lcd_type":"%s","app_version":"%s"}}\n' \
+    printf '{"ok":true,"mock":false,"settings":{"lang":"%s","lang_mode":"%s","detected_lang":"%s","brand_mode":"%s","detected_brand":"%s","active_brand":"%s"},"confirm":{"skip_enabled":%s,"bound":%s},%s,"carplay":{"installed":%s,"autostart":%s,"service_enabled":%s,"shim_loaded":%s,"iap2bt_running":%s,"ap_active":%s,"starting":%s,"start_stopped":%s,"wiredboot":%s,"hudshim_loaded":%s,"hudshim_active":%s,"hudshim_enabled":%s,"ap_ssid":"%s","reboot_pending":%s,"waiting_adapter":%s,"ev_soc":"%s","wireless_mode":"%s","ev_pack":"%s","ev_plug":"%s","ultra_mode":"%s","ultra_style":"%s","ultra_ready":%s,"split_screen":%s,"dock_mode":"%s","corners_mode":"%s","theme_mode":"%s","radio_mode":"%s","radio_ready":%s},"ssh":{"running":%s,"port":%d,"binary_present":%s,"ip":"%s","cmd":"%s"},"wifi":{"has_radio":%s,"has_hw":%s,"iface":"%s","mode":"%s","connected":%s,"ssid":"%s","bssid":"%s","ipv4":"%s","ipv6_ll":"%s","mac":"%s","freq_mhz":%d,"channel":%d,"signal_dbm":%d,"signal_bars":%d,"wpa_state":"%s","security":"%s","gateway":"%s","ap_clients":%d,"rx_bytes":%s,"tx_bytes":%s},"system":{"uptime_s":%s,"hostname":"%s","fw_version":"%s","car_type":"%s","lcd_type":"%s","app_version":"%s"}}\n' \
         "$CUR_LANG" "$CUR_LANG_MODE" "$CUR_DET_LANG" "$CUR_BRAND_MODE" "$CUR_DET_BRAND" "$CUR_ACT_BRAND" "$cf_en" "$cf_bd" "$T12_JSON" \
         "$cp_installed" "$cp_autostart" "$cp_svc" "$cp_shim" "$cp_iap2bt" "$ap_active" "$cp_starting" "$cp_stopped" "$cp_wiredboot" \
-        "$cp_hud_loaded" "$cp_hud_active" "$cp_hud_enabled" "$ap_ssid" "$cp_reboot_pending" "$cp_waiting_adapter" "$ev_soc" "$CP_WMODE" "$CP_EVPACK" "$CP_EVPLUG" "$CP_ULTRA" "$CP_USTYLE" "$CP_ULTRA_READY" "$CP_SPLIT" "$CP_DOCK" "$CP_CORNERS" "$CP_RADIO" "$CP_RADIO_READY" \
+        "$cp_hud_loaded" "$cp_hud_active" "$cp_hud_enabled" "$ap_ssid" "$cp_reboot_pending" "$cp_waiting_adapter" "$ev_soc" "$CP_WMODE" "$CP_EVPACK" "$CP_EVPLUG" "$CP_ULTRA" "$CP_USTYLE" "$CP_ULTRA_READY" "$CP_SPLIT" "$CP_DOCK" "$CP_CORNERS" "$CP_THEME" "$CP_RADIO" "$CP_RADIO_READY" \
         "$ssh_run" "$SSH_PORT" "$ssh_bin" "$ssh_ip" "$ssh_cmd" \
         "$has_radio" "$has_wifi_hw" "$_w_if" "$wifi_mode" "$wifi_conn" \
         "$wifi_ssid" "$wifi_bssid" "$wifi_ip" "$wifi_ip6" "$wifi_mac" \
@@ -5723,7 +5795,7 @@ cmd_system_reboot() {
 
 # Off switches that only remove a file still work on a full disk, and so does starting CarPlay now.
 case "$ACTION" in
-    carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_radio|carplay_dock|carplay_corners|\
+    carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_radio|carplay_dock|carplay_corners|carplay_theme|\
     confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
     modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|ota_enable|avatar_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero)
         can_save || { log "$ACTION: cannot write to $BASE"; save_failed; exit 0; } ;;
@@ -5747,6 +5819,7 @@ case "$ACTION" in
     carplay_radio)         cmd_carplay_radio ;;
     carplay_dock)          cmd_carplay_dock ;;
     carplay_corners)       cmd_carplay_corners ;;
+    carplay_theme)         cmd_carplay_theme ;;
     ssh_enable)            cmd_ssh_enable ;;
     ssh_disable)           cmd_ssh_disable ;;
     wifi_scan)             cmd_wifi_scan ;;

@@ -75,6 +75,13 @@ Everything related to wireless phone projection, screen layout, startup speed, a
 - **CarPlay Display Corners (`Rounded` / `Square`):**
   - **`Rounded`:** Standard iOS rounded corners (tiny black curves in the four corners).
   - **`Square`:** Fills 100% of the rectangular screen edge-to-edge with zero black corners.
+- **Day / Night Mode (`Hyundai UI` / `Light Sensor` / `Dark if Either` / `Dark` / `Light`):**
+  - **What it does:** Controls how wireless CarPlay and Android Auto switch between Day (light) and Night (dark) appearance, live within 1 second with no reboot.
+  - **`Hyundai UI` (default):** Syncs projection appearance to the head unit's White / Black screen theme.
+  - **`Light Sensor`:** Follows the car's headlight / tunnel ambient light sensor.
+  - **`Dark if Either`:** Switches to dark mode whenever either the car UI is dark or the light sensor detects a tunnel or night.
+  - **`Dark` / `Light`:** Forces dark or light appearance at all times.
+  - *Apple CarPlay note:* Open **Settings -> Appearance** inside CarPlay and select **Automatic** (iOS defaults to *Always Dark* and ignores vehicle night-mode updates until set to *Automatic*).
 - **Android Auto Display Scale — DPI (`Stock` / `140` / `160` / `180` / `200` / `280`):**
   - **What it does:** Just like the famous DPI setting on an AAWireless dongle! By default, Hyundai/Kia tells Android Auto the screen is `240 DPI`, making buttons and cards huge on a 12.3" widescreen.
   - **Which number to pick:**

@@ -2,6 +2,12 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.8.59 (2026-12-28)
+
+- Added a live **Day / Night Mode** 5-pill selector (`Hyundai UI` / `Light Sensor` / `Dark if Either` / `Dark` / `Light`) in `IONIQ Control` (`CarPlay & SSH` tab) backed by `POST /api/carplay/theme`, `/rw_data/om/iap2/theme.conf`, and `/run/iap2bt/cpaac.theme` with checked `keep`/`gone` error reporting and zero reboot (#166).
+- Added Option Guide help text (noting Apple CarPlay's **Settings -> Appearance -> Automatic** requirement), `docs/SETTINGS-GUIDE.md` documentation, and complete 9-language backend and UI translations.
+- Added `tests/carplay-theme.sh` covering all five Day / Night modes, `/api/status` reporting, invalid-mode rejection, and read-only storage `save_failed` handling.
+
 ## v2.8.58 (2026-12-28)
 
 - Updated `ioniqapp-ctl.sh` with atomic `keep()` writes and verified `gone()` removals so CarPlay radio, Ultra, EV, wireless mode, and 30+ other toggles report `save_failed` instead of `ok:true` when persistent storage cannot be modified, while keeping live safety stops (`vs-cmd`, `hudshim.off`, SSH) immediate and preserving `extra.conf` and previous Ultra styles on write errors (#101).
