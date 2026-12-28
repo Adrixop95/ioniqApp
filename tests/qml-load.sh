@@ -364,6 +364,30 @@ Item {
 EOF2
 show "Control, first frame" 5
 
+# ---- the side panels before their first data: the language in use, not the one of the car ----
+mkdir -p "$TMP/app/share/AW/qml"
+for p in IoniqFuelPanel IoniqSplitPanel; do
+    sed "s|file:///rw_data|file://$TMP/rw_data|g" "$ROOT/ui/$p.qml" > "$TMP/app/share/AW/qml/$p.qml"
+done
+cat > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+Item {
+    width: 1920; height: 720
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    Loader { id: fuel; source: "share/AW/qml/IoniqFuelPanel.qml" }
+    Loader { id: split; source: "share/AW/qml/IoniqSplitPanel.qml" }
+    Timer {
+        interval: 700; running: true
+        onTriggered: {
+            check(fuel.item.appLang === "pl", "fuel panel: " + fuel.item.appLang)
+            check(split.item.appLang === "pl", "EV panel: " + split.item.appLang)
+            Qt.quit()
+        }
+    }
+}
+EOF2
+show "language of the panels" 2
+
 # ---- Control with a slow backend: what it shows is what the backend has, also when an old answer comes late ----
 cat > "$TMP/server.py" <<'EOF2'
 import json, sys, threading, time, urllib.parse

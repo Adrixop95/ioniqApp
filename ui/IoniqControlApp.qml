@@ -2817,10 +2817,7 @@ Rectangle {
                             } else {
                                 runAction(
                                     tr("Starting CarPlay Wireless (live)..."),
-                                    "/api/carplay/live-on", "", null,
-                                    cpShimLoaded
-                                        ? tr("CarPlay Wireless active LIVE (no reboot!).")
-                                        : tr("CarPlay AP started. Reboot once for AAC audio.")
+                                    "/api/carplay/live-on", ""    // the backend says if it runs already
                                 );
                             }
                         }

@@ -183,6 +183,7 @@ cp_not_installed=addioCable n'est pas installé (installez addioCable ou IONIQ-A
 cp_ap_start_failed=Impossible de démarrer le point d'accès CarPlay / Android Auto. Vérifiez /tmp/ioniqapp.log.
 cp_live_on=CarPlay / Android Auto sans fil démarré en direct (aucun redémarrage requis).
 cp_live_on_reboot=Point d'accès démarré. Redémarrez une fois pour l'audio AAC sans fil (unité démarrée sans shim audio).
+cp_live_starting=CarPlay / Android Auto sans fil est encore en cours de démarrage. L'état changera ici quand le point d'accès sera actif.
 cp_live_off=CarPlay / Android Auto sans fil en pause (aucun redémarrage). Wi-Fi libre pour les réseaux.
 cp_autostart_on=CarPlay / Android Auto sans fil au démarrage : ACTIVÉ.
 cp_autostart_off=CarPlay / Android Auto sans fil au démarrage : DÉSACTIVÉ.

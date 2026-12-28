@@ -248,6 +248,18 @@ if [ "$real" = 1 ]; then
     if kill -0 "-$pg" 2>/dev/null; then fail "watcher left processes behind (dbus-monitor ended)"; fi
 fi
 
+# A key for preconditioning in a car that is not electric: addioCable reads the same files, so none may be left
+k() { cat "$BASE/$1" 2>/dev/null || echo -; }
+echo precond > "$BASE/mapkey_mode"; echo carplay > "$BASE/navkey_mode"; rm -f "$BASE/starkey_mode" "$BASE/wheelkey_mode"
+sk restart; [ "$(k mapkey_mode)" = precond ] || fail "an unknown car counts as electric"
+echo VEHICLE=other > "$BASE/settings.conf"
+sk restart; [ "$(k mapkey_mode)" = - ] && [ "$(k navkey_mode)" = carplay ] || fail "MAP stays taken from a car that is not electric"
+sk restart; echo VEHICLE=ev > "$BASE/settings.conf"
+sk restart; [ "$(k mapkey_mode)" = precond ] && [ ! -e "$BASE/mapkey_mode.ev" ] || fail "MAP does not come back for an electric car"
+echo VEHICLE=other > "$BASE/settings.conf"; sk restart; sk map climate; echo VEHICLE=ev > "$BASE/settings.conf"
+sk restart; [ "$(k mapkey_mode)" = climate ] || fail "the old setting came back over a newer one"
+sk map off; sk nav off; rm -f "$BASE/settings.conf"
+
 # ---- #80: swrc_swap flag ----
 [ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" swrc_swap state)" = "off" ] || fail "swrc_swap initial state"
 sk swrc_swap on

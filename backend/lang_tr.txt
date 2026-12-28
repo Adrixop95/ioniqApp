@@ -183,6 +183,7 @@ cp_not_installed=addioCable yüklü değil (kablosuz CarPlay ve Android Auto iç
 cp_ap_start_failed=CarPlay / Android Auto erişim noktası başlatılamadı. /tmp/ioniqapp.log dosyasını kontrol edin.
 cp_live_on=Kablosuz CarPlay / Android Auto canlı başlatıldı (yeniden başlatma gerekmez).
 cp_live_on_reboot=Kablosuz erişim noktası başlatıldı. Kablosuz AAC ses için bir kez yeniden başlatın (ünite ses eklentisi olmadan başladı).
+cp_live_starting=Kablosuz CarPlay / Android Auto hâlâ başlatılıyor. Erişim noktası açıldığında buradaki durum değişir.
 cp_live_off=Kablosuz CarPlay / Android Auto duraklatıldı (yeniden başlatma yok). Wi-Fi ağlar için boşta.
 cp_autostart_on=Açılışta kablosuz CarPlay / Android Auto: AÇIK.
 cp_autostart_off=Açılışta kablosuz CarPlay / Android Auto: KAPALI.

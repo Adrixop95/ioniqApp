@@ -183,6 +183,7 @@ cp_not_installed=addioCable är inte installerat (installera addioCable eller IO
 cp_ap_start_failed=Kunde inte starta CarPlay- / Android Auto-hotspoten. Kontrollera /tmp/ioniqapp.log.
 cp_live_on=Trådlös CarPlay / Android Auto startad direkt (ingen omstart krävs).
 cp_live_on_reboot=Hotspot startad. Starta om en gång för trådlöst AAC-ljud (enheten startade utan ljud-shim).
+cp_live_starting=Trådlös CarPlay / Android Auto startar fortfarande. Statusen här ändras när hotspoten är på.
 cp_live_off=Trådlös CarPlay / Android Auto pausad (ingen omstart). Wi-Fi är fritt för nätverk.
 cp_autostart_on=Trådlös CarPlay / Android Auto vid start: PÅ.
 cp_autostart_off=Trådlös CarPlay / Android Auto vid start: AV.

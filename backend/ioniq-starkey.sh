@@ -123,6 +123,22 @@ get_modekey_mode() {
     read_mode_file "$KFLAG"
 }
 
+# Preconditioning does nothing in a car that is not electric. addioCable takes every key with a mode file away
+# from the car, so such a file is put aside: the key does what it does in the car. It comes back for an electric car.
+park_precond() {
+    _ev=""
+    for _f in "$FLAG" "$WFLAG" "$MFLAG" "$NFLAG" "$EFLAG" "$KFLAG"; do
+        [ -f "$_f" ] || [ -f "$_f.ev" ] || continue
+        [ -n "$_ev" ] || { has_ev_features && _ev=1 || _ev=0; }
+        if [ "$_ev" = 1 ]; then
+            [ -f "$_f.ev" ] || continue
+            if [ -s "$_f" ]; then rm -f "$_f.ev"; else mv -f "$_f.ev" "$_f" 2>/dev/null || true; fi
+        elif [ -f "$_f" ] && [ "$(tr -d '\r\n ' < "$_f" 2>/dev/null)" = precond ]; then
+            mv -f "$_f" "$_f.ev" 2>/dev/null && log_sk "${_f##*/}: precond needs an electric car - the key is the car's again"
+        fi
+    done
+}
+
 any_armed() {
     [ "$(get_mode)" != "off" ] || [ "$(get_wheel_mode)" != "off" ] || \
         [ "$(get_map_mode)" != "off" ] || [ "$(get_nav_mode)" != "off" ] || \
@@ -452,6 +468,7 @@ apply_mode_file() {
         echo "invalid" >&2
         exit 2
     fi
+    rm -f "$_target_file.ev" 2>/dev/null || true
     if [ "$_val" = "off" ]; then
         rm -f "$_target_file" 2>/dev/null || true
     else
@@ -553,6 +570,7 @@ case "${1:-state}" in
         ;;
     restart)
         stop_watcher
+        park_precond
         any_armed && start_watcher
         ;;
     watch)

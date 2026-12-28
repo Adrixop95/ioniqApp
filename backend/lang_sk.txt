@@ -183,6 +183,7 @@ cp_not_installed=addioCable nie je nainštalovaný (nainštalujte addioCable ale
 cp_ap_start_failed=Nepodarilo sa spustiť hotspot CarPlay / Android Auto. Skontrolujte /tmp/ioniqapp.log.
 cp_live_on=Bezdrôtové CarPlay / Android Auto spustené naživo (bez reštartu).
 cp_live_on_reboot=Hotspot spustený. Pre bezdrôtový zvuk AAC raz reštartujte (jednotka sa spustila bez audio shimu).
+cp_live_starting=Bezdrôtové CarPlay / Android Auto sa ešte spúšťa. Stav sa tu zmení, keď bude hotspot zapnutý.
 cp_live_off=Bezdrôtové CarPlay / Android Auto pozastavené (bez reštartu). Wi-Fi je voľné pre siete.
 cp_autostart_on=Automatické spustenie CarPlay / Android Auto pri štarte: ZAP.
 cp_autostart_off=Automatické spustenie CarPlay / Android Auto pri štarte: VYP.
