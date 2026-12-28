@@ -8,6 +8,7 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 - Added selectable **Manual Battery Preconditioning Max Duration** (`30` / `45` / `60 min`) in `Vehicle & Controls` with an automatic 30-minute VCU re-arm pulse for 45/60-minute runs while preserving the 30-minute contract for automatic Maps preconditioning (#109).
 - Added **Car Hotspot Wi-Fi** channel selector (`Automatic`, `5 GHz narrow`, `2.4 GHz`) in `CarPlay & SSH` and included redacted phone Wi-Fi RSSI and radio diagnostics in exported bug reports (#105, addioCable#34).
 - Added **Pause music while muted** toggle in `CarPlay & SSH` so muting the car pauses wireless CarPlay media and unmuting resumes playback (#108, #58).
+- Added experimental **CarPlay & CarPlay Ultra Display Scale** controls in `CarPlay & SSH` allowing separate UI scaling for Classic CarPlay and CarPlay Ultra (#110, addioCable#171).
 - Preserved the driver's selected split-screen card by `pluginName` when projection or media cards appear and disappear, including real-car swipe ordering where `onCurrentIndexChanged` updates `AWModel.awListCurrentIndex` mid-swipe (#106, #26).
 
 ## v2.8.60 (2026-12-28)

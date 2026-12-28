@@ -53,7 +53,7 @@ if [ "$(id -u)" != 0 ]; then      # root writes everywhere
     chmod 755 "$tmp/base"
 fi
 # Off, and the other choices that remove or replace a file. Each line: the file, what makes it, the action, the reply when it worked.
-B=$tmp/base; O=$tmp/om/iap2; echo x > "$O/vspi.bplist"; : > "$O/iap2_bridge.sh"; chmod +x "$O/iap2_bridge.sh"
+B=$tmp/base; O=$tmp/om/iap2; echo x > "$O/vspi.bplist"; echo cpaac.scale > "$O/iap2_bridge.sh"; chmod +x "$O/iap2_bridge.sh"
 sw() { grep -v '^#' <<'EOF'
 fast_boot fastboot_disable
 skip_confirm confirm_disable
@@ -92,6 +92,7 @@ iap2/band_24 carplay_hotspot 20
 iap2/vht80 carplay_hotspot 20
 iap2/boot-ap.conf carplay_hotspot 24
 iap2/mute_pause mute_pause off
+iap2/scale.conf carplay_scale classic=default
 EOF
 }
 sw > "$tmp/sw"
@@ -116,7 +117,7 @@ if [ "$(id -u)" != 0 ]; then
     : > "$O/vs_classic"; rm -f "$O/vs_apps" "$tmp/run/hudshim.off"
     chmod 555 "$O"
     for a in carplay_mode=aa carplay_ultra=all carplay_ultra_style=apps carplay_dock=side carplay_dock=bottom carplay_corners=square mute_pause=on \
-        carplay_autostart_on= carplay_hudshim_off= carplay_ev=plug=ccs1 carplay_ev=pack=off; do
+        carplay_autostart_on= carplay_hudshim_off= carplay_ev=plug=ccs1 carplay_ev=pack=off carplay_scale=ultra=large; do
         r=$(ctl "${a%%=*}" "${a#*=}")
         case "$r" in *'"error":"save_failed","message":"N'*) ;; *) fail "$a, not writable: $r" ;; esac
     done

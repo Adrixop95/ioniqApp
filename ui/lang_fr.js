@@ -891,5 +891,21 @@ var strings = {
     "60 min": "60 min",
     "Max duration": "Durée max",
     "Updating preconditioning duration...": "Mise à jour de la durée de préconditionnement...",
-    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Envoie des requêtes CAN de préconditionnement jusqu'à la durée maximale choisie (30, 45 ou 60 min ; se réarme automatiquement à 30 min) lorsque la batterie est sous ~21 °C."
+    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Envoie des requêtes CAN de préconditionnement jusqu'à la durée maximale choisie (30, 45 ou 60 min ; se réarme automatiquement à 30 min) lorsque la batterie est sous ~21 °C.",
+    "CarPlay Display Scale": "Échelle de CarPlay",
+    "CarPlay Ultra Display Scale": "Échelle de CarPlay Ultra",
+    "Small": "Petite",
+    "Default": "Par défaut",
+    "Medium": "Moyenne",
+    "Large": "Grande",
+    "Smaller text and buttons, more fits on the screen": "Texte et boutons plus petits, plus de contenu à l'écran",
+    "The size CarPlay picks for this screen": "La taille que CarPlay choisit pour cet écran",
+    "Larger text and buttons": "Texte et boutons plus grands",
+    "The largest text and buttons": "Texte et boutons les plus grands",
+    "%1 % - set by hand": "%1 % - réglé à la main",
+    "Set with a display.conf file, which is kept": "Réglé par un fichier display.conf, qui est conservé",
+    "How large CarPlay draws its text and buttons. The picture stays sharp and fills the same space.": "La taille du texte et des boutons de CarPlay. L'image reste nette et occupe le même espace.",
+    "The size of text and buttons in the full-screen Ultra style. In Split Screen the setting of normal CarPlay counts.": "La taille du texte et des boutons dans le style Ultra plein écran. En écran partagé, c'est le réglage du CarPlay normal qui compte.",
+    "Experimental: the iPhone may change the size only in steps, and Ultra may ignore it. Disconnect and reconnect the phone to apply.": "Expérimental : l'iPhone peut ne changer la taille que par paliers, et Ultra peut l'ignorer. Déconnectez puis reconnectez le téléphone pour appliquer.",
+    "Changing the display scale...": "Changement de l'échelle..."
 };

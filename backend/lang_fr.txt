@@ -310,3 +310,7 @@ hud_daynight=Luminosité auto du HUD réglée sur Jour / Nuit.
 hud_sent=Mise à jour de la luminosité du HUD envoyée.
 hud_invalid=Réglage de luminosité auto du HUD invalide.
 precond_max_min_set=Durée maximale du préconditionnement manuel réglée sur %s min.
+cp_scale_set=Échelle enregistrée. Reconnectez le téléphone pour l'appliquer.
+cp_scale_invalid=Échelle invalide.
+cp_scale_custom=Un fichier display.conf fixe la taille de CarPlay. Supprimez-le d'abord (marqueur USB clear-display).
+cp_scale_old=Cet addioCable ne peut pas changer l'échelle. Mettez-le d'abord à jour.

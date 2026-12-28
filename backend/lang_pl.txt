@@ -310,3 +310,7 @@ hud_daynight=Automatyczna jasność HUD ustawiona na Dzień / Noc.
 hud_sent=Wysłano aktualizację jasności HUD.
 hud_invalid=Nieprawidłowe ustawienie automatycznej jasności HUD.
 precond_max_min_set=Maksymalny czas ręcznego podgrzewania baterii ustawiono na %s min.
+cp_scale_set=Skala obrazu zapisana. Połącz telefon ponownie, aby zadziałała.
+cp_scale_invalid=Nieprawidłowa skala obrazu.
+cp_scale_custom=Rozmiar CarPlay ustawia plik display.conf. Najpierw go usuń (znacznik USB clear-display).
+cp_scale_old=Ta wersja addioCable nie zmienia skali obrazu. Najpierw ją zaktualizuj.

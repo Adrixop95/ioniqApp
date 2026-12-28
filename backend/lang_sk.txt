@@ -310,3 +310,7 @@ hud_daynight=Automatický jas HUD nastavený na Deň / Noc.
 hud_sent=Aktualizácia jasu HUD odoslaná.
 hud_invalid=Neplatné nastavenie automatického jasu HUD.
 precond_max_min_set=Maximálne trvanie manuálneho predhrievania batérie nastavené na %s min.
+cp_scale_set=Mierka obrazu je uložená. Znova pripojte telefón, aby platila.
+cp_scale_invalid=Neplatná mierka obrazu.
+cp_scale_custom=Veľkosť CarPlay určuje súbor display.conf. Najprv ho odstráňte (USB značka clear-display).
+cp_scale_old=Toto addioCable nevie zmeniť mierku obrazu. Najprv ho aktualizujte.

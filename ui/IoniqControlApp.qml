@@ -127,6 +127,8 @@ Rectangle {
     property string cpCornersMode: "rounded"
     property string cpThemeMode: "vehicle"
     property string cpHotspotMode: ""       // empty: an older backend, nothing is offered
+    property string cpScale: ""             // the same; also empty with an addioCable that cannot do it
+    property string cpScaleUltra: ""
     property bool sshRunning: false
     property int sshPort: 2222
     property bool sshBinPresent: true
@@ -812,6 +814,8 @@ Rectangle {
                 cpCornersMode = d.carplay.corners_mode || "rounded";
                 cpThemeMode = d.carplay.theme_mode || "vehicle";
                 cpHotspotMode = d.carplay.hotspot_mode || "";
+                cpScale = d.carplay.scale || "";
+                cpScaleUltra = d.carplay.scale_ultra || "";
             }
             if (d.ssh) {
                 sshRunning = !!d.ssh.running;
@@ -1548,6 +1552,15 @@ Rectangle {
         return r.filter(function(o) { return evFeatures || o.val !== "precond"; });
     }
 
+    function cpScaleDesc(v) {
+        if (v === "small")   return tr("Smaller text and buttons, more fits on the screen");
+        if (v === "default") return tr("The size CarPlay picks for this screen");
+        if (v === "medium")  return tr("Larger text and buttons");
+        if (v === "large")   return tr("The largest text and buttons");
+        if (v === "custom")  return tr("Set with a display.conf file, which is kept");
+        return tr("%1 % - set by hand", v);
+    }
+
     function aaDpiDesc(v) {
         if (!v || v === 0) return tr("Stock (240 DPI — Hyundai/Kia default)");
         if (v === 140) return tr("140 DPI — Compact (max map & split cards)");
@@ -1855,6 +1868,21 @@ Rectangle {
                     { name: tr("2.4 GHz"), desc: tr("Longer range, but slower and shared with Bluetooth. Only as a test.") }
                 ],
                 note: tr("Takes effect after a restart of the screen.")
+            };
+        }
+        if (key === "cp_scale" || key === "cp_scale_ultra") {
+            return {
+                title: key === "cp_scale" ? tr("CarPlay Display Scale") : tr("CarPlay Ultra Display Scale"),
+                summary: key === "cp_scale"
+                         ? tr("How large CarPlay draws its text and buttons. The picture stays sharp and fills the same space.")
+                         : tr("The size of text and buttons in the full-screen Ultra style. In Split Screen the setting of normal CarPlay counts."),
+                options: [
+                    { name: tr("Small"), desc: cpScaleDesc("small") },
+                    { name: tr("Default"), desc: cpScaleDesc("default") },
+                    { name: tr("Medium"), desc: cpScaleDesc("medium") },
+                    { name: tr("Large"), desc: cpScaleDesc("large") }
+                ],
+                note: tr("Experimental: the iPhone may change the size only in steps, and Ultra may ignore it. Disconnect and reconnect the phone to apply.")
             };
         }
         if (key === "skip_confirm") {
@@ -3868,6 +3896,98 @@ Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
                         anchors.leftMargin: 32; anchors.rightMargin: 32
                         height: 1; color: cDivider
+                    }
+                }
+
+                // Row 2g4: how large CarPlay draws; one row for normal CarPlay, one for the full-screen Ultra style
+                Repeater {
+                    model: ["classic", "ultra"]
+                    delegate: Rectangle {
+                        id: cpScaleRow
+                        property string what: modelData       // the key in addioCable: classic or ultra
+                        property bool ultra: what === "ultra"
+                        property string mode: ultra ? cpScaleUltra : cpScale
+                        property string topic: ultra ? "cp_scale_ultra" : "cp_scale"
+                        visible: cpInstalled && mode !== "" && (!ultra || (cpUltraMode !== "off" && cpUltraStyle === "ultra"))
+                        width: parent.width; height: 126
+                        color: appRoot.helpTopic === topic ? cRailActiveBg : (cpScaleHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === cpScaleRow.topic; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: cpScaleHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp(cpScaleRow.topic) }
+
+                        Row {
+                            anchors.top: parent.top; anchors.topMargin: 14
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            spacing: 14
+
+                            Text {
+                                id: cpScaleTitle
+                                text: cpScaleRow.ultra ? tr("CarPlay Ultra Display Scale") : tr("CarPlay Display Scale")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 29
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - cpScaleTitle.width - 14
+                                text: cpScaleDesc(cpScaleRow.mode)
+                                color: cpScaleRow.mode !== "default" ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(19)
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 16
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Row {
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 14
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            spacing: 10
+
+                            Repeater {
+                                model: [
+                                    { val: "small",   label: tr("Small"),   w: 160 },
+                                    { val: "default", label: tr("Default"), w: 190 },
+                                    { val: "medium",  label: tr("Medium"),  w: 160 },
+                                    { val: "large",   label: tr("Large"),   w: 160 }
+                                ]
+                                delegate: Rectangle {
+                                    width: modelData.w; height: 48; radius: 10
+                                    property bool sel: cpScaleRow.mode === modelData.val
+                                    color: sel ? cAccent : (cpScaleMa.pressed ? cBtnPressed : cBtnBg)
+                                    border.color: sel ? cAccent : cBtnBorder
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: parent.sel ? "#FFFFFF" : cText
+                                        font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                        font.pixelSize: fs(20)
+                                        width: parent.width - 14; height: parent.height
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                    }
+                                    MouseArea {
+                                        id: cpScaleMa; anchors.fill: parent
+                                        onClicked: {
+                                            playBeep();
+                                            if (sel) return;
+                                            runAction(
+                                                tr("Changing the display scale..."),
+                                                "/api/carplay/scale", "extra=" + cpScaleRow.what + "=" + modelData.val
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
                     }
                 }
 

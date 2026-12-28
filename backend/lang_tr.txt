@@ -310,3 +310,7 @@ hud_daynight=Otomatik HUD parlaklığı Gündüz / Gece olarak ayarlandı.
 hud_sent=HUD parlaklık güncellemesi gönderildi.
 hud_invalid=Geçersiz otomatik HUD parlaklık ayarı.
 precond_max_min_set=Manuel batarya ön ısıtma azami süresi %s dk olarak ayarlandı.
+cp_scale_set=Ekran ölçeği kaydedildi. Uygulamak için telefonu yeniden bağlayın.
+cp_scale_invalid=Geçersiz ekran ölçeği.
+cp_scale_custom=CarPlay boyutunu bir display.conf dosyası belirliyor. Önce onu kaldırın (USB işareti clear-display).
+cp_scale_old=Bu addioCable ekran ölçeğini değiştiremiyor. Önce güncelleyin.

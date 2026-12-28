@@ -310,3 +310,7 @@ hud_daynight=Brillo automático del HUD ajustado a Día / Noche.
 hud_sent=Actualización de brillo del HUD enviada.
 hud_invalid=Ajuste de brillo automático del HUD no válido.
 precond_max_min_set=Duración máxima del preacondicionamiento manual ajustada a %s min.
+cp_scale_set=Escala guardada. Vuelve a conectar el teléfono para aplicarla.
+cp_scale_invalid=Escala no válida.
+cp_scale_custom=Un archivo display.conf fija el tamaño de CarPlay. Quítalo primero (marcador USB clear-display).
+cp_scale_old=Este addioCable no puede cambiar la escala. Actualízalo primero.

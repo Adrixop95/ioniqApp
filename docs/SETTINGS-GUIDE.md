@@ -85,6 +85,10 @@ Everything related to wireless phone projection, screen layout, startup speed, a
 - **Car Hotspot Wi-Fi (`Automatic` / `5 GHz, narrow` / `2.4 GHz`):**
   - **What it does:** Sets the Wi-Fi the car opens for wireless CarPlay and Android Auto, after a restart of the screen. The same as the USB markers `vht-on` + `band-5`, `no-vht` and `band-24`, without a stick.
   - Leave it on **`Automatic`**. If sound and picture stop for a moment again and again, try **`5 GHz, narrow`** first. A width set with `ht40-on` or `vht80-on` is shown as such; choosing `Automatic` clears it.
+- **CarPlay Display Scale / CarPlay Ultra Display Scale (`Small` / `Default` / `Medium` / `Large`)** *(experimental, needs an addioCable that supports it)*:
+  - **What it does:** Makes CarPlay's text and buttons smaller or larger (`80` / `100` / `120` / `150` %). The Ultra row is shown with the `Ultra` style and is for full screen only; in Split Screen and with `Apps` the first row counts.
+  - The iPhone may change the size only in steps, and Ultra may ignore it. If you set a size of your own with `display.conf`, that one is used.
+  - *Disconnect and reconnect the phone to apply.*
 - **Android Auto Display Scale — DPI (`Stock` / `140` / `160` / `180` / `200` / `280`):**
   - **What it does:** Just like the famous DPI setting on an AAWireless dongle! By default, Hyundai/Kia tells Android Auto the screen is `240 DPI`, making buttons and cards huge on a 12.3" widescreen.
   - **Which number to pick:**

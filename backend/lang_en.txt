@@ -310,3 +310,7 @@ hud_daynight=HUD auto-brightness set to Day / Night.
 hud_sent=HUD brightness update sent.
 hud_invalid=Invalid HUD auto-brightness setting.
 precond_max_min_set=Manual battery preconditioning max duration set to %s min.
+cp_scale_set=Display scale saved. Reconnect the phone to use it.
+cp_scale_invalid=Invalid display scale.
+cp_scale_custom=A display.conf file sets the size of CarPlay. Remove it first (USB marker clear-display).
+cp_scale_old=This addioCable cannot change the display scale. Update it first.

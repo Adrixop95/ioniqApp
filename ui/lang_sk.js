@@ -891,5 +891,21 @@ var strings = {
     "60 min": "60 min",
     "Max duration": "Max. trvanie",
     "Updating preconditioning duration...": "Aktualizuje sa trvanie predhrievania...",
-    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Odosiela CAN požiadavky na predhrievanie batérie až do zvoleného maximálneho času (30, 45 alebo 60 min; po 30 min sa automaticky znova aktivuje), keď je batéria pod ~21 °C."
+    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Odosiela CAN požiadavky na predhrievanie batérie až do zvoleného maximálneho času (30, 45 alebo 60 min; po 30 min sa automaticky znova aktivuje), keď je batéria pod ~21 °C.",
+    "CarPlay Display Scale": "Mierka obrazu CarPlay",
+    "CarPlay Ultra Display Scale": "Mierka obrazu CarPlay Ultra",
+    "Small": "Malá",
+    "Default": "Predvolená",
+    "Medium": "Stredná",
+    "Large": "Veľká",
+    "Smaller text and buttons, more fits on the screen": "Menší text a tlačidlá, na obrazovku sa zmestí viac",
+    "The size CarPlay picks for this screen": "Veľkosť, ktorú CarPlay zvolí pre túto obrazovku",
+    "Larger text and buttons": "Väčší text a tlačidlá",
+    "The largest text and buttons": "Najväčší text a tlačidlá",
+    "%1 % - set by hand": "%1 % - nastavené ručne",
+    "Set with a display.conf file, which is kept": "Nastavené súborom display.conf, ktorý zostáva",
+    "How large CarPlay draws its text and buttons. The picture stays sharp and fills the same space.": "Aký veľký je text a tlačidlá v CarPlay. Obraz zostáva ostrý a zaberá rovnaké miesto.",
+    "The size of text and buttons in the full-screen Ultra style. In Split Screen the setting of normal CarPlay counts.": "Veľkosť textu a tlačidiel v štýle Ultra na celú obrazovku. Na rozdelenej obrazovke platí nastavenie bežného CarPlay.",
+    "Experimental: the iPhone may change the size only in steps, and Ultra may ignore it. Disconnect and reconnect the phone to apply.": "Experimentálne: iPhone môže meniť veľkosť len po krokoch a Ultra ju môže ignorovať. Odpojte a znova pripojte telefón, aby platila.",
+    "Changing the display scale...": "Mení sa mierka obrazu..."
 };

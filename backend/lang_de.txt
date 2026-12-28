@@ -310,3 +310,7 @@ hud_daynight=Automatische HUD-Helligkeit auf Tag / Nacht gestellt.
 hud_sent=HUD-Helligkeitsbefehl gesendet.
 hud_invalid=Ungültige Einstellung für HUD-Helligkeit.
 precond_max_min_set=Maximale Dauer der manuellen Akkuvorkonditionierung auf %s Min. gesetzt.
+cp_scale_set=Anzeigegröße gespeichert. Das Telefon neu verbinden, damit sie gilt.
+cp_scale_invalid=Ungültige Anzeigegröße.
+cp_scale_custom=Eine Datei display.conf legt die Größe von CarPlay fest. Zuerst entfernen (USB-Marker clear-display).
+cp_scale_old=Dieses addioCable kann die Anzeigegröße nicht ändern. Zuerst aktualisieren.
