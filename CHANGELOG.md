@@ -2,6 +2,11 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.8.63 (2026-12-28)
+
+- Flagged `reboot_pending` (`hud.boot`) when enabling **HUD Auto-Brightness** on HUD-equipped vehicles before the `AppSetup` TopBar bridge is live, without prompting on HUD-less cars or when adjusting only the brightness offset or day/night levels (#113, #104).
+- Opened the restart confirmation dialog automatically whenever changing **HUD Auto-Brightness**, **Speed Limit Info (ISLA/SLI)**, or **Car Hotspot Wi-Fi** requires a screen reboot, offering **Undo change** (restoring the active boot value), **Later**, and **Reboot now** in all 9 languages (#113).
+
 ## v2.8.62 (2026-12-28)
 
 - Added passive **Drive data (beta)** page in `Vehicle & Controls` (off by default) showing a live G meter, 0-100 and 80-120 km/h timers, peak acceleration/braking/cornering, hard braking and acceleration counters, and estimated fuel flow/trip cost on petrol cars via read-only `can1` SocketCAN frames and tmpfs `/run/ioniqapp/drive-data` (#112, addioCable#172).
