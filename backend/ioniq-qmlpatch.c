@@ -821,7 +821,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "            try {\n"
         "                var d = JSON.parse(xhr.responseText)\n"
         "                if (!d || !d.ok) return\n"
-        "                if (d.brand === \"kia\" || d.brand === \"hyundai\") ioniqHomeBrand = d.brand\n"
+        "                if (d.brand === \"kia\" || d.brand === \"kia_blue\" || d.brand === \"hyundai\") ioniqHomeBrand = d.brand\n"
         "                ioniqStarToggle = d.toggle === true\n"
         "                if (d.armed === false) { ioniqStarArmed = false; return }\n"
         "                var cnt = parseInt(d.count, 10)\n"
@@ -1785,7 +1785,7 @@ int main(int argc, char **argv) {
 
     char meta[1024];
     int mlen = snprintf(meta, sizeof(meta),
-                        "QMLPATCH_VER=7\n"
+                        "QMLPATCH_VER=8\n"
                         "STOCK_MENU_SHA=%s\n"
                         "STOCK_HOME_SHA=%s\n",
                         menu_sha, home_sha);

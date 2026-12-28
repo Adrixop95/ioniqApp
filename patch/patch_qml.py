@@ -557,7 +557,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             try {{
                 var d = JSON.parse(xhr.responseText)
                 if (!d || !d.ok) return
-                if (d.brand === "kia" || d.brand === "hyundai") ioniqHomeBrand = d.brand
+                if (d.brand === "kia" || d.brand === "kia_blue" || d.brand === "hyundai") ioniqHomeBrand = d.brand
                 ioniqStarToggle = d.toggle === true
                 if (d.armed === false) {{ ioniqStarArmed = false; return }}
                 var cnt = parseInt(d.count, 10)
@@ -1374,7 +1374,7 @@ def main():
         f.write(home_patched)
 
     meta_lines = [
-        "QMLPATCH_VER=7",
+        "QMLPATCH_VER=8",
         f"STOCK_MENU_SHA={menu_sha}",
         f"STOCK_HOME_SHA={home_sha}",
     ]

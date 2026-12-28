@@ -4,6 +4,35 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.54] — 2026-12-28 — Auto-Disable Forward Attention Warning (FAW) on Ignition (`#96`), Kia Blue Home Tile Label Fix (`#95`), CarPlay Native FM/DAB Radio Controls & Recorder (`#97`), and Resilient Physical Key Watcher (`#98`)
+
+- **Auto-Disable Forward Attention Warning (FAW) on Ignition (`#96`, requested by `@biuklija`):**
+  - New **Forward Attention Warning (FAW)** toggle + live **Test** button right under **Speed Limit Info (SLI)** in **Vehicle & Controls** across all 9 languages (`de, en, es, fr, it, pl, sk, sv, tr`).
+  - Automatically turns off the steering-column driver gaze camera warning once per ignition cycle via the head unit's native `AppSetup` Driver Attention setting (with vehicle-matched `0x00DB` / `0x04C2` CAN fallback before first reboot — verified on a 2024/2025 Hyundai Inster `260820`), safely skips cars without an attention camera, and never overrides manual re-enabling mid-drive.
+- **Kia Blue Home Screen Tile Label Fix (`#95`, reported by `@partygamebot`):**
+  - Fixed a polling bug where `/api/starkey/poll` reported `"hyundai"` whenever **`Kia Blue`** (`kia_blue`) was selected, reverting the Home screen tile label back to *"IONIQ Control"* instead of keeping **`Kia Control`** and the Kia Blue Eco icons.
+- **CarPlay Native FM & DAB Radio Controls (`Off` / `View` / `Full`) & Radio Recorder (`PR #97`, by `@Adrixop95`, pairs with `addioCable v1.2.86` `#162` / `#147`):**
+  - Adds a **Radio in CarPlay** selector (`Off` / `View` / `Full`) in **CarPlay & SSH** when paired with an updated `addioCable` bridge, plus a **Record radio** diagnostic button under **Tools & Logs** to capture radio D-Bus & CAN telemetry alongside station logo metadata for expanding vehicle compatibility.
+- **Resilient Physical Button Watcher (`PR #98`, by `@Adrixop95`):**
+  - `ioniq-starkey.sh` now automatically restarts `dbus-monitor` with backoff if it exits unexpectedly while keeping `/run/iap2bt/hwkey.fifo` active, so remapped console/steering-wheel buttons (`★`, `MAP`, `NAV`, `MEDIA`, `MODE`) stay responsive throughout long drives.
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniq-sli.sh`, `backend/ioniqappd.c`, `backend/ioniqapp-ctl.sh`, `backend/collect_logs.sh`, `ui/IoniqControlApp.qml`, `ui/lang_*.js`, `backend/lang_*.txt`, `docs/SETTINGS-GUIDE.md`, `README.md`, `tests/sli-faw.sh`, `tests/qml-load.sh` (`#96`):
+  - Shares the `Q_Appsetting_TopBar_New.qml` tmpfs bind-mount between `ioniqSliBridge` and new sibling `ioniqFawBridge` (watching `modelUsm.listModelUsmDriveAssistDAW` `E_DA_DAW_GAZE_ON_THE_ROAD_WARING` = `490` / `0x1EA`, `modelUsm.usmGazeOnTheRoadWarning`, and `modelUsm.ignOn`), keeping the overlay and ignition watcher alive while either SLI or FAW is enabled.
+  - Adds `POST /api/faw/set`, `POST /api/faw/trigger`, `/api/status` `"faw"` object, and pre-reboot `SetCANMicomRecv` 120 ms pulse fallback (`0x00DB d3=0x40` for 2D/3DLow Inster/IONIQ 5/Kona; `0x04C2 d3=0x01` for 3DHigh/H3rd IONIQ 6/EV6; safe skip on unknown models).
+  - Syncs `v2.8.53` Split-Screen EV Dashboard `Next Stop` documentation into `docs/SETTINGS-GUIDE.md`.
+- `backend/ioniqappd.c`, `backend/ioniq-qmlpatch.c`, `patch/patch_qml.py`, `systemd/ioniqapp-boot.sh`, `tests/qmlpatch-addons.sh` (`#95`):
+  - Updates `/api/starkey/poll` in `ioniqappd.c` to preserve `"kia_blue"` alongside `"kia"`, updates `ioniqCheckStarKey()` in both C and Python QML patchers (byte-identical parity, `QMLPATCH_VER=8`) to accept `d.brand === "kia_blue"`, and asserts it in `tests/qmlpatch-addons.sh`.
+- `backend/ioniq-radiolog.sh`, `backend/ioniqapp-ctl.sh`, `backend/ioniqappd.c`, `backend/collect_logs.sh`, `systemd/ioniqapp-boot.sh`, `Makefile`, `ui/IoniqControlApp.qml`, `tests/{radio-mode.sh,radiolog.sh}` (`PR #97`):
+  - Replaces `grep -a -q 'om/iap2/vs_radio'` in `radio_ready_into()` with BusyBox `1.23.2`-safe `tr -c 'a-z0-9/_' '\n' | grep -q`, and keeps per-bus `messages()` atomic with `interfaces` written after `wait` (`e6cfd2b`).
+- `backend/ioniq-starkey.sh`, `tests/starkey.sh` (`PR #98`):
+  - Loops `dbus-monitor` with restart backoff in `watch_dbus()` and verifies recovery in `tests/starkey.sh`.
+</details>
+
+---
+
 ## [v2.8.53] — 2026-12-28 — Split-Screen Next Stop ETA & Just-in-Time Battery Preconditioning Advisor (`#59`)
 
 - **New *Next Stop & Preconditioning* view in the Split-Screen EV Dashboard (`#59`, requested by `@tacjazo`):**

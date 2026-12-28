@@ -185,7 +185,8 @@ for f in Statusbar_main.qml Statusbar_main_noev.qml; do
     grep -q 'running: iqBarSafeHost && iqBarCarplay.visible && bridgeInstalled' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost timer gate in $f"
     grep -q 'if (!iqBarSafeHost) return' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost onTriggered guard in $f"
 done
-grep -q '^QMLPATCH_VER=7$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=7 in qml_stock.sha256"
+grep -q '^QMLPATCH_VER=8$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=8 in qml_stock.sha256"
+grep -q 'd\.brand === "kia_blue"' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected kia_blue in ioniqCheckStarKey()"
 
 # Bottom pill sanity (non-blocking, no full-screen black cover)
 grep -q 'objectName: "openingPill"' "$REPO/ui/IoniqOpening.qml" || fail "missing openingPill in IoniqOpening.qml"
