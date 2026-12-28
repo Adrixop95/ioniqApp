@@ -6,6 +6,7 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 - Flagged `reboot_pending` (`hud.boot`) when enabling **HUD Auto-Brightness** on HUD-equipped vehicles before the `AppSetup` TopBar bridge is live, without prompting on HUD-less cars or when adjusting only the brightness offset or day/night levels (#113, #104).
 - Opened the restart confirmation dialog automatically whenever changing **HUD Auto-Brightness**, **Speed Limit Info (ISLA/SLI)**, or **Car Hotspot Wi-Fi** requires a screen reboot, offering **Undo change** (restoring the active boot value), **Later**, and **Reboot now** in all 9 languages (#113).
+- Added a read-only **Battery conditioning** kW metric tile (#16) to the split-screen EV panel and used live net battery charging power (`pnet` from `evchg.cache` when fresh) in the charging view and 5-second power bars (#114).
 
 ## v2.8.62 (2026-12-28)
 
