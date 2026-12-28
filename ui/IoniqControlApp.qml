@@ -379,6 +379,8 @@ Rectangle {
     property bool isDestroyed: false
     property bool statusInFlight: false
     property int statusGen: 0
+    property bool statusAgain: false    // something changed while a status was on its way: ask once more
+    property var statusDone: null
     property var statusXhr: null
     property var actionXhr: null
     property var scanXhr: null
@@ -490,6 +492,13 @@ Rectangle {
         }
     }
 
+    // ioniqappd may only be starting: every 600 ms there is a new question. This is the limit for all of them.
+    Timer {
+        interval: 12000
+        running: initialLoadPending
+        onTriggered: initialLoadPending = false
+    }
+
     Timer {
         id: actionWatchdog
         interval: 35000
@@ -529,19 +538,44 @@ Rectangle {
         }
     }
 
+    // After a change, or when the driver asks. The answer to an earlier question may still be on its way and show the
+    // state before the change: it does not count, and the next question follows it.
+    function refreshStatus(done) {
+        if (done) statusDone = done;
+        if (statusInFlight) {
+            statusGen += 1;
+            statusAgain = true;
+        } else {
+            fetchStatus(false);
+        }
+    }
+
+    function refreshByDriver(msg) {
+        refreshStatus(function(err) { showToast(err || msg, !!err); });
+    }
+
     function fetchStatus(fastOpen) {
         if (isDestroyed || statusInFlight) return;
         statusInFlight = true;
+        statusAgain = false;
         statusGen += 1;
         var myGen = statusGen;
         var statusPath = fastOpen ? "/api/status?fast=1" : "/api/status";
         apiRequest("GET", statusPath, null, function(err, d, xhrObj) {
+            if (statusAgain && !busy) {
+                fetchStatus(false);
+                return;
+            }
             if (myGen !== statusGen || busy) return;
-            initialLoadPending = false;
-            if (err || !d || !d.ok) {
+            var failed = (err || !d || !d.ok) ? (err || tr("Operation failed")) : "";
+            var done = statusDone;
+            statusDone = null;
+            if (done) done(failed);
+            if (failed) {
                 backendOnline = false;
                 return;
             }
+            initialLoadPending = false;
             backendOnline = true;
             if (fastOpen && xhrObj) {
                 var ageHdr = xhrObj.getResponseHeader("X-Cache-Age-Ms");
@@ -804,7 +838,7 @@ Rectangle {
             } else {
                 showToast(customSuccessMsg || d.message || tr("Done"), false);
             }
-            fetchStatus();
+            refreshStatus();
             if (afterCb) afterCb(err, d);
         }, "action", tmo);
     }
@@ -998,8 +1032,10 @@ Rectangle {
             body,
             function(err, d) {
                 fetchSavedWifi();
-                if (d && d.ok) {
-                    showToast(tr("Connected to %1", ssid) + (d.ipv4 ? (" (" + d.ipv4 + ")") : ""), false);
+                if (d && d.ok && !d.ipv4) {
+                    showToast(d.message || tr("Operation failed"), true);
+                } else if (d && d.ok) {
+                    showToast(tr("Connected to %1", ssid) + " (" + d.ipv4 + ")", false);
                 } else if (d && useSaved && (d.error === "assoc_failed" || d.error === "missing_psk")) {
                     openPasswordKeyboard(ssid);
                 }
@@ -1140,6 +1176,7 @@ Rectangle {
         selectedLogName = name || key;
         logLoading = true;
         apiRequest("GET", "/api/logs/read?extra=" + encodeURIComponent(key), null, function(err, d) {
+            if (key !== selectedLogKey) return;     // another file was tapped meanwhile
             logLoading = false;
             if (err || !d || !d.ok) {
                 selectedLogContent = tr("Unable to read log file.");
@@ -1288,6 +1325,16 @@ Rectangle {
         rcDurSaveTimer.restart();
     }
 
+    function rcDurValues() { return "min_min=" + rcMinMin + ",max_min=" + rcMaxMin; }
+
+    // The page goes away, for example because CarPlay opens: what was changed a moment ago is still saved
+    function saveAndForget(path, values) {
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", apiBase + path);
+        xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+        xhr.send("extra=" + encodeURIComponent(values));
+    }
+
     function flushRcDuration(afterCb) {
         rcDurSaveTimer.stop();
         if (!rcDurDirty || isDestroyed) {
@@ -1295,7 +1342,7 @@ Rectangle {
             return;
         }
         var sentGen = rcDurEditGen;
-        var extra = "min_min=" + rcMinMin + ",max_min=" + rcMaxMin;
+        var extra = rcDurValues();
         rcDurSaving = true;
         var xhr = new XMLHttpRequest();
         var done = false;
@@ -1319,14 +1366,14 @@ Rectangle {
                     if (rcDurEditGen === sentGen) {
                         rcDurDirty = false;
                         showToast(msg || tr("Done"), false);
-                        fetchStatus(false);
+                        refreshStatus();
                     } else {
                         rcDurSaveTimer.restart();
                     }
                 } else {
                     rcDurDirty = false;
                     showToast(msg || tr("Operation failed"), true);
-                    fetchStatus(false);
+                    refreshStatus();
                 }
             } else {
                 rcDurDirty = false;
@@ -1569,6 +1616,15 @@ Rectangle {
         ahSaveTimer.restart();
     }
 
+    function ahThreshValues() {
+        return "drv_t1=" + ahDrvT1 + ",drv_t2=" + ahDrvT2 + ",drv_t3=" + ahDrvT3
+                  + ",pas_t1=" + ahPasT1 + ",pas_t2=" + ahPasT2 + ",pas_t3=" + ahPasT3
+                  + ",rl_t1=" + ahRlT1 + ",rl_t2=" + ahRlT2 + ",rl_t3=" + ahRlT3
+                  + ",rr_t1=" + ahRrT1 + ",rr_t2=" + ahRrT2 + ",rr_t3=" + ahRrT3
+                  + ",t_wheel=" + ahTWheel
+                  + ",vent_t1=" + ahVentT1 + ",vent_t2=" + ahVentT2 + ",vent_t3=" + ahVentT3;
+    }
+
     function flushAhThresholds(afterCb) {
         ahSaveTimer.stop();
         if (!ahThreshDirty || isDestroyed) {
@@ -1576,12 +1632,7 @@ Rectangle {
             return;
         }
         var sentGen = ahThreshEditGen;
-        var extra = "drv_t1=" + ahDrvT1 + ",drv_t2=" + ahDrvT2 + ",drv_t3=" + ahDrvT3
-                  + ",pas_t1=" + ahPasT1 + ",pas_t2=" + ahPasT2 + ",pas_t3=" + ahPasT3
-                  + ",rl_t1=" + ahRlT1 + ",rl_t2=" + ahRlT2 + ",rl_t3=" + ahRlT3
-                  + ",rr_t1=" + ahRrT1 + ",rr_t2=" + ahRrT2 + ",rr_t3=" + ahRrT3
-                  + ",t_wheel=" + ahTWheel
-                  + ",vent_t1=" + ahVentT1 + ",vent_t2=" + ahVentT2 + ",vent_t3=" + ahVentT3;
+        var extra = ahThreshValues();
         ahThreshSaving = true;
         var xhr = new XMLHttpRequest();
         var done = false;
@@ -1605,14 +1656,14 @@ Rectangle {
                     if (ahThreshEditGen === sentGen) {
                         ahThreshDirty = false;
                         showToast(msg || tr("Done"), false);
-                        fetchStatus(false);
+                        refreshStatus();
                     } else {
                         ahSaveTimer.restart();
                     }
                 } else {
                     ahThreshDirty = false;
                     showToast(msg || tr("Operation failed"), true);
-                    fetchStatus(false);
+                    refreshStatus();
                 }
             } else {
                 ahThreshDirty = false;
@@ -2307,6 +2358,8 @@ Rectangle {
     Component.onDestruction: {
         ahSaveTimer.stop();
         rcDurSaveTimer.stop();
+        if (ahThreshDirty) saveAndForget("/api/autoheat/set", ahThreshValues());
+        if (rcDurDirty) saveAndForget("/api/rclimate/set", rcDurValues());
         isDestroyed = true;
         pollTimer.stop();
         fastRevalidateTimer.stop();
@@ -2320,7 +2373,7 @@ Rectangle {
     }
 
     // Until the first answer nothing is known: all switches would show "off", and a tap would change the wrong way.
-    // The title bar with "Home" stays free. Without an answer it goes away after statusWatchdog's 12 s.
+    // The title bar with "Home" stays free. Without a good answer it goes away after 12 s.
     Rectangle {
         id: firstLoadCover
         objectName: "firstLoadCover"
@@ -4409,7 +4462,7 @@ Rectangle {
                         }
                         MouseArea {
                             id: refQMa; anchors.fill: parent
-                            onClicked: { playBeep(); fetchStatus(); showToast(tr("Status refreshed."), false); }
+                            onClicked: { playBeep(); refreshByDriver(tr("Status refreshed.")); }
                         }
                     }
                 }
@@ -7652,7 +7705,7 @@ Rectangle {
                             }
                             MouseArea {
                                 id: dRefMa; anchors.fill: parent
-                                onClicked: { playBeep(); fetchStatus(); showToast(tr("Wi-Fi details refreshed."), false); }
+                                onClicked: { playBeep(); refreshByDriver(tr("Wi-Fi details refreshed.")); }
                             }
                         }
 
@@ -9116,7 +9169,7 @@ Rectangle {
                             }
                             MouseArea {
                                 id: blRefMa; anchors.fill: parent
-                                onClicked: { playBeep(); fetchStatus(); showToast(tr("USB drive rescanned."), false); }
+                                onClicked: { playBeep(); refreshByDriver(tr("USB drive rescanned.")); }
                             }
                         }
 
