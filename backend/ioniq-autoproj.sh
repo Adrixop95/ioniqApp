@@ -361,12 +361,25 @@ link_is_gone() {
     return 1
 }
 
-# About a minute (40 steps of 1.5 s). A second press while it waits changes nothing. With an app number only that
-# one is opened: 110 = CarPlay, 111 = Android Auto.
+# Ends the process that waits, if one does, and only that one: something else may have its number by now.
+stop_waiting() {
+    [ -r "$WAITF" ] || return 1
+    _p=$(tr -d '\r\n ' < "$WAITF" 2>/dev/null || echo "")
+    rm -f "$WAITF"      # it ends after its sleep, a new press must not wait for that
+    case "$_p" in ''|*[!0-9]*) return 1 ;; esac
+    if [ ! -r "/proc/$_p/cmdline" ] || tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null | grep -q 'ioniq-autoproj.*open_when_ready'; then
+        kill -TERM "$_p" 2>/dev/null
+        return
+    fi
+    return 1
+}
+
+# About a minute (40 steps of 1.5 s). The last press counts: it may come from another screen or be for the other
+# projection, and it gets its full minute. With an app number only that one is opened: 110 = CarPlay, 111 = Android Auto.
 open_when_ready() {
     _only=${1:-}
-    if [ -s "$WAITF" ] && kill -0 "$(cat "$WAITF" 2>/dev/null)" 2>/dev/null; then return 0; fi
     load_session_bus || return 1
+    stop_waiting || true
     # The start screen (10) and the cameras (12, 25) go away by themselves: a press there is meant for what follows.
     _from=$(front_app) || _from=""      # ApplicationManager may not answer yet right after a start
     case "$_from" in 0|10|12|25) _from="" ;; esac
@@ -381,6 +394,7 @@ open_when_ready() {
         _step=$((_step + 1))
         sleep_poll
         [ ! -e "$CANCELF" ] || return 0
+        [ "$(cat "$WAITF" 2>/dev/null)" = $$ ] || return 0      # a later press has taken over
         _fr=$(front_app) || continue
         case "$_fr" in
             110|111) log_ap "[button] projection is already open (app $_fr)"; return 0 ;;
@@ -406,6 +420,7 @@ open_when_ready() {
         if [ "$_app" = "110" ]; then cp_session_ready || continue; else aa_session_ready || continue; fi
         car_is_on_it && continue
         [ ! -e "$CANCELF" ] || return 0
+        [ "$(cat "$WAITF" 2>/dev/null)" = $$ ] || return 0
         "$DBUS_SEND" --session --print-reply --reply-timeout=2500 \
             --dest=com.lge.hyundai.avn.appmanager /transition \
             com.lge.avn.appmanager.screentransition.request \
@@ -470,14 +485,8 @@ case "${1:-state}" in
         ;;
     open_cancel)
         : > "$CANCELF"      # for one that is only starting and has no file yet
-        [ -r "$WAITF" ] || exit 0
-        # only our own waiting process, not what else may have its number by now
-        _p=$(tr -d '\r\n ' < "$WAITF" 2>/dev/null || echo "")
-        rm -f "$WAITF"      # it ends after its sleep, a new press must not wait for that
-        case "$_p" in ''|*[!0-9]*) exit 0 ;; esac
-        if [ ! -r "/proc/$_p/cmdline" ] || tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null | grep -q 'ioniq-autoproj.*open_when_ready'; then
-            kill -TERM "$_p" 2>/dev/null && log_ap "[button] the driver closed the page -> not opened"
-        fi
+        stop_waiting && log_ap "[button] the driver closed the page -> not opened"
+        exit 0
         ;;
     open_when_ready)
         open_when_ready "${2:-}"
