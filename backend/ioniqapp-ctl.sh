@@ -1015,11 +1015,25 @@ fast_bootlogo_usb_into() {
     eval "$1=\$_bu"
 }
 
+read_precond_min_soc() {
+    _ps=""
+    for _pf in "$BASE/auto_precond_min_soc" "$OM_DIR/aa-precond-min-soc"; do
+        if [ -r "$_pf" ]; then
+            read_token "$_pf" _ps
+            case "$_ps" in
+                ''|*[!0-9]*|0*) _ps="" ;;
+                *) [ "$_ps" -ge 10 ] && [ "$_ps" -le 50 ] && { echo "$_ps"; return; } || _ps="" ;;
+            esac
+        fi
+    done
+    echo 20
+}
+
 build_tier12_status_json() {
     [ "${PROC_MOUNTS_LOADED:-0}" = "1" ] || load_proc_mounts
     fast_read_settings_and_vehicle
 
-    pc_run=false; pc_el=0; pc_auto=false
+    pc_run=false; pc_el=0; pc_auto=false; pc_min_soc=$(read_precond_min_soc)
     if [ "$VEHICLE_EV" = "true" ]; then
         if [ -f "$OM_DIR/aa-precond" ]; then
             pc_auto=true
@@ -1248,9 +1262,9 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
-        "$pc_run" "$pc_auto" "$pc_el" \
+        "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_el" \
         "$fb_en" "$fb_act" \
         "$ap_en" "$ap_w" \
         "$ota_en" "$ota_w" "$ota_cl" "$ota_last" \
@@ -2309,6 +2323,32 @@ cmd_precond_auto() {
             printf '{"ok":false,"error":"invalid_mode"}\n'
             ;;
     esac
+}
+
+cmd_precond_min_soc() {
+    require_ev || return
+    _v=$(printf '%s' "${IQ_EXTRA:-}" | tr -d '\r\n ')
+    case "$_v" in
+        ''|*[!0-9]*|0*)
+            printf '{"ok":false,"error":"invalid_soc"}\n'
+            return
+            ;;
+    esac
+    if [ "$_v" -lt 10 ] || [ "$_v" -gt 50 ]; then
+        printf '{"ok":false,"error":"invalid_soc"}\n'
+        return
+    fi
+    mkdir -p "$BASE" "$OM_DIR" 2>/dev/null || true
+    printf '%s\n' "$_v" > "$BASE/auto_precond_min_soc.tmp"
+    chmod 644 "$BASE/auto_precond_min_soc.tmp" 2>/dev/null || true
+    chsmack -a '_' "$BASE/auto_precond_min_soc.tmp" 2>/dev/null || true
+    mv -f "$BASE/auto_precond_min_soc.tmp" "$BASE/auto_precond_min_soc"
+    printf '%s\n' "$_v" > "$OM_DIR/aa-precond-min-soc.tmp" 2>/dev/null && \
+        chmod 644 "$OM_DIR/aa-precond-min-soc.tmp" 2>/dev/null && \
+        { chsmack -a '*' "$OM_DIR/aa-precond-min-soc.tmp" 2>/dev/null || true; } && \
+        mv -f "$OM_DIR/aa-precond-min-soc.tmp" "$OM_DIR/aa-precond-min-soc" 2>/dev/null || true
+    sync 2>/dev/null || true
+    printf '{"ok":true,"min_soc":%d,"message":"%s"}\n' "$_v" "$(msg precond_min_soc_set "$_v")"
 }
 
 cmd_ota_enable() {
@@ -3893,6 +3933,7 @@ run_mock() {
         precond_stop)      cmd_precond_stop ;;
         precond_toggle)    cmd_precond_toggle ;;
         precond_auto)      cmd_precond_auto ;;
+        precond_min_soc)   cmd_precond_min_soc ;;
         ota_enable)        cmd_ota_enable ;;
         ota_disable)       cmd_ota_disable ;;
         starkey_mode)      cmd_starkey_mode ;;
@@ -5423,7 +5464,7 @@ cmd_system_reboot() {
 # Off switches that only remove a file still work on a full disk, and so does starting CarPlay now.
 case "$ACTION" in
     carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_dock|carplay_corners|\
-    confirm_enable|fastboot_enable|autoproj_enable|precond_auto|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
+    confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
     modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot)
         can_save || { log "$ACTION: cannot write to $BASE"; save_failed; exit 0; } ;;
 esac
@@ -5469,6 +5510,7 @@ case "$ACTION" in
     precond_stop)          cmd_precond_stop ;;
     precond_toggle)        cmd_precond_toggle ;;
     precond_auto)          cmd_precond_auto ;;
+    precond_min_soc)       cmd_precond_min_soc ;;
     ota_enable)            cmd_ota_enable ;;
     ota_disable)           cmd_ota_disable ;;
     starkey_mode)          cmd_starkey_mode ;;

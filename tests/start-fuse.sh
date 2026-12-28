@@ -8,7 +8,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
 for f in reset_trial_if_untripped start_is_stopped strip_ws_var read_token cmd_carplay_autostart_on; do
-    awk -v n="$f" 'index($0, n "() {") == 1 {f=1} f {print} f && /^\}/ {exit}' "$SRC"
+    FN="$f" awk 'index($0, ENVIRON["FN"] "() {") == 1 {f=1} f {print} f && /^\}/ {exit}' "$SRC"
 done | sed "s#/rw_data/om#$tmp/om#g" > "$tmp/fn.sh"
 grep "^_IQ_[A-Z]*=" "$SRC" >> "$tmp/fn.sh"
 IAP2_RUN=$tmp; D=$tmp/om/iap2; mkdir -p "$D"; : > "$D/iap2_bridge.sh"; chmod +x "$D/iap2_bridge.sh"

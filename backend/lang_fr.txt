@@ -270,3 +270,4 @@ aa_dpi_set=Échelle Android Auto réglée sur %s DPI.
 precond_auto_on=Préconditionnement automatique activé pour Google Maps et Apple Plans.
 precond_auto_off=Préconditionnement automatique désactivé.
 save_failed=Non enregistré : la mémoire de la voiture est pleine ou protégée en écriture.
+precond_min_soc_set=SoC minimal de préconditionnement automatique réglé sur %s%%.

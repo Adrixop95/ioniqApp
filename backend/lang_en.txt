@@ -270,3 +270,4 @@ aa_dpi_set=Android Auto scale set to %s DPI.
 precond_auto_on=Auto preconditioning enabled for Google Maps & Apple Maps.
 precond_auto_off=Auto preconditioning disabled.
 save_failed=Not saved: the car's storage is full or cannot be written.
+precond_min_soc_set=Auto preconditioning minimum SoC set to %s%%.

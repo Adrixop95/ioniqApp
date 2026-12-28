@@ -270,3 +270,4 @@ aa_dpi_set=Android Auto-skala inställd på %s DPI.
 precond_auto_on=Automatisk förvärmning aktiverad för Google Maps och Apple Kartor.
 precond_auto_off=Automatisk förvärmning inaktiverad.
 save_failed=Inte sparat: bilens minne är fullt eller skrivskyddat.
+precond_min_soc_set=Lägsta SoC för automatisk förvärmning inställt på %s%%.

@@ -4,6 +4,33 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.49] — 2026-12-28 — Configurable Auto-Preconditioning Min SoC (`addioCable#140`), Storage Write Checks (`#90`), Boot-Trial Status (`#91`) & Call-List Redaction (`#92`)
+
+- **Configurable Auto-Preconditioning Minimum SoC (`15% / 17% / 20% / 25% / 30%`, `addioCable#140`):**
+  - Right inside the EV-only **Auto Preconditioning (Google / Apple Maps)** card under **Vehicle & Controls**, choose the minimum HV battery state-of-charge threshold with 5 one-tap presets — including **`17%`** for newer E-GMP BMS calibrations and **`20%`** (default) for older BMS units — synced live to `addioCable` with no reboot required.
+  - Full 9-language translations for presets, Option Guide, and confirmation toasts (`de, en, es, fr, it, pl, sk, sv, tr`).
+- **Never report a setting as saved when storage is full or read-only (`#90`):**
+  - Settings actions now verify `/rw_data/ioniqapp` is writable before reporting success and show a clear localized storage-error toast when `/rw_data` is full or read-only, while preserving helper failure reasons from Boot Logo and CAN logging.
+- **Visible wireless boot-fuse warning & one-tap recovery (`#91`):**
+  - When `addioCable` pauses start-at-boot after consecutive failed starts, **CarPlay & SSH** now clearly displays *"Stopped after several failed starts — switch on to try again"* across all 9 languages, and toggling **Start at Boot** back on resets the trial counter so you can retry immediately.
+- **Extended phone-number privacy redaction in log exports (`#92`):**
+  - Masks phone numbers in Bluetooth AT call-list, call-waiting, and own-number responses (`+CLCC`, `+CCWA`, `+CNUM`, `+COLP`) in addition to `ATD` / `+CLIP`.
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniqappd.c`, `backend/ioniqapp-ctl.sh`, `systemd/ioniqapp-boot.sh`, `backend/collect_logs.sh`, `ui/IoniqControlApp.qml`, `ui/lang_*.js`, `backend/lang_*.txt`, `tests/precond-auto.sh` (`addioCable#140`):
+  - Adds `POST /api/precond/min-soc` (`cmd_precond_min_soc`, gated by `require_ev` and `can_save`, validating integer `10..50` with no leading zeros), persists `$BASE/auto_precond_min_soc` (`0644`, Smack `_`), mirrors to `/rw_data/om/aa-precond-min-soc` (`0644`, Smack `*`), exposes `"min_soc": <int>` inside `/api/status`'s `"precond"` object (falling back through `$BASE/auto_precond_min_soc` -> `$OM_DIR/aa-precond-min-soc` -> `20`), restores the mirror on EV boot inside `sync_nav_flags()`, records `auto_precond_min_soc` in `collect_logs.sh`, and extends `tests/precond-auto.sh`.
+- `backend/ioniqapp-ctl.sh`, `backend/lang_*.txt`, `tests/save-errors.sh` (`PR #90`):
+  - Adds `can_save()` pre-write check across settings mutations with localized `save_failed` message and preserves non-zero helper error strings (`bootlogo_set`, `canlog_start`).
+- `backend/ioniqapp-ctl.sh`, `ui/IoniqControlApp.qml`, `ui/lang_*.js`, `tests/start-fuse.sh` (`PR #91`):
+  - Adds `start_is_stopped()` exposing `"start_stopped"` in `/api/status`, resets `boot.trial` / `hudshim.trial` to `0` on explicit `cmd_carplay_autostart_on`, and replaces `awk -v` in `tests/start-fuse.sh` with `ENVIRON["FN"]` for BusyBox `1.23.2` hygiene.
+- `backend/collect_logs.sh`, `tests/redact.sh` (`PR #92`):
+  - Extends `redact_stream()` to mask `+CLCC`, `+CCWA`, `+CNUM`, and `+COLP` phone numbers.
+</details>
+
+---
+
 ## [v2.8.48] — 2026-12-28 — Fix Built-in Navigation Crash (`addioCable#146`), Live UI Sync (`#88`) & Stale Key / Language Sync Fixes (`#89`)
 
 - **Fixed crash when opening Hyundai / Kia built-in Navigation (`AppNavi`, `addioCable#146`):**

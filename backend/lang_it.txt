@@ -270,3 +270,4 @@ aa_dpi_set=Scala Android Auto impostata a %s DPI.
 precond_auto_on=Precondizionamento automatico attivato per Google Maps e Apple Mappe.
 precond_auto_off=Precondizionamento automatico disattivato.
 save_failed=Non salvato: la memoria dell'auto è piena o protetta da scrittura.
+precond_min_soc_set=SoC minimo di precondizionamento automatico impostato al %s%%.

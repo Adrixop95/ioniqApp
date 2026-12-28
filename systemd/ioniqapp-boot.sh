@@ -707,13 +707,30 @@ do_start() {
             fi
         fi
         _om=${IONIQAPP_OM_DIR:-/rw_data/om}
-        if [ -r "$BASE/auto_precond" ] && [ "$(tr -d '\r\n ' < "$BASE/auto_precond" 2>/dev/null || echo "")" = "1" ] && has_ev_features; then
-            mkdir -p "$_om" 2>/dev/null || true
-            if [ ! -f "$_om/aa-precond" ]; then
-                : > "$_om/aa-precond.tmp" 2>/dev/null && \
-                    chmod 644 "$_om/aa-precond.tmp" 2>/dev/null && \
-                    { chsmack -a '*' "$_om/aa-precond.tmp" 2>/dev/null || true; } && \
-                    mv -f "$_om/aa-precond.tmp" "$_om/aa-precond" 2>/dev/null || true
+        if has_ev_features; then
+            if [ -r "$BASE/auto_precond" ] && [ "$(tr -d '\r\n ' < "$BASE/auto_precond" 2>/dev/null || echo "")" = "1" ]; then
+                mkdir -p "$_om" 2>/dev/null || true
+                if [ ! -f "$_om/aa-precond" ]; then
+                    : > "$_om/aa-precond.tmp" 2>/dev/null && \
+                        chmod 644 "$_om/aa-precond.tmp" 2>/dev/null && \
+                        { chsmack -a '*' "$_om/aa-precond.tmp" 2>/dev/null || true; } && \
+                        mv -f "$_om/aa-precond.tmp" "$_om/aa-precond" 2>/dev/null || true
+                fi
+            fi
+            if [ -r "$BASE/auto_precond_min_soc" ]; then
+                _ms=$(tr -d '\r\n ' < "$BASE/auto_precond_min_soc" 2>/dev/null || echo "")
+                case "$_ms" in
+                    ''|*[!0-9]*|0*) ;;
+                    *)
+                        if [ "$_ms" -ge 10 ] && [ "$_ms" -le 50 ]; then
+                            mkdir -p "$_om" 2>/dev/null || true
+                            printf '%s\n' "$_ms" > "$_om/aa-precond-min-soc.tmp" 2>/dev/null && \
+                                chmod 644 "$_om/aa-precond-min-soc.tmp" 2>/dev/null && \
+                                { chsmack -a '*' "$_om/aa-precond-min-soc.tmp" 2>/dev/null || true; } && \
+                                mv -f "$_om/aa-precond-min-soc.tmp" "$_om/aa-precond-min-soc" 2>/dev/null || true
+                        fi
+                        ;;
+                esac
             fi
         fi
     }

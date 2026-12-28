@@ -270,3 +270,4 @@ aa_dpi_set=Mierka Android Auto nastavená na %s DPI.
 precond_auto_on=Automatický predohrev zapnutý pre Google Maps a Apple Mapy.
 precond_auto_off=Automatický predohrev vypnutý.
 save_failed=Neuložené: pamäť auta je plná alebo sa do nej nedá zapisovať.
+precond_min_soc_set=Minimálny SoC automatického predohrevu nastavený na %s%%.

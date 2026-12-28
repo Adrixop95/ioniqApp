@@ -137,6 +137,7 @@ Rectangle {
     // Tier 1 + Tier 2 vehicle, OTA, star key, remote climate, statusbar, CAN & logs state
     property bool precondRunning: false
     property bool precondAuto: false
+    property int precondMinSoc: 20
     property int precondElapsed: 0
     property int precondMax: 1800
     property bool otaEnabled: false
@@ -624,6 +625,9 @@ Rectangle {
             if (d.precond) {
                 precondRunning = !!d.precond.running;
                 precondAuto = !!d.precond.auto;
+                if (typeof d.precond.min_soc === "number" && d.precond.min_soc >= 10 && d.precond.min_soc <= 50) {
+                    precondMinSoc = d.precond.min_soc;
+                }
                 precondElapsed = d.precond.elapsed_s || 0;
                 precondMax = d.precond.max_s || 1800;
             }
@@ -2002,10 +2006,11 @@ Rectangle {
                 title: tr("Auto Preconditioning (Google / Apple Maps)"),
                 summary: tr("Automatically starts and stops HV battery pre-conditioning when navigating to a >= 50 kW DC fast charger in Google Maps (Android Auto) or Apple Maps EV Routing (CarPlay)."),
                 options: [
-                    { name: tr("Enabled"), desc: tr("Triggers heating automatically when approaching a DC fast charger with battery temp < 20 °C and SoC >= 20%, and stops when leaving the route or arriving.") },
+                    { name: tr("Enabled"), desc: tr("Triggers heating automatically when approaching a DC fast charger with battery temp < 20 °C and SoC >= %1%, and stops when leaving the route or arriving.", precondMinSoc) },
+                    { name: tr("Min SoC (15%–30%)"), desc: tr("Sets the minimum HV battery SoC required for automatic pre-conditioning (e.g. 17% for newer E-GMP BMS, 20% default for older BMS).") },
                     { name: tr("Disabled"), desc: tr("Only manual battery pre-conditioning or stock Hyundai Navigation triggers battery heating.") }
                 ],
-                note: tr("Requires addioCable installed (writes /rw_data/om/aa-precond; takes effect live with no reboot).")
+                note: tr("Requires addioCable installed (writes /rw_data/om/aa-precond & aa-precond-min-soc; takes effect live with no reboot).")
             };
         }
         if (key === "star_console") {
@@ -5864,15 +5869,21 @@ Rectangle {
                         }
                     }
 
-                    // Row 1b: Auto Preconditioning (Google Maps / Apple Maps)
+                    // Row 1b: Auto Preconditioning (Google Maps / Apple Maps) + Min SoC selector
                     Rectangle {
                         visible: evFeatures
-                        width: parent.width; height: 112
+                        width: parent.width; height: 184
                         color: appRoot.helpTopic === "auto_precond" ? cRailActiveBg : ((rowPcAutoHelpMa.pressed || rowPcAutoMa.pressed) ? cRowPressed : "transparent")
                         Rectangle { visible: appRoot.helpTopic === "auto_precond"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
 
+                        MouseArea {
+                            id: rowPcAutoHelpMa
+                            anchors.fill: parent
+                            onClicked: appRoot.selectHelp("auto_precond")
+                        }
+
                         Column {
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.top: parent.top; anchors.topMargin: 16
                             anchors.left: parent.left; anchors.leftMargin: 36
                             anchors.right: pcAutoSwitch.left; anchors.rightMargin: 24
                             spacing: 4
@@ -5888,7 +5899,7 @@ Rectangle {
                             }
                             Text {
                                 text: precondAuto
-                                      ? tr("Enabled — heats automatically on routes to >= 50 kW DC chargers (< 20 °C, >= 20% SoC)")
+                                      ? tr("Enabled — heats automatically on routes to >= 50 kW DC chargers (< 20 °C, >= %1% SoC)", precondMinSoc)
                                       : tr("Off — start battery heating manually or via built-in Navigation")
                                 color: precondAuto ? cAccent : cTextSub
                                 font.family: "HKMC_FONT_R"
@@ -5904,7 +5915,7 @@ Rectangle {
                         Rectangle {
                             id: pcAutoSwitch
                             anchors.right: parent.right; anchors.rightMargin: 36
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.top: parent.top; anchors.topMargin: 28
                             width: 104; height: 50; radius: 25
                             color: precondAuto ? cAccent : cSwitchOff
 
@@ -5917,23 +5928,10 @@ Rectangle {
                             }
                         }
 
-                        Rectangle {
-                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                            anchors.leftMargin: 32; anchors.rightMargin: 32
-                            height: 1; color: cDivider
-                        }
-
-                        MouseArea {
-                            id: rowPcAutoHelpMa
-                            anchors.left: parent.left; anchors.right: rowPcAutoMa.left
-                            anchors.top: parent.top; anchors.bottom: parent.bottom
-                            onClicked: appRoot.selectHelp("auto_precond")
-                        }
-
                         MouseArea {
                             id: rowPcAutoMa
-                            width: 168
-                            anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            width: 168; height: 106
+                            anchors.right: parent.right; anchors.top: parent.top
                             onClicked: {
                                 playBeep();
                                 runAction(
@@ -5941,6 +5939,63 @@ Rectangle {
                                     "/api/precond/auto", "extra=" + (precondAuto ? "off" : "on")
                                 );
                             }
+                        }
+
+                        // Compact Min SoC selector pills (15% / 17% / 20% / 25% / 30%)
+                        Row {
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 18
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: parent.right; anchors.rightMargin: 36
+                            spacing: 12
+
+                            Text {
+                                id: pcMinSocLbl
+                                text: tr("Min SoC (%1%)", precondMinSoc)
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(21)
+                                height: 52; verticalAlignment: Text.AlignVCenter
+                                width: 170
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                elide: Text.ElideRight
+                            }
+
+                            Repeater {
+                                model: [15, 17, 20, 25, 30]
+                                delegate: Rectangle {
+                                    property bool sel: appRoot.precondMinSoc === modelData
+                                    width: Math.floor((parent.width - pcMinSocLbl.width - 12 * 5) / 5)
+                                    height: 52; radius: 10
+                                    color: sel ? cAccent : (pcSocMa.pressed ? cBtnPressed : cBtnBg)
+                                    border.width: sel ? 0 : 1
+                                    border.color: cBtnBorder
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData + "%"
+                                        color: sel ? "#FFFFFF" : cTextStrong
+                                        font.family: "HKMC_FONT_R"
+                                        font.pixelSize: fs(22)
+                                    }
+                                    MouseArea {
+                                        id: pcSocMa; anchors.fill: parent
+                                        onClicked: {
+                                            playBeep();
+                                            appRoot.selectHelp("auto_precond");
+                                            runAction(
+                                                tr("Updating minimum SoC..."),
+                                                "/api/precond/min-soc", "extra=" + modelData
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
                         }
                     }
 
