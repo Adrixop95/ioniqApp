@@ -1728,9 +1728,9 @@ start_watcher() {
     mount_sli_topbar
     is_running && return 0
     if command -v setsid >/dev/null 2>&1; then
-        setsid /bin/sh "$0" watch </dev/null >/dev/null 2>&1 &
+        IONIQ_SLI_PG=1 setsid /bin/sh "$0" watch </dev/null >/dev/null 2>&1 &
     else
-        nohup /bin/sh "$0" watch </dev/null >/dev/null 2>&1 &
+        IONIQ_SLI_PG=0 nohup /bin/sh "$0" watch </dev/null >/dev/null 2>&1 &
     fi
     _sw=0
     while [ "$_sw" -lt 10 ]; do
@@ -1979,14 +1979,21 @@ case "${1:-state}" in
         is_running && exit 0
         echo $$ > "$PGF"
         smack_open "$PGF"
-        trap '[ "$(cat "$PGF" 2>/dev/null || true)" = "$$" ] && rm -f "$PGF" 2>/dev/null || true; kill 0 2>/dev/null || true; exit 0' TERM INT
+        # kill 0 reaches this shell too: ignore TERM/INT first, stop any sleep child, and only kill 0 in our own setsid group
+        _sp=""
+        trap 'trap "" TERM INT; [ -n "${_sp:-}" ] && kill "$_sp" 2>/dev/null || true; [ "$(cat "$PGF" 2>/dev/null || true)" = "$$" ] && rm -f "$PGF" 2>/dev/null || true; [ "${IONIQ_SLI_PG:-0}" = "1" ] && kill 0 2>/dev/null || true; exit 0' TERM INT
         log_sli "==== SLI/FAW/HUD ignition watcher started (sli=$(get_mode), faw=$(get_faw_state), hud=$(get_hud_mode), topbar_live=$(sli_topbar_is_live && echo 1 || echo 0), can_family=$(detect_usm_can_family), faw_family=$(detect_faw_can_family), hud_family=$(detect_hud_can_family)) ===="
 
         if [ "${IONIQAPP_MOCK:-0}" = "1" ]; then
             [ "$(get_mode)" != "off" ] && apply_sli "mock_boot" "$(get_mode)" >/dev/null 2>&1 || true
             faw_enabled && apply_faw "mock_boot" >/dev/null 2>&1 || true
             hud_enabled && apply_hud "mock_boot" >/dev/null 2>&1 || true
-            while watcher_needed; do sleep 10; done
+            while watcher_needed; do
+                sleep 10 &
+                _sp=$!
+                wait "$_sp" 2>/dev/null || true
+                _sp=""
+            done
             [ "$(cat "$PGF" 2>/dev/null || true)" = "$$" ] && rm -f "$PGF" 2>/dev/null || true
             exit 0
         fi
