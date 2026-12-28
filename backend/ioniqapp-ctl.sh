@@ -280,6 +280,22 @@ can_save() {
     return $_cs
 }
 
+# A setting that is off when its file is gone. A file that is not there is fine, one that stays is not saved.
+# On storage that cannot be written $BASE is in /tmp: the file that counts at the next start is still the real one.
+gone() {
+    rm -f "$@" 2>/dev/null
+    for _gf in "$@"; do
+        [ ! -e "$_gf" ] && [ ! -L "$_gf" ] || return 1
+        case "$_gf" in "$BASE"/*) [ ! -e "${IONIQAPP_BASE:-/rw_data/ioniqapp}/${_gf#"$BASE"/}" ] || return 1 ;; esac
+    done
+}
+# keep FILE [TEXT]: all or nothing
+keep() {
+    if { [ $# -lt 2 ] || printf '%s\n' "$2"; } 2>/dev/null > "$1.tmp.$$" && mv -f "$1.tmp.$$" "$1" 2>/dev/null; then return 0; fi
+    rm -f "$1.tmp.$$" 2>/dev/null
+    return 1
+}
+
 # Handle POST /api/settings/lang (IQ_LANG = "auto" or installed code; optional IQ_EXTRA QML hint).
 # Runs detect_lang() ONLY when manually switching back to "auto"; preserves VEHICLE= and BRAND=.
 cmd_set_lang() {
@@ -430,12 +446,9 @@ cmd_fastboot_enable() {
 }
 
 cmd_fastboot_disable() {
+    gone "$BASE/fast_boot" || { save_failed; return; }
     _h_fb=$(helper_path ioniq-fastboot.sh)
-    if [ -x "$_h_fb" ]; then
-        /bin/sh "$_h_fb" off >/dev/null 2>&1 || true
-    else
-        rm -f "$BASE/fast_boot" 2>/dev/null || true
-    fi
+    [ ! -x "$_h_fb" ] || /bin/sh "$_h_fb" off >/dev/null 2>&1 || true
     sync 2>/dev/null || true
     log "fastboot_disable: fast_boot disabled"
     printf '{"ok":true,"enabled":false,"message":"%s"}\n' "$(msg fastboot_off)"
@@ -453,7 +466,7 @@ cmd_confirm_enable() {
 }
 
 cmd_confirm_disable() {
-    rm -f "$BASE/skip_confirm" 2>/dev/null || true
+    gone "$BASE/skip_confirm" || { save_failed; return; }
     [ -x "$BASE/bin/ioniqapp-boot.sh" ] && /bin/sh "$BASE/bin/ioniqapp-boot.sh" unbind-confirm >/dev/null 2>&1 || true
     sync 2>/dev/null || true
     log "confirm_disable: skip_confirm disabled"
@@ -480,12 +493,9 @@ cmd_autoproj_enable() {
 }
 
 cmd_autoproj_disable() {
+    gone "$BASE/auto_projection" || { save_failed; return; }
     _h_ap=$(helper_path ioniq-autoproj.sh)
-    if [ -x "$_h_ap" ]; then
-        /bin/sh "$_h_ap" off >/dev/null 2>&1 || true
-    else
-        rm -f "$BASE/auto_projection" 2>/dev/null || true
-    fi
+    [ ! -x "$_h_ap" ] || /bin/sh "$_h_ap" off >/dev/null 2>&1 || true
     sync 2>/dev/null || true
     log "autoproj_disable: auto_projection disabled"
     printf '{"ok":true,"enabled":false,"message":"%s"}\n' "$(msg autoproj_off)"
@@ -1542,7 +1552,7 @@ start_is_stopped() {
 # outlives a reboot (addioCable writes the same one and puts it in its report).
 save_wireless_mode() {
     _wm_old=$(sed -n 's/^mode=//p' "$2/iap2/mode.conf" 2>/dev/null | head -n 1)
-    printf 'mode=%s\n' "$1" > "$2/iap2/mode.conf.new" && mv -f "$2/iap2/mode.conf.new" "$2/iap2/mode.conf"
+    printf 'mode=%s\n' "$1" > "$2/iap2/mode.conf.new" && mv -f "$2/iap2/mode.conf.new" "$2/iap2/mode.conf" || return 1
     chmod 666 "$2/iap2/mode.conf" 2>/dev/null || true
     chsmack -a '*' "$2/iap2/mode.conf" 2>/dev/null || true
     [ "$_wm_old" = "$1" ] && return 0
@@ -1570,7 +1580,7 @@ cmd_carplay_mode() {
         return
     fi
     mkdir -p /rw_data/om/iap2 "$IAP2_RUN" 2>/dev/null || true
-    save_wireless_mode "$m" /rw_data/om
+    save_wireless_mode "$m" /rw_data/om 2>/dev/null || { save_failed; return; }
     printf '%s\n' "$m" > "$IAP2_RUN/mode"
     chmod 644 "$IAP2_RUN/mode" 2>/dev/null || true
     chsmack -a '*' "$IAP2_RUN/mode" 2>/dev/null || true
@@ -1686,7 +1696,9 @@ cmd_carplay_ultra() {
     _vsb="/rw_data/om/iap2/iap2_bridge.sh"
     [ -f "$_vsb" ] || _vsb="/rw_data/om/b/iap2_bridge.sh"
     if [ "$_um" = "off" ]; then
-        rm -f /rw_data/om/iap2/vs_listen /rw_data/om/iap2/vs_cmd "$IAP2_RUN/cpaac.vspi" "$IAP2_RUN/cpaac.ultra" "$IAP2_RUN/cpaac.apps" "$IAP2_RUN/vs-cmd" /tmp/CANService 2>/dev/null || true
+        rm -f "$IAP2_RUN/vs-cmd" 2>/dev/null      # in any case nothing goes to the car from now on
+        gone /rw_data/om/iap2/vs_cmd /rw_data/om/iap2/vs_listen || { save_failed; return; }
+        rm -f "$IAP2_RUN/cpaac.vspi" "$IAP2_RUN/cpaac.ultra" "$IAP2_RUN/cpaac.apps" /tmp/CANService 2>/dev/null || true
         if [ ! -f /rw_data/om/iap2/dock.conf ] || [ "$(tr -d '\r\n ' < /rw_data/om/iap2/dock.conf 2>/dev/null)" = "stock" ]; then
             rm -f "$IAP2_RUN/cpaac.dock" 2>/dev/null || true
         fi
@@ -1703,16 +1715,17 @@ cmd_carplay_ultra() {
         printf '{"ok":false,"error":"missing_vspi","message":"%s"}\n' "$(msg cp_ultra_missing)"
         return
     fi
-    : > /rw_data/om/iap2/vs_listen
-    chmod 644 /rw_data/om/iap2/vs_listen 2>/dev/null || true
-    chsmack -a '*' /rw_data/om/iap2/vs_listen 2>/dev/null || true
     if [ "$_um" = "read" ]; then
-        rm -f /rw_data/om/iap2/vs_cmd "$IAP2_RUN/vs-cmd" 2>/dev/null || true
+        rm -f "$IAP2_RUN/vs-cmd" 2>/dev/null      # as with off
+        gone /rw_data/om/iap2/vs_cmd || { save_failed; return; }
     else
-        printf '%s\n' "$_um" > /rw_data/om/iap2/vs_cmd
+        keep /rw_data/om/iap2/vs_cmd "$_um" || { save_failed; return; }
         chmod 644 /rw_data/om/iap2/vs_cmd 2>/dev/null || true
         chsmack -a '*' /rw_data/om/iap2/vs_cmd 2>/dev/null || true
     fi
+    keep /rw_data/om/iap2/vs_listen || { save_failed; return; }
+    chmod 644 /rw_data/om/iap2/vs_listen 2>/dev/null || true
+    chsmack -a '*' /rw_data/om/iap2/vs_listen 2>/dev/null || true
     if [ -d "$IAP2_RUN" ]; then
         if [ -f /rw_data/om/iap2/vs_ultra ] && [ ! -f /rw_data/om/iap2/vs_classic ] && [ ! -f /rw_data/om/iap2/vs_apps ]; then
             rm -f "$IAP2_RUN/cpaac.apps" 2>/dev/null || true
@@ -1823,13 +1836,9 @@ cmd_carplay_radio() {
     fi
     _rf="$OM_IAP2_DIR/vs_radio"
     if [ "$_rm" = "off" ]; then
-        rm -f "$_rf" 2>/dev/null || true
+        gone "$_rf" || { save_failed; return; }
     else
-        if ! printf '%s\n' "$_rm" > "$_rf.tmp" 2>/dev/null || ! mv -f "$_rf.tmp" "$_rf" 2>/dev/null; then
-            rm -f "$_rf.tmp" 2>/dev/null || true
-            save_failed
-            return
-        fi
+        keep "$_rf" "$_rm" || { save_failed; return; }
         chmod 644 "$_rf" 2>/dev/null || true
         chsmack -a '*' "$_rf" 2>/dev/null || true
     fi
@@ -1930,6 +1939,15 @@ check_carplay_split_screen_into() {
     eval "$1=false"
 }
 
+# keep_style NEW OLD OLD: the choice of before stays when the new one cannot be saved
+keep_style() {
+    _ks_had=0; [ ! -e "/rw_data/om/iap2/vs_$1" ] || _ks_had=1
+    keep "/rw_data/om/iap2/vs_$1" || return 1
+    gone "/rw_data/om/iap2/vs_$2" "/rw_data/om/iap2/vs_$3" && return 0
+    [ "$_ks_had" = 1 ] || rm -f "/rw_data/om/iap2/vs_$1" 2>/dev/null
+    return 1
+}
+
 cmd_carplay_ultra_style() {
     _us=$(printf '%s' "${IQ_EXTRA:-}" | tr 'A-Z' 'a-z' | tr -d '\r\n ')
     case "$_us" in
@@ -1966,8 +1984,8 @@ cmd_carplay_ultra_style() {
     _vsb="/rw_data/om/iap2/iap2_bridge.sh"
     [ -f "$_vsb" ] || _vsb="/rw_data/om/b/iap2_bridge.sh"
     if [ "$_us" = "ultra" ]; then
-        rm -f /rw_data/om/iap2/vs_classic /rw_data/om/iap2/vs_apps "$IAP2_RUN/cpaac.apps" "$IAP2_RUN/cpaac.ultra.backoff" 2>/dev/null || true
-        : > /rw_data/om/iap2/vs_ultra
+        keep_style ultra classic apps || { save_failed; return; }
+        rm -f "$IAP2_RUN/cpaac.apps" "$IAP2_RUN/cpaac.ultra.backoff" 2>/dev/null || true
         chmod 644 /rw_data/om/iap2/vs_ultra 2>/dev/null || true
         chsmack -a '*' /rw_data/om/iap2/vs_ultra 2>/dev/null || true
         if [ -f /rw_data/om/iap2/vs_listen ]; then
@@ -1988,8 +2006,8 @@ cmd_carplay_ultra_style() {
             _m=$(msg cp_style_ultra)
         fi
     elif [ "$_us" = "apps" ]; then
-        rm -f /rw_data/om/iap2/vs_classic /rw_data/om/iap2/vs_ultra "$IAP2_RUN/cpaac.ultra" "$IAP2_RUN/cpaac.ultra.backoff" 2>/dev/null || true
-        : > /rw_data/om/iap2/vs_apps
+        keep_style apps classic ultra || { save_failed; return; }
+        rm -f "$IAP2_RUN/cpaac.ultra" "$IAP2_RUN/cpaac.ultra.backoff" 2>/dev/null || true
         chmod 644 /rw_data/om/iap2/vs_apps 2>/dev/null || true
         chsmack -a '*' /rw_data/om/iap2/vs_apps 2>/dev/null || true
         if [ -f "$IAP2_RUN/cpaac.ids" ]; then
@@ -2013,8 +2031,8 @@ cmd_carplay_ultra_style() {
         fi
         _m=$(msg cp_style_apps)
     else
-        rm -f /rw_data/om/iap2/vs_ultra /rw_data/om/iap2/vs_apps "$IAP2_RUN/cpaac.ultra" "$IAP2_RUN/cpaac.apps" "$IAP2_RUN/cpaac.ultra.backoff" 2>/dev/null || true
-        : > /rw_data/om/iap2/vs_classic
+        keep_style classic ultra apps || { save_failed; return; }
+        rm -f "$IAP2_RUN/cpaac.ultra" "$IAP2_RUN/cpaac.apps" "$IAP2_RUN/cpaac.ultra.backoff" 2>/dev/null || true
         chmod 644 /rw_data/om/iap2/vs_classic 2>/dev/null || true
         chsmack -a '*' /rw_data/om/iap2/vs_classic 2>/dev/null || true
         if [ -f "$IAP2_RUN/cpaac.ids" ]; then
@@ -2083,7 +2101,7 @@ cmd_carplay_dock() {
     mkdir -p /rw_data/om/iap2 "$IAP2_RUN" 2>/dev/null || true
     case "$_dm" in
         auto)
-            rm -f /rw_data/om/iap2/dock.conf 2>/dev/null || true
+            gone /rw_data/om/iap2/dock.conf || { save_failed; return; }
             if [ -f /rw_data/om/iap2/vs_listen ]; then
                 printf '0\n' > "$IAP2_RUN/cpaac.dock" 2>/dev/null || true
                 chmod 644 "$IAP2_RUN/cpaac.dock" 2>/dev/null || true
@@ -2094,7 +2112,7 @@ cmd_carplay_dock() {
             _m=$(msg cp_dock_auto)
             ;;
         bottom)
-            printf '1\n' > /rw_data/om/iap2/dock.conf
+            keep /rw_data/om/iap2/dock.conf 1 || { save_failed; return; }
             chmod 644 /rw_data/om/iap2/dock.conf 2>/dev/null || true
             chsmack -a '*' /rw_data/om/iap2/dock.conf 2>/dev/null || true
             printf '1\n' > "$IAP2_RUN/cpaac.dock" 2>/dev/null || true
@@ -2103,7 +2121,7 @@ cmd_carplay_dock() {
             _m=$(msg cp_dock_bottom)
             ;;
         side)
-            printf 'stock\n' > /rw_data/om/iap2/dock.conf
+            keep /rw_data/om/iap2/dock.conf stock || { save_failed; return; }
             chmod 644 /rw_data/om/iap2/dock.conf 2>/dev/null || true
             chsmack -a '*' /rw_data/om/iap2/dock.conf 2>/dev/null || true
             if [ -d "$IAP2_RUN" ] && [ -f /rw_data/om/iap2/vs_listen ]; then
@@ -2162,11 +2180,12 @@ cmd_carplay_corners() {
     mkdir -p /rw_data/om/iap2 "$IAP2_RUN" 2>/dev/null || true
     case "$_cm" in
         rounded)
-            rm -f /rw_data/om/iap2/corners.conf "$IAP2_RUN/cpaac.corners" 2>/dev/null || true
+            gone /rw_data/om/iap2/corners.conf "$IAP2_RUN/cpaac.corners" || { save_failed; return; }
             _m=$(msg cp_corners_rounded)
             ;;
         square)
-            printf 'masks=1\nviewarea=1\n' > /rw_data/om/iap2/corners.conf
+            keep /rw_data/om/iap2/corners.conf 'masks=1
+viewarea=1' || { save_failed; return; }
             chmod 644 /rw_data/om/iap2/corners.conf 2>/dev/null || true
             chsmack -a '*' /rw_data/om/iap2/corners.conf 2>/dev/null || true
             printf 'masks=1\nviewarea=1\n' > "$IAP2_RUN/cpaac.corners" 2>/dev/null || true
@@ -2275,9 +2294,9 @@ cmd_carplay_ev() {
             /^[[:space:]]*#[[:space:]]*IONIQ Control EV/ { next }
             /^[[:space:]]*(ev|ev_battery_kwh|ev_plugs)[[:space:]]*=/ { next }
             { print }
-        ' "$_ex" > "$_tmp" 2>/dev/null || : > "$_tmp"
+        ' "$_ex" 2>/dev/null > "$_tmp" || { rm -f "$_tmp" 2>/dev/null; save_failed; return; }
     else
-        : > "$_tmp"
+        keep "$_tmp" || { save_failed; return; }
     fi
 
     case "$_new_pack" in
@@ -2287,35 +2306,40 @@ cmd_carplay_ev() {
         *)         _dcw=235000 ;;
     esac
 
+    _full=0
     if [ "$_new_pack" = "off" ]; then
-        printf 'ev=0\n' >> "$_tmp"
-        : > /rw_data/om/iap2/no_aa_ev 2>/dev/null || true
-        chmod 644 /rw_data/om/iap2/no_aa_ev 2>/dev/null || true
-        chsmack -a '*' /rw_data/om/iap2/no_aa_ev 2>/dev/null || true
-        : > "$IAP2_RUN/aa.no_ev" 2>/dev/null || true
-        chmod 644 "$IAP2_RUN/aa.no_ev" 2>/dev/null || true
-        chsmack -a '*' "$IAP2_RUN/aa.no_ev" 2>/dev/null || true
-        rm -f "$IAP2_RUN/aa_ev.bin" 2>/dev/null || true
-    else
-        rm -f /rw_data/om/iap2/no_aa_ev "$IAP2_RUN/aa.no_ev" 2>/dev/null || true
-        if [ "$_new_pack" != "auto" ]; then
-            printf 'ev_battery_kwh=%s\n' "$_new_pack" >> "$_tmp"
-        fi
+        printf 'ev=0\n' >> "$_tmp" || _full=1
+    elif [ "$_new_pack" != "auto" ]; then
+        printf 'ev_battery_kwh=%s\n' "$_new_pack" >> "$_tmp" || _full=1
     fi
 
     case "$_new_plug" in
-        ccs2)    printf 'ev_plugs=Combo2:%s,Mennekes:10900\n' "$_dcw" >> "$_tmp" ;;
-        ccs1)    printf 'ev_plugs=Combo1:%s,J1772:10900\n' "$_dcw" >> "$_tmp" ;;
-        nacs)    printf 'ev_plugs=TeslaSupercharger:%s,J1772:10900\n' "$_dcw" >> "$_tmp" ;;
-        chademo) printf 'ev_plugs=Chademo:62500,J1772:7400\n' >> "$_tmp" ;;
+        ccs2)    printf 'ev_plugs=Combo2:%s,Mennekes:10900\n' "$_dcw" >> "$_tmp" || _full=1 ;;
+        ccs1)    printf 'ev_plugs=Combo1:%s,J1772:10900\n' "$_dcw" >> "$_tmp" || _full=1 ;;
+        nacs)    printf 'ev_plugs=TeslaSupercharger:%s,J1772:10900\n' "$_dcw" >> "$_tmp" || _full=1 ;;
+        chademo) printf 'ev_plugs=Chademo:62500,J1772:7400\n' >> "$_tmp" || _full=1 ;;
     esac
+    [ "$_full" = 0 ] || { rm -f "$_tmp" 2>/dev/null; save_failed; return; }
 
     if grep -q '[^[:space:]]' "$_tmp" 2>/dev/null; then
         chmod 644 "$_tmp" 2>/dev/null || true
         chsmack -a '_' "$_tmp" 2>/dev/null || true
-        mv -f "$_tmp" "$_ex" 2>/dev/null || true
+        mv -f "$_tmp" "$_ex" 2>/dev/null || { rm -f "$_tmp" 2>/dev/null; save_failed; return; }
     else
-        rm -f "$_tmp" "$_ex" 2>/dev/null || true
+        rm -f "$_tmp" 2>/dev/null
+        gone "$_ex" || { save_failed; return; }
+    fi
+    if [ "$_new_pack" = "off" ]; then
+        keep /rw_data/om/iap2/no_aa_ev || { save_failed; return; }
+        chmod 644 /rw_data/om/iap2/no_aa_ev 2>/dev/null || true
+        chsmack -a '*' /rw_data/om/iap2/no_aa_ev 2>/dev/null || true
+        keep "$IAP2_RUN/aa.no_ev" || true
+        chmod 644 "$IAP2_RUN/aa.no_ev" 2>/dev/null || true
+        chsmack -a '*' "$IAP2_RUN/aa.no_ev" 2>/dev/null || true
+        rm -f "$IAP2_RUN/aa_ev.bin" 2>/dev/null || true
+    else
+        gone /rw_data/om/iap2/no_aa_ev || { save_failed; return; }
+        rm -f "$IAP2_RUN/aa.no_ev" 2>/dev/null || true
     fi
 
     # Refresh runtime iap2bt.conf extra.conf tail
@@ -2423,7 +2447,7 @@ cmd_precond_auto() {
             printf '{"ok":true,"auto":true,"message":"%s"}\n' "$(msg precond_auto_on)"
             ;;
         0|off|false)
-            rm -f "$OM_DIR/aa-precond" "$BASE/auto_precond" 2>/dev/null || true
+            gone "$OM_DIR/aa-precond" "$BASE/auto_precond" || { save_failed; return; }
             sync 2>/dev/null || true
             printf '{"ok":true,"auto":false,"message":"%s"}\n' "$(msg precond_auto_off)"
             ;;
@@ -2469,6 +2493,7 @@ cmd_ota_enable() {
 
 cmd_ota_disable() {
     _h=$(helper_path ioniq-ota.sh)
+    gone "$BASE/ota_block" || { save_failed; return; }
     /bin/sh "$_h" off >/dev/null 2>&1 || true
     printf '{"ok":true,"enabled":false,"message":"%s"}\n' "$(msg ota_unblocked)"
 }
@@ -2481,6 +2506,7 @@ cmd_starkey_mode() {
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid Star button mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
+    [ "$_m" != off ] || gone "$BASE/starkey_mode" || { save_failed; return; }
     /bin/sh "$_h" "$_m" >/dev/null 2>&1 || true
     case "$_m" in
         control)            printf '{"ok":true,"mode":"control","message":"%s"}\n' "$(msg star_control)" ;;
@@ -2501,7 +2527,7 @@ cmd_starkey_toggle() {
     _h=$(helper_path ioniq-starkey.sh)
     case "${IQ_EXTRA:-}" in
         on)  /bin/sh "$_h" toggle on >/dev/null 2>&1; printf '{"ok":true,"toggle":true,"message":"%s"}\n' "$(msg star_toggle_on)" ;;
-        off) /bin/sh "$_h" toggle off >/dev/null 2>&1; printf '{"ok":true,"toggle":false,"message":"%s"}\n' "$(msg star_toggle_off)" ;;
+        off) gone "$BASE/star_toggle" || { save_failed; return; }; /bin/sh "$_h" toggle off >/dev/null 2>&1; printf '{"ok":true,"toggle":false,"message":"%s"}\n' "$(msg star_toggle_off)" ;;
         *)   printf '{"ok":false,"error":"invalid_mode"}\n' ;;
     esac
 }
@@ -2514,6 +2540,7 @@ cmd_wheelkey_mode() {
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid steering-wheel Star mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
+    [ "$_m" != off ] || gone "$BASE/wheelkey_mode" || { save_failed; return; }
     /bin/sh "$_h" wheel "$_m" >/dev/null 2>&1 || true
     case "$_m" in
         control)            printf '{"ok":true,"wheel_mode":"control","message":"%s"}\n' "$(msg wheel_control)" ;;
@@ -2538,6 +2565,7 @@ cmd_mapkey_mode() {
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid MAP button mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
+    [ "$_m" != off ] || gone "$BASE/mapkey_mode" || { save_failed; return; }
     /bin/sh "$_h" map "$_m" >/dev/null 2>&1 || true
     case "$_m" in
         control)            printf '{"ok":true,"map_mode":"control","message":"%s"}\n' "$(msg mapkey_control)" ;;
@@ -2562,6 +2590,7 @@ cmd_navkey_mode() {
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid NAV button mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
+    [ "$_m" != off ] || gone "$BASE/navkey_mode" || { save_failed; return; }
     /bin/sh "$_h" nav "$_m" >/dev/null 2>&1 || true
     case "$_m" in
         control)            printf '{"ok":true,"nav_mode":"control","message":"%s"}\n' "$(msg navkey_control)" ;;
@@ -2586,6 +2615,7 @@ cmd_mediakey_mode() {
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid MEDIA button mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
+    [ "$_m" != off ] || gone "$BASE/mediakey_mode" || { save_failed; return; }
     /bin/sh "$_h" media "$_m" >/dev/null 2>&1 || true
     case "$_m" in
         control)            printf '{"ok":true,"media_mode":"control","message":"%s"}\n' "$(msg mediakey_control)" ;;
@@ -2610,6 +2640,7 @@ cmd_modekey_mode() {
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid steering-wheel MODE button mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
+    [ "$_m" != off ] || gone "$BASE/modekey_mode" || { save_failed; return; }
     /bin/sh "$_h" mode "$_m" >/dev/null 2>&1 || true
     case "$_m" in
         control)            printf '{"ok":true,"mode_mode":"control","message":"%s"}\n' "$(msg modekey_control)" ;;
@@ -2630,7 +2661,7 @@ cmd_swrc_swap() {
     _h=$(helper_path ioniq-starkey.sh)
     case "${IQ_EXTRA:-}" in
         on)  /bin/sh "$_h" swrc_swap on >/dev/null 2>&1; printf '{"ok":true,"swrc_swap":true,"message":"%s"}\n' "$(msg swrc_swap_on)" ;;
-        off) /bin/sh "$_h" swrc_swap off >/dev/null 2>&1; printf '{"ok":true,"swrc_swap":false,"message":"%s"}\n' "$(msg swrc_swap_off)" ;;
+        off) gone "$BASE/swrc_swap" || { save_failed; return; }; /bin/sh "$_h" swrc_swap off >/dev/null 2>&1; printf '{"ok":true,"swrc_swap":false,"message":"%s"}\n' "$(msg swrc_swap_off)" ;;
         *)   printf '{"ok":false,"error":"invalid_mode"}\n' ;;
     esac
 }
@@ -2673,7 +2704,7 @@ cmd_dual_nav() {
             printf '{"ok":true,"dual_nav":true,"message":"%s"}\n' "$(msg dual_nav_on)"
             ;;
         off)
-            rm -f "$BASE/dual_nav" 2>/dev/null || true
+            gone "$BASE/dual_nav" || { save_failed; return; }
             sync_nav_flags
             sync 2>/dev/null || true
             printf '{"ok":true,"dual_nav":false,"message":"%s"}\n' "$(msg dual_nav_off)"
@@ -2697,7 +2728,7 @@ cmd_tbt_source() {
             printf '{"ok":true,"tbt_onboard":true,"message":"%s"}\n' "$(msg tbt_source_onboard)"
             ;;
         phone|off)
-            rm -f "$BASE/tbt_onboard" 2>/dev/null || true
+            gone "$BASE/tbt_onboard" || { save_failed; return; }
             sync_nav_flags
             sync 2>/dev/null || true
             printf '{"ok":true,"tbt_onboard":false,"message":"%s"}\n' "$(msg tbt_source_phone)"
@@ -2779,7 +2810,7 @@ cmd_aa_dpi() {
                     mv -f "$IAP2_RUN/aa.dpi.tmp" "$IAP2_RUN/aa.dpi" 2>/dev/null || true
             fi
         else
-            rm -f "$BASE/aa_dpi" "$OM_IAP2_DIR/aa_dpi" "$IAP2_RUN/aa.dpi" 2>/dev/null || true
+            gone "$OM_IAP2_DIR/aa_dpi" "$BASE/aa_dpi" "$IAP2_RUN/aa.dpi" || { save_failed; return; }
         fi
     else
         mkdir -p "$BASE" 2>/dev/null || true
@@ -2823,6 +2854,7 @@ cmd_sli_mode() {
         off|oem|mute2s|can4ae) ;;
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid SLI mode."}\n'; return ;;
     esac
+    [ "$_m" != off ] || gone "$BASE/sli_mode" || { save_failed; return; }
     /bin/sh "$_h" "$_m" >/dev/null 2>&1 || true
     case "$_m" in
         oem)    printf '{"ok":true,"mode":"oem","message":"%s"}\n' "$(msg sli_oem)" ;;
@@ -2855,6 +2887,7 @@ cmd_faw_set() {
             printf '{"ok":true,"enabled":true,"message":"%s"}\n' "$(msg faw_on)"
             ;;
         off|0|false)
+            gone "$BASE/faw_off" || { save_failed; return; }
             /bin/sh "$_h" faw_off >/dev/null 2>&1 || true
             printf '{"ok":true,"enabled":false,"message":"%s"}\n' "$(msg faw_off)"
             ;;
@@ -2978,7 +3011,7 @@ cmd_rclimate_log() {
 }
 
 cmd_statusbar_enable() {
-    rm -f "$BASE/no_statusbar" 2>/dev/null || true
+    gone "$BASE/no_statusbar" || { save_failed; return; }
     [ -x "$BIN_DIR/ioniqapp-boot.sh" ] && /bin/sh "$BIN_DIR/ioniqapp-boot.sh" bind-statusbar >/dev/null 2>&1 || true
     sync 2>/dev/null || true
     printf '{"ok":true,"enabled":true,"message":"%s"}\n' "$(msg statusbar_on)"
@@ -3011,7 +3044,7 @@ cmd_evpanel_slot() {
     printf '%s\n' "$_sl" > "$BASE/evpanel_slot"
     chmod 644 "$BASE/evpanel_slot" 2>/dev/null || true
     chsmack -a '_' "$BASE/evpanel_slot" 2>/dev/null || true
-    rm -f "$BASE/no_evpanel" 2>/dev/null || true
+    gone "$BASE/no_evpanel" || { save_failed; return; }
     _h_ep=$(helper_path ioniq-evpanel.sh)
     [ -x "$BIN_DIR/ioniqapp-boot.sh" ] && /bin/sh "$BIN_DIR/ioniqapp-boot.sh" bind-evpanel >/dev/null 2>&1 || true
     [ -x "$_h_ep" ] && /bin/sh "$_h_ep" start >/dev/null 2>&1 || true
@@ -3057,7 +3090,7 @@ cmd_evpanel_hero() {
 
 cmd_evpanel_enable() {
     require_ev || return
-    rm -f "$BASE/no_evpanel" 2>/dev/null || true
+    gone "$BASE/no_evpanel" || { save_failed; return; }
     _h_ep=$(helper_path ioniq-evpanel.sh)
     [ -x "$BIN_DIR/ioniqapp-boot.sh" ] && /bin/sh "$BIN_DIR/ioniqapp-boot.sh" bind-evpanel >/dev/null 2>&1 || true
     [ -x "$_h_ep" ] && /bin/sh "$_h_ep" start >/dev/null 2>&1 || true
@@ -3093,8 +3126,7 @@ cmd_fuelpanel_slot() {
     _sl=$(printf '%s' "${IQ_EXTRA:-}" | tr 'A-Z' 'a-z' | tr -d '\r\n ')
     case "$_sl" in
         off)
-            rm -f "$BASE/fuelpanel_slot" 2>/dev/null || true
-            [ ! -e "$BASE/fuelpanel_slot" ] || { save_failed; return; }
+            gone "$BASE/fuelpanel_slot" || { save_failed; return; }
             fuelpanel_boot unbind-fuelpanel
             carinfo_update
             log "fuelpanel_slot: off"
@@ -3202,8 +3234,7 @@ cmd_drives_export() {
 }
 
 cmd_drives_clear() {
-    rm -f "$DRIVES_FILE" 2>/dev/null || true
-    [ ! -e "$DRIVES_FILE" ] || { save_failed; return; }
+    gone "$DRIVES_FILE" || { save_failed; return; }
     sync 2>/dev/null || true
     log "drives_clear"
     printf '{"ok":true,"message":"%s"}\n' "$(msg drives_cleared)"
@@ -4938,8 +4969,8 @@ cmd_carplay_autostart_on() {
         return
     fi
     mkdir -p /rw_data/om/iap2 2>/dev/null
-    rm -f /rw_data/om/iap2/wiredboot "$IAP2_RUN/cpaac.off" 2>/dev/null || true
-    printf '1\n' > /rw_data/om/iap2/autostart
+    keep /rw_data/om/iap2/autostart 1 && gone /rw_data/om/iap2/wiredboot || { save_failed; return; }
+    rm -f "$IAP2_RUN/cpaac.off" 2>/dev/null || true
     chsmack -a '_' /rw_data/om/iap2/autostart 2>/dev/null || true
     # The driver asks for it: two more tries, also after a stop
     for _tf in /rw_data/om/iap2/boot.trial /rw_data/om/iap2/hudshim.trial; do
@@ -4951,14 +4982,15 @@ cmd_carplay_autostart_on() {
 }
 
 cmd_carplay_autostart_off() {
-    rm -f /rw_data/om/iap2/autostart 2>/dev/null
+    gone /rw_data/om/iap2/autostart || { save_failed; return; }
     sync 2>/dev/null || true
     printf '{"ok":true,"message":"%s"}\n' "$(msg cp_autostart_off)"
 }
 
 cmd_carplay_hudshim_on() {
     mkdir -p /rw_data/om/iap2 "$IAP2_RUN" 2>/dev/null || true
-    rm -f /rw_data/om/iap2/nohudshim "$IAP2_RUN/hudshim.off" 2>/dev/null || true
+    gone /rw_data/om/iap2/nohudshim || { save_failed; return; }
+    rm -f "$IAP2_RUN/hudshim.off" 2>/dev/null || true
     reset_trial_if_untripped /rw_data/om/iap2/hudshim.trial
     sync 2>/dev/null || true
     log "carplay_hudshim_on: enabled (loaded=$(hudshim_is_loaded && echo 1 || echo 0))"
@@ -4967,11 +4999,12 @@ cmd_carplay_hudshim_on() {
 
 cmd_carplay_hudshim_off() {
     mkdir -p /rw_data/om/iap2 "$IAP2_RUN" 2>/dev/null || true
-    printf '1\n' > /rw_data/om/iap2/nohudshim
-    : > "$IAP2_RUN/hudshim.off"
-    chmod 644 /rw_data/om/iap2/nohudshim "$IAP2_RUN/hudshim.off" 2>/dev/null || true
-    chsmack -a '_' /rw_data/om/iap2/nohudshim 2>/dev/null || true
+    keep "$IAP2_RUN/hudshim.off"      # works at once, also when it cannot be saved
+    chmod 644 "$IAP2_RUN/hudshim.off" 2>/dev/null || true
     chsmack -a '*' "$IAP2_RUN/hudshim.off" 2>/dev/null || true
+    keep /rw_data/om/iap2/nohudshim 1 || { save_failed; return; }
+    chmod 644 /rw_data/om/iap2/nohudshim 2>/dev/null || true
+    chsmack -a '_' /rw_data/om/iap2/nohudshim 2>/dev/null || true
     rm -f /run/om_hud_own 2>/dev/null || true
     sync 2>/dev/null || true
     log "carplay_hudshim_off: live pass-through active + nohudshim set"
@@ -5092,7 +5125,8 @@ cmd_ssh_enable() {
 }
 
 cmd_ssh_disable() {
-    rm -f "$BASE/ssh_enabled" /rw_data/ioniqapp/ssh_enabled 2>/dev/null || true
+    _kept=0
+    gone "$BASE/ssh_enabled" /rw_data/ioniqapp/ssh_enabled || _kept=1    # stopped now in any case, but it comes back with the next start
     if [ -f "$LAN_DIR/db.pid" ]; then
         kill "$(cat "$LAN_DIR/db.pid" 2>/dev/null)" 2>/dev/null || true
         rm -f "$LAN_DIR/db.pid" 2>/dev/null
@@ -5101,7 +5135,8 @@ cmd_ssh_disable() {
     pkill -x dropbear 2>/dev/null || true
     close_ssh_fw
     sleep 1
-    log "ssh_disable: stopped"
+    log "ssh_disable: stopped (still set for the next start: $_kept)"
+    [ "$_kept" = 0 ] || { save_failed; return; }
     printf '{"ok":true,"running":false,"port":%d,"message":"%s"}\n' "$SSH_PORT" "$(msg ssh_disabled)"
 }
 
