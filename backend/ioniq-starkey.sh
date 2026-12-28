@@ -1,16 +1,18 @@
 #!/bin/sh
 # ioniq-starkey.sh - Physical Console Star (0x17), Steering-Wheel Star (0x02), Console MAP (0x15),
-# Console NAV (0x16), Console MEDIA (0x12), Steering-Wheel MODE (0x01) button mapper &
+# Console NAV (0x16), Console MEDIA (0x12), Steering-Wheel MODE (0x07) button mapper &
 # Steering-Wheel Track Rocker swap for Gen5W_L.
 # Listens to:
-#   - system D-Bus com.lge.car.micom.can:
+#   - system D-Bus com.lge.car.micom.can (fallback when libhudshim.so is not installed):
 #       NotifyKeyFrontPannelEvent (0x17 0x01 = press) -> Console / faceplate Star (★)
 #       NotifyKeySWRCEvent        (0x02 0x01 = press) -> Steering-wheel Star (★)
-#   - /run/iap2bt/hwkey.fifo (written by libhudshim.so when MAP, NAV, MEDIA or MODE is suppressed):
+#   - /run/iap2bt/hwkey.fifo (written by libhudshim.so when suppressed at UART):
+#       "panel" -> Console / faceplate Star (★, 0x17)
+#       "wheel" -> Steering-wheel Star (★, SWRC 0x02)
 #       "map"   -> Console MAP button (0x15)
 #       "nav"   -> Console NAV button (0x16)
 #       "media" -> Console MEDIA button (0x12)
-#       "mode"  -> Steering-wheel MODE button (SWRC 0x01)
+#       "mode"  -> Steering-wheel MODE button (SWRC 0x07)
 # Modes (independent for panel, wheel, map, nav, media, mode):
 #   control            -> writes press counter + epoch to /run/ioniqapp/starkey.n (HomeScreen opens IONIQ Control)
 #   carplay            -> switches foreground to Apple CarPlay or Android Auto (screen-only OEM transition)
@@ -246,8 +248,13 @@ back_home() {
     session_bus || return 1
     _fr=$("$DBUS_SEND" --session --print-reply --reply-timeout=1000 --dest=com.lge.hyundai.avn.appmanager /Information \
         com.lge.avn.appmanager.info.ask_drawing_application int32:1 2>/dev/null | tail -n 1)
+    _raw_fr="$_fr"
     front_before_press
     case "$_fr" in *"int32 110"|*"int32 111") ;; *) return 1 ;; esac
+    # Standalone installs without libhudshim.so: stock ★ ("Home") may already have transitioned
+    # 110/111 -> 11 (<1 s ago). Do NOT send a second Home transition, because reason=30 when
+    # AppHomeScreen's previousAppID == 11 bounces Page 1 (6x2 App Grid) back to Page 0 (Widgets).
+    case "$_raw_fr" in *"int32 11") return 0 ;; esac
     "$DBUS_SEND" --session --print-reply --reply-timeout=2500 --dest=com.lge.hyundai.avn.appmanager /transition \
         com.lge.avn.appmanager.screentransition.request int32:304 int32:11 int32:30 int32:1 int32:0 >/dev/null 2>&1 || true
     return 0
@@ -533,7 +540,7 @@ case "${1:-state}" in
         [ -s "$CNT" ] || { printf '0 0\n' > "$CNT" 2>/dev/null || true; chmod 644 "$CNT" 2>/dev/null || true; chsmack -a '_' "$CNT" 2>/dev/null || true; }
         log_sk "==== hardware-button watcher started (panel=$(get_mode) wheel=$(get_wheel_mode) map=$(get_map_mode) nav=$(get_nav_mode) media=$(get_media_mode) mode=$(get_modekey_mode)) ===="
         trap 'rm -f "$PGF"; trap "" TERM; kill -TERM "-$$" 2>/dev/null || true; exit 0' TERM INT
-        # Always open /run/iap2bt/hwkey.fifo (written by libhudshim.so for suppressed MAP, NAV, MEDIA & MODE presses)
+        # Always open /run/iap2bt/hwkey.fifo (written by libhudshim.so for suppressed panel/wheel ★, MAP, NAV, MEDIA & MODE)
         mkdir -p "$IAP2_RUN" 2>/dev/null || true
         chmod 777 "$IAP2_RUN" 2>/dev/null || true
         chsmack -a '*' "$IAP2_RUN" 2>/dev/null || true
@@ -547,6 +554,8 @@ case "${1:-state}" in
                 exec 3<>"$HWKEY_FIFO"
                 while IFS= read -r _hk <&3; do
                     case "$_hk" in
+                        panel) handle_press panel ;;
+                        wheel) handle_press wheel ;;
                         map)   handle_press map ;;
                         nav)   handle_press nav ;;
                         media) handle_press media ;;

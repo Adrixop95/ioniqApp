@@ -4,6 +4,23 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.45] — 2026-12-28 — Star (★) Button UART Dispatch & Double-Home Bounce Fix (`#81`)
+
+- **Clean Star (★) button handling without fighting Hyundai's built-in ★ action (`#81`):**
+  - When paired with `addioCable` (`libhudshim.so`), both Console ★ (`panel`) and Steering-Wheel ★ (`wheel`) now dispatch directly over `/run/iap2bt/hwkey.fifo` when suppressed at UART, so Hyundai's own ★ shortcut no longer races with IONIQ Tools.
+  - On standalone installs without `libhudshim.so`, returning from CarPlay / Android Auto to Home via ★ no longer fires a duplicate Home screen transition when Hyundai's stock ★ ("Home") already switched to the 6×2 All-Menus Grid — preventing the unwanted bounce back to the Page 0 widget screen.
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniq-starkey.sh`, `tests/starkey.sh`:
+  - Adds `panel` and `wheel` cases to the `/run/iap2bt/hwkey.fifo` reader (while keeping the `dbus-monitor --system` `0x17`/`0x02` listener intact for standalone installs without `libhudshim.so`) and updates header documentation for Steering-Wheel `MODE` (`SWRC 0x07`).
+  - Records `_raw_fr` in `back_home()` before `front_before_press`: when `_raw_fr` is already `int32 11` (stock ★ already switched `110/111 -> 11` `<1 s` ago), returns `0` without sending a second `screentransition.request int32:304 int32:11 int32:30 int32:1 int32:0` (which otherwise triggers `AppHomeScreen` `requestChangeCurrentHomeAdvancedPageIdx(0)` when `previousAppID == 11`).
+  - Extends `tests/starkey.sh` to verify both `panel`/`wheel` dispatch via `hwkey.fifo` and double-Home suppression when `ask_drawing_application` is already `11`.
+</details>
+
+---
+
 ## [v2.8.44] — 2026-12-28 — Auto Preconditioning Toggle (Google Maps / Apple Maps)
 
 - **On-screen Auto Preconditioning (Google / Apple Maps) switch (EV models):**

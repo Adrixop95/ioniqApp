@@ -51,7 +51,13 @@ echo carplay > "$BASE/wheelkey_mode"; press wheel 110 "$HOME_REQ"
 # The car's own action for the button is quicker than ours: the screen from before the press counts.
 export IONIQ_UPTIME_FILE="$TMP/uptime"; echo '100.08 1.00' > "$TMP/uptime"
 front() { echo "$*" > "$TMP/run/starkey.front"; }
-front 11 110 9970; press panel 11 "$HOME_REQ"			# the car just went Home from CarPlay
+# Stock ★ ("Home") already switched 110 -> 11 (<1 s ago): treat as toggled back to Home WITHOUT sending
+# a second Home D-Bus transition (prevents Page 1 App Grid -> Page 0 Widgets double-Home bounce) and
+# WITHOUT re-opening CarPlay!
+front 11 110 9970
+printf '11' > "$TMP/front"; : > "$TMP/calls"
+sk simulate panel
+[ ! -s "$TMP/calls" ] || fail "already at Home (11<-110) must not send duplicate Home or reopen CarPlay: $(cat "$TMP/calls")"
 front 110 11 9970; press panel 110 'ctl carplay_front'		# the car just opened CarPlay from Home
 front 110 11 9900; press panel 110 "$HOME_REQ"			# CarPlay is open for more than a second
 front 110 0 9970; press panel 110 "$HOME_REQ"			# the first screen that was seen
@@ -159,15 +165,28 @@ sk toggle off
 
 # Live hwkey.fifo dispatch test when setsid + /proc are available
 if [ "$real" = 1 ]; then
+    rm -f "$TMP/press"
+    echo carplay > "$BASE/starkey_mode"
+    echo sli > "$BASE/wheelkey_mode"
     echo carplay_maps > "$BASE/mapkey_mode"
     echo carplay_home > "$BASE/navkey_mode"
     echo carplay_music > "$BASE/mediakey_mode"
     echo climate > "$BASE/modekey_mode"
-    sk off; sk wheel off
     sk restart
     n=0; while [ ! -p "$TMP/iap2/hwkey.fifo" ] && [ "$n" -lt 20 ]; do sleep 0.2 2>/dev/null || sleep 1; n=$((n + 1)); done
     [ -p "$TMP/iap2/hwkey.fifo" ] || fail "hwkey.fifo not created by watcher"
     printf '11' > "$TMP/front"
+
+    : > "$TMP/calls"
+    printf 'panel\n' > "$TMP/iap2/hwkey.fifo"
+    n=0; while [ ! -s "$TMP/calls" ] && [ "$n" -lt 20 ]; do sleep 0.2 2>/dev/null || sleep 1; n=$((n + 1)); done
+    [ "$(cat "$TMP/calls")" = "ctl carplay_front" ] || fail "hwkey.fifo panel dispatch: $(cat "$TMP/calls")"
+
+    : > "$TMP/calls"
+    printf 'wheel\n' > "$TMP/iap2/hwkey.fifo"
+    n=0; while [ ! -s "$TMP/calls" ] && [ "$n" -lt 20 ]; do sleep 0.2 2>/dev/null || sleep 1; n=$((n + 1)); done
+    [ "$(cat "$TMP/calls")" = "sli trigger" ] || fail "hwkey.fifo wheel dispatch: $(cat "$TMP/calls")"
+
     rm -f "$TMP/iap2/cpaac.requi"; : > "$TMP/calls"
     printf 'map\n' > "$TMP/iap2/hwkey.fifo"
     n=0; while [ ! -s "$TMP/calls" ] && [ "$n" -lt 20 ]; do sleep 0.2 2>/dev/null || sleep 1; n=$((n + 1)); done
@@ -190,7 +209,7 @@ if [ "$real" = 1 ]; then
     printf 'mode\n' > "$TMP/iap2/hwkey.fifo"
     n=0; while [ ! -s "$TMP/calls" ] && [ "$n" -lt 20 ]; do sleep 0.2 2>/dev/null || sleep 1; n=$((n + 1)); done
     [ "$(cat "$TMP/calls")" = "$CLIM_REQ" ] || fail "hwkey.fifo mode dispatch: $(cat "$TMP/calls")"
-    pg=$(cat "$TMP/run/starkey.pgid"); sk map off; sk nav off; sk media off; sk mode off; sleep 1
+    pg=$(cat "$TMP/run/starkey.pgid"); sk off; sk wheel off; sk map off; sk nav off; sk media off; sk mode off; sleep 1
     if kill -0 "-$pg" 2>/dev/null; then fail "hwkey.fifo watcher left processes behind"; fi
 fi
 
