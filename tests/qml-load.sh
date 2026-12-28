@@ -1323,4 +1323,128 @@ Item {
 }
 EOF2
 show "TopBar SLI staggered cold-boot bridge" 6
+
+# ---- AppSetup TopBar LKA bridge (#116): Layout A (staggered + m_settingTimer contention) & Layout B (GSR2 bool + inhibit guard) ----
+rm -rf "$TMP/app"; mkdir -p "$TMP/app" "$TMP/sli_share3/qml_eco3.0/components/mainComponents" "$TMP/sli_run3" "$TMP/sli_base3"
+cat > "$TMP/app/AppSetting_Enum.js" <<'EOF2'
+.pragma library
+var E_DA_SPEED_LIMIT_ASSIST = 100;
+var E_DA_DAW_GAZE_ON_THE_ROAD_WARING = 2;
+var E_DA_DS_LANE_SAFETY = 4;
+var E_USM_SIG_CF_Hud_Brightness = 261;
+EOF2
+cat > "$TMP/sli_share3/qml_eco3.0/components/mainComponents/Q_Appsetting_TopBar_New.qml" <<'EOF2'
+import QtQuick 2.0
+import Stock 1.0
+import AppSetting_Enum 1.0
+Item {
+    id: rootTopBar
+    width: 1920; height: 90
+    property var sliBridge: ioniqSliBridge
+    property var fawBridge: ioniqFawBridge
+    property var lkaBridge: ioniqLkaBridge
+}
+EOF2
+IONIQAPP_BASE="$TMP/sli_base3" IONIQAPP_RUNDIR="$TMP/sli_run3" IONIQAPP_APPSETUP_SHARE="$TMP/sli_share3" \
+    IONIQAPP_MOUNT_CMD="$TMP/mock-mount" IONIQAPP_UMOUNT_CMD=true IONIQAPP_MOUNTS_FILE="$TMP/sli_mounts3" \
+    IONIQAPP_MOCK=1 IONIQAPP_ALLOW_MOCK_MOUNT=1 sh "$ROOT/backend/ioniq-sli.sh" lka_config warn >/dev/null 2>&1
+IONIQAPP_BASE="$TMP/sli_base3" IONIQAPP_RUNDIR="$TMP/sli_run3" IONIQAPP_APPSETUP_SHARE="$TMP/sli_share3" \
+    IONIQAPP_MOUNT_CMD="$TMP/mock-mount" IONIQAPP_UMOUNT_CMD=true IONIQAPP_MOUNTS_FILE="$TMP/sli_mounts3" \
+    IONIQAPP_MOCK=1 sh "$ROOT/backend/ioniq-sli.sh" stop >/dev/null 2>&1 || true
+printf '{"target":"auto","mode":"oem","fallback_off_on_3mode":true,"settle_ms":200,"lka_settle_ms":250,"max_retries":3,"retry_interval_ms":1500,"seq":0,"faw_off":true,"faw_seq":0,"lka_mode":"warn","lka_seq":0,"hud_mode":"off","hud_offset":0,"hud_day":16,"hud_night":6,"hud_seq":0}\n' > "$TMP/sli_cfg3.json"
+sed -e "s|file:///run/ioniqapp/sli.json|file://$TMP/sli_cfg3.json|g" \
+    -e 's|import AppSetting_Enum 1\.0|import "AppSetting_Enum.js" as AppSetting_Enum|' \
+    "$TMP/sli_share3/qml_eco3.0/components/mainComponents/Q_Appsetting_TopBar_New.qml" > "$TMP/app/TopBar.qml"
+cat > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+import Stock 1.0
+Item {
+    id: host
+    width: 1920; height: 90
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    property int multiWrites: 0
+    property int gsr2Writes: 0
+    property int busyPolls: 0
+    property bool timerBusy: true
+    property int step: 0
+    property QtObject modelUsm: QtObject {
+        property int usmSpeedLimit: 1
+        property bool usmDASpeedLimitWarningSound: false
+        property var listModelUsmDriveAssistSpeedLimit: [
+            { idx: 101, itemVisible: true, itemEnabled: true },
+            { idx: 102, itemVisible: true, itemEnabled: true }
+        ]
+        property bool usmGazeOnTheRoadWarning: true
+        property var listModelUsmDriveAssistDAW: [{ idx: 2, itemVisible: true, itemEnabled: true }]
+        property int usmDALaneSafety: 1
+        property var listModelUsmDriveAssistLaneSafety: [
+            { idx: 1, itemVisible: true, itemEnabled: true },
+            { idx: 2, itemVisible: false, itemEnabled: false },
+            { idx: 3, itemVisible: false, itemEnabled: false }
+        ]
+        property bool usmDADSLaneSafety: false
+        property var listModelUsmDriveAssistDrivingSafety: []
+        property int usmADASInhbtOffDispSta: 0
+        property int usmDispCtrlBrightness: 10
+        property bool ignOn: true
+        function _RUNTIME_MENU_VISIBLE(idx) { return false }
+        function isSettingTimerRunning() {
+            if (host.timerBusy) { host.busyPolls = host.busyPolls + 1; return true }
+            return false
+        }
+        onUsmDALaneSafetyChanged: {
+            if (usmDALaneSafety === 2 || usmDALaneSafety === 3) host.multiWrites = host.multiWrites + 1
+        }
+        onUsmDADSLaneSafetyChanged: {
+            if (usmDADSLaneSafety === false) host.gsr2Writes = host.gsr2Writes + 1
+        }
+    }
+    Loader { id: barMulti; source: "TopBar.qml" }
+    Loader { id: barGsr2; active: false; source: "TopBar.qml" }
+    Timer {
+        interval: 350; repeat: true; running: true
+        onTriggered: {
+            host.step = host.step + 1
+            if (host.step === 1) {
+                check(barMulti.status === Loader.Ready && barMulti.item.lkaBridge.fsmState === "WAIT_FEEDBACK", "Layout A staggered cold boot waits until LDW(2) is ready")
+                modelUsm.listModelUsmDriveAssistLaneSafety = [
+                    { idx: 1, itemVisible: true, itemEnabled: true },
+                    { idx: 2, itemVisible: true, itemEnabled: true },
+                    { idx: 3, itemVisible: true, itemEnabled: true }
+                ]
+                check(barMulti.item.lkaBridge.fsmState === "SETTLING", "Layout A arms SETTLING once LDW(2) becomes ready")
+            } else if (host.step === 3) {
+                // While timerBusy is true, LKA must defer via busyRetries without consuming write attempts!
+                check(host.multiWrites === 0 && barMulti.item.lkaBridge.attempts === 0 && host.busyPolls > 0, "m_settingTimer contention defers without burning write attempts")
+                host.timerBusy = false
+            } else if (host.step === 6) {
+                check(modelUsm.usmDALaneSafety === 2 && host.multiWrites === 1 && barMulti.item.lkaBridge.fsmState === "DONE_CONFIRMED", "Layout A writes LDW(2) once m_settingTimer clears and confirms")
+                // Manual steering-wheel press back to LKA(1) must not be overridden
+                modelUsm.usmDALaneSafety = 1
+            } else if (host.step === 8) {
+                check(modelUsm.usmDALaneSafety === 1 && host.multiWrites === 1, "Layout A respects manual override after DONE_CONFIRMED")
+                // Switch mock to Layout B (GSR2 2-state bool) + driving inhibit = 2 (moving)
+                modelUsm.usmDALaneSafety = -1
+                modelUsm.listModelUsmDriveAssistLaneSafety = []
+                modelUsm.listModelUsmDriveAssistDrivingSafety = [{ idx: 4, itemVisible: true, itemEnabled: true }]
+                modelUsm.usmDADSLaneSafety = false
+                modelUsm.usmADASInhbtOffDispSta = 2
+                barGsr2.active = true
+            } else if (host.step === 9) {
+                check(barGsr2.status === Loader.Ready && barGsr2.item.lkaBridge.fsmState === "WAIT_FEEDBACK", "Layout B does not falsely confirm bool false on init")
+                // CAN arrives with Lane Safety ON while moving (inhibit=2) -> MUST NOT write!
+                modelUsm.usmDADSLaneSafety = true
+            } else if (host.step === 11) {
+                check(modelUsm.usmDADSLaneSafety === true && host.gsr2Writes === 0, "Layout B driving inhibit guard (usmADASInhbtOffDispSta=2) blocks write")
+                // Vehicle stops (inhibit=0) -> bridge arms and disables GSR2 Lane Safety
+                modelUsm.usmADASInhbtOffDispSta = 0
+            } else if (host.step === 13) {
+                check(modelUsm.usmDADSLaneSafety === false && host.gsr2Writes === 1 && barGsr2.item.lkaBridge.fsmState === "DONE_CONFIRMED", "Layout B writes false once parked and confirms")
+                Qt.quit()
+            }
+        }
+    }
+}
+EOF2
+show "TopBar LKA multi + GSR2 bridge" 8
 echo "qml-load.sh: ALL PASS ($QML)"

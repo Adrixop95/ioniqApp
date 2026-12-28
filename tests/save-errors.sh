@@ -40,7 +40,7 @@ cp backend/ioniq-sli.sh backend/ioniq-ota.sh "$tmp/base/bin/"
 
 # storage: normal, then not writable, then normal again
 
-set_all='starkey_mode=control swrc_swap=on dual_nav=on tbt_source=onboard aa_dpi=200 autoproj_enable= confirm_enable= precond_auto=on ota_enable='
+set_all='starkey_mode=control swrc_swap=on dual_nav=on tbt_source=onboard aa_dpi=200 autoproj_enable= confirm_enable= precond_auto=on ota_enable= lka_set=warn'
 for a in $set_all; do
     case "$(ctl "${a%%=*}" "${a#*=}")" in *'"ok":true'*) ;; *) fail "$a on a normal storage" ;; esac
 done
@@ -73,6 +73,7 @@ aa_dpi aa_dpi 0
 auto_precond precond_auto off
 sli_mode sli_mode off
 faw_off faw_set off
+lka_mode lka_set off
 no_statusbar statusbar_enable
 no_evpanel evpanel_enable
 ssh_enabled ssh_disable

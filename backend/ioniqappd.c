@@ -1016,6 +1016,10 @@ static void handle_client(int cfd) {
         action = "faw_set";
     } else if (strcmp(path, "/api/faw/trigger") == 0) {
         action = "faw_trigger";
+    } else if (strcmp(path, "/api/lka") == 0 || strcmp(path, "/api/lka/set") == 0) {
+        action = "lka_set";
+    } else if (strcmp(path, "/api/lka/test") == 0 || strcmp(path, "/api/lka/trigger") == 0) {
+        action = "lka_trigger";
     } else if (strcmp(path, "/api/hud/set") == 0 || strcmp(path, "/api/vehicle/hud-brightness") == 0) {
         action = "hud_set";
     } else if (strcmp(path, "/api/hud/trigger") == 0) {

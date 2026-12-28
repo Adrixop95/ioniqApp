@@ -934,5 +934,18 @@ var strings = {
     "Restart needed": "Omstart krävs",
     "The change is saved and starts working after a restart. The screen goes dark meanwhile, so restart only while parked.": "Ändringen är sparad och börjar gälla efter en omstart. Skärmen blir mörk under tiden, så starta bara om när bilen står parkerad.",
     "Undo change": "Ångra ändringen",
-    "Later": "Senare"
+    "Later": "Senare",
+    "Lane Safety on Ignition": "Filhållning vid tändning",
+    "Lane safety": "Filhållning",
+    "Warning Only": "Endast varning",
+    "Stock lane safety on startup": "Original filhållning vid start",
+    "Warning Only on ignition (last: %1)": "Endast varning vid start (senast: %1)",
+    "Auto-off on ignition (last: %1)": "Auto-av vid start (senast: %1)",
+    "Configuring Lane Safety...": "Ställer in filhållning...",
+    "Testing Lane Safety...": "Testar filhållning...",
+    "Automatically switches Lane Keeping Assist (LKA) to Warning Only or Off once after each ignition start, without overriding manual steering-wheel Lane button presses later in the drive.": "Ändrar filhållningsassistansen (LKA) till Endast varning eller Av en gång efter varje tändningsstart, utan att skriva över manuella tryck på rattknappen senare under körningen.",
+    "Leaves factory Lane Safety behavior enabled on startup.": "Lämnar fabriksinställningen för filhållning aktiv vid start.",
+    "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Ändrar till filavvikelsevarning (LDW) på bilar med flera val, eller Av på GSR2-bilar med två lägen.",
+    "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Stänger av filhållning en gång per tändningsstart via enhetens inbyggda AppSetup-inställning.",
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Tillämpas bara stillastående (hoppas över under körning för att undvika GSR2-varningar). Starta om skärmen en gång efter första aktiveringen så att AppSetup-bryggan laddas."
 };

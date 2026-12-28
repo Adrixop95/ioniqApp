@@ -934,5 +934,18 @@ var strings = {
     "Restart needed": "Neustart nötig",
     "The change is saved and starts working after a restart. The screen goes dark meanwhile, so restart only while parked.": "Die Änderung ist gespeichert und wirkt nach einem Neustart. Der Bildschirm wird dabei dunkel, also nur im Stand neu starten.",
     "Undo change": "Änderung zurücknehmen",
-    "Later": "Später"
+    "Later": "Später",
+    "Lane Safety on Ignition": "Spurhalteassistent bei Zündung",
+    "Lane safety": "Spurhalteassistent",
+    "Warning Only": "Nur Warnung",
+    "Stock lane safety on startup": "Serienmäßiger Spurhalteassistent beim Start",
+    "Warning Only on ignition (last: %1)": "Nur Warnung bei Zündung (zuletzt: %1)",
+    "Auto-off on ignition (last: %1)": "Auto-Aus bei Zündung (zuletzt: %1)",
+    "Configuring Lane Safety...": "Spurhalteassistent wird eingestellt...",
+    "Testing Lane Safety...": "Spurhalteassistent wird getestet...",
+    "Automatically switches Lane Keeping Assist (LKA) to Warning Only or Off once after each ignition start, without overriding manual steering-wheel Lane button presses later in the drive.": "Schaltet den Spurhalteassistenten (LKA) nach jedem Zündstart einmal auf Nur Warnung oder Aus, ohne manuelle Tastendrücke am Lenkrad während der Fahrt zu überschreiben.",
+    "Leaves factory Lane Safety behavior enabled on startup.": "Belässt das werkseitige Verhalten des Spurhalteassistenten beim Start.",
+    "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Wechselt bei Fahrzeugen mit mehreren Optionen auf Spurverlassenswarnung (LDW) oder bei GSR2-Fahrzeugen mit 2 Stufen auf Aus.",
+    "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Schaltet den Spurhalteassistenten einmal pro Zündstart über die native AppSetup-Einstellung aus.",
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Wird nur im Stand angewendet (während der Fahrt übersprungen, um GSR2-Warnmeldungen zu vermeiden). Bildschirm nach dem ersten Aktivieren einmal neu starten."
 };

@@ -934,5 +934,18 @@ var strings = {
     "Restart needed": "Potrebný reštart",
     "The change is saved and starts working after a restart. The screen goes dark meanwhile, so restart only while parked.": "Zmena je uložená a začne fungovať po reštarte. Obrazovka medzitým zhasne, preto reštartujte iba na parkovisku.",
     "Undo change": "Vrátiť zmenu",
-    "Later": "Neskôr"
+    "Later": "Neskôr",
+    "Lane Safety on Ignition": "Asistent pruhov po štarte",
+    "Lane safety": "Asistent pruhov",
+    "Warning Only": "Len upozorn.",
+    "Stock lane safety on startup": "Sériový asistent pruhov pri štarte",
+    "Warning Only on ignition (last: %1)": "Len upozornenie po štarte (posl.: %1)",
+    "Auto-off on ignition (last: %1)": "Auto-vypnutie po štarte (posl.: %1)",
+    "Configuring Lane Safety...": "Nastavujem asistenta pruhov...",
+    "Testing Lane Safety...": "Testujem asistenta pruhov...",
+    "Automatically switches Lane Keeping Assist (LKA) to Warning Only or Off once after each ignition start, without overriding manual steering-wheel Lane button presses later in the drive.": "Automaticky prepne asistenta udržiavania v pruhu (LKA) na Len upozornenie alebo Vypnutý raz po každom štarte bez prepísania ručného tlačidla na volante počas jazdy.",
+    "Leaves factory Lane Safety behavior enabled on startup.": "Ponechá výrobné správanie asistenta jazdných pruhov pri štarte.",
+    "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Prepne na upozornenie pri opustení pruhu (LDW) vo vozidlách s viacerými možnosťami alebo na Vypnutý v dvojstavových GSR2 vozidlách.",
+    "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Vypne asistenta pruhov raz po každom štarte cez natívne nastavenie AppSetup.",
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Použije sa iba pri státí (počas jazdy sa preskočí, aby sa predišlo GSR2 hláseniam). Po prvom zapnutí raz reštartujte obrazovku, aby sa načítal mostík AppSetup."
 };

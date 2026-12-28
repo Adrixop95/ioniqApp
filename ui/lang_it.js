@@ -934,5 +934,18 @@ var strings = {
     "Restart needed": "Riavvio necessario",
     "The change is saved and starts working after a restart. The screen goes dark meanwhile, so restart only while parked.": "La modifica è salvata e avrà effetto dopo un riavvio. Nel frattempo lo schermo si spegne: riavviare solo da fermi.",
     "Undo change": "Annulla modifica",
-    "Later": "Più tardi"
+    "Later": "Più tardi",
+    "Lane Safety on Ignition": "Sicurezza corsia all'accensione",
+    "Lane safety": "Sicurezza corsia",
+    "Warning Only": "Solo avviso",
+    "Stock lane safety on startup": "Sicurezza corsia di fabbrica all'avvio",
+    "Warning Only on ignition (last: %1)": "Solo avviso all'accensione (ultimo: %1)",
+    "Auto-off on ignition (last: %1)": "Auto-off all'accensione (ultimo: %1)",
+    "Configuring Lane Safety...": "Configurazione sicurezza corsia...",
+    "Testing Lane Safety...": "Test sicurezza corsia...",
+    "Automatically switches Lane Keeping Assist (LKA) to Warning Only or Off once after each ignition start, without overriding manual steering-wheel Lane button presses later in the drive.": "Imposta automaticamente il mantenimento corsia (LKA) su Solo avviso o Off una volta dopo ogni accensione, senza sovrascrivere le pressioni manuali del tasto corsia sul volante durante la guida.",
+    "Leaves factory Lane Safety behavior enabled on startup.": "Mantiene il comportamento di fabbrica della sicurezza corsia all'avvio.",
+    "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Imposta Solo avviso (LDW) sulle auto con sicurezza corsia multi-opzione, oppure Off sulle auto GSR2 a 2 stati.",
+    "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Disattiva la sicurezza corsia una volta per accensione tramite l'impostazione nativa AppSetup.",
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Si applica solo a veicolo fermo (saltato in marcia per evitare popup GSR2). Riavvia lo schermo una volta dopo la prima attivazione per caricare il bridge AppSetup."
 };

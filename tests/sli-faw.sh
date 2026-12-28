@@ -309,5 +309,86 @@ ctl hud_set mode:off >/dev/null; : > "$IONIQAPP_MOUNTS_FILE"; rm -f "$IONIQAPP_R
 asks "$(ctl sli_mode oem)" "SLI oem"; quiet "$(ctl sli_mode mute2s)" "SLI mute2s"; asks "$(ctl sli_mode can4ae)" "SLI CAN"
 quiet "$(ctl sli_mode off)" "SLI off"; pending false "SLI off"
 
+# 10. Lane Safety (LKA) on Ignition (#116): TopBar lifecycle, v4 upgrade refresh, lka.boot, ctl API, zero raw CAN
+OUT=$(sh "$SLI" lka_config warn)
+[ "$OUT" = "warn" ] || fail "lka_config warn returned $OUT"
+grep -q 'sli_bridge_v4' "$TB" || fail "lka_config did not mount sli_bridge_v4 into TopBar"
+grep -q 'id: ioniqLkaBridge' "$TB" || fail "lka_config did not mount ioniqLkaBridge into TopBar"
+grep -q '"lka_mode":"warn"' "$IONIQAPP_RUNDIR/sli.json" || fail "sli.json missing lka_mode warn: $(cat "$IONIQAPP_RUNDIR/sli.json")"
+[ "$(sh "$SLI" watcher_state)" = "running" ] || fail "watcher not running after lka_config warn"
+
+# 10a. Upgrade refresh check: TopBar with legacy sli_bridge_v3 lacking ioniqLkaBridge must be refreshed
+cat > "$TB" <<'EOF'
+import QtQuick 2.0
+import AppSetting_Enum 1.0
+Item {
+    id: rootTopBar
+    /* === GEN5W_IONIQ_SLI_BRIDGE_START === */
+    /* sli_bridge_v3 */
+    Item { id: ioniqFawBridge }
+    Item { id: ioniqHudBridge }
+    /* === GEN5W_IONIQ_SLI_BRIDGE_END === */
+}
+EOF
+sh "$SLI" lka_config disable >/dev/null
+grep -q 'id: ioniqLkaBridge' "$TB" || fail "lka_config did not refresh legacy sli_bridge_v3 TopBar bind-mount"
+grep -q '"lka_mode":"disable"' "$IONIQAPP_RUNDIR/sli.json" || fail "sli.json missing lka_mode disable"
+
+# 10b. Trigger uses TopBar bridge only (NEVER transmits raw SetCANMicomRecv frames)
+: > "$BUS_LOG"
+printf 'CE_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
+printf '1\n' > "$IONIQAPP_RUNDIR/sli.topbar_live"
+echo "$TB" >> "$IONIQAPP_MOUNTS_FILE"
+RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" lka_trigger)
+[ "$RES" = "ok:oem_bridge" ] || fail "LKA trigger with live TopBar expected ok:oem_bridge, got $RES"
+! grep -q 'SetCANMicomRecv' "$BUS_LOG" || fail "LKA trigger must not transmit raw CAN frames: $(cat "$BUS_LOG")"
+rm -f "$IONIQAPP_RUNDIR/sli.topbar_live"; : > "$IONIQAPP_MOUNTS_FILE"
+RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" lka_trigger)
+[ "$RES" = "ok:needs_reboot" ] || fail "LKA trigger without live TopBar expected ok:needs_reboot, got $RES"
+! grep -q 'SetCANMicomRecv' "$BUS_LOG" || fail "LKA trigger without TopBar must not transmit raw CAN frames: $(cat "$BUS_LOG")"
+
+# 10c. Off unmounts TopBar & stops watcher when SLI/FAW/HUD are all off
+OUT=$(sh "$SLI" lka_config off)
+[ "$OUT" = "off" ] || fail "lka_config off returned $OUT"
+! grep -q 'id: ioniqLkaBridge' "$TB" || fail "lka_config off left TopBar mounted when all bridges off"
+[ "$(sh "$SLI" watcher_state)" = "stopped" ] || fail "watcher still running when all bridges off"
+
+# 10d. ioniqapp-ctl.sh lka_set / lka_trigger / status JSON + lka.boot reboot_pending & undo flow
+rm -f "$IONIQAPP_RUNDIR/sli.topbar_live" "$IONIQAPP_RUNDIR/lka.boot"
+: > "$IONIQAPP_MOUNTS_FILE"
+asks "$(ctl lka_set warn)" "LKA warn"; pending true "LKA warn"
+[ -f "$IONIQAPP_RUNDIR/lka.boot" ] || fail "lka_set warn without live TopBar did not create lka.boot"
+STL=$(ctl status)
+case "$STL" in
+    *'"lka":{"mode":"warn","last_event":"'*) ;;
+    *) fail "status JSON missing lka block: $STL" ;;
+esac
+asks "$(ctl lka_set disable)" "LKA disable before restart"
+quiet "$(ctl lka_set off)" "LKA undo to off"; pending false "LKA undo to off"
+[ ! -e "$IONIQAPP_RUNDIR/lka.boot" ] || fail "lka_set off did not clear lka.boot"
+# Already enabled before start without live bridge -> changing mode does not nag for restart
+printf 'warn\n' > "$IONIQAPP_BASE/lka_mode"
+quiet "$(ctl lka_set disable)" "LKA change when already enabled before start"; pending false "LKA already enabled"
+ctl lka_set off >/dev/null
+# Live TopBar -> no restart needed
+: > "$IONIQAPP_RUNDIR/sli.topbar_live"; printf '%s\n' "$TB" > "$IONIQAPP_MOUNTS_FILE"
+quiet "$(ctl lka_set warn)" "LKA warn with live TopBar"
+RLT=$(IONIQAPP_BASE="$IONIQAPP_BASE" IONIQAPP_RUNDIR="$IONIQAPP_RUNDIR" IONIQAPP_MOCK=1 sh "$CTL" lka_trigger)
+case "$RLT" in
+    *'"ok":true,"result":"ok:warn"'*) ;;
+    *) fail "ctl lka_trigger failed: $RLT" ;;
+esac
+RLBAD=$(ctl lka_set bogus)
+case "$RLBAD" in
+    *'"ok":false,"error":"invalid_lka"'*) ;;
+    *) fail "invalid lka mode should be rejected: $RLBAD" ;;
+esac
+ctl lka_set off >/dev/null
+RLOFF=$(IONIQAPP_BASE="$IONIQAPP_BASE" IONIQAPP_RUNDIR="$IONIQAPP_RUNDIR" IONIQAPP_MOCK=1 sh "$CTL" lka_trigger)
+case "$RLOFF" in
+    *'"ok":false,"error":"off"'*) ;;
+    *) fail "lka_trigger while off should return off error: $RLOFF" ;;
+esac
+
 sh "$SLI" stop >/dev/null 2>&1 || true
 echo "sli-faw.sh: ALL PASS"

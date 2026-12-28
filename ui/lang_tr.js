@@ -934,5 +934,18 @@ var strings = {
     "Restart needed": "Yeniden başlatma gerekli",
     "The change is saved and starts working after a restart. The screen goes dark meanwhile, so restart only while parked.": "Değişiklik kaydedildi ve yeniden başlatmadan sonra çalışır. Bu sırada ekran kararır; yalnızca park halindeyken yeniden başlatın.",
     "Undo change": "Değişikliği geri al",
-    "Later": "Daha sonra"
+    "Later": "Daha sonra",
+    "Lane Safety on Ignition": "Kontakta Şerit Güvenliği",
+    "Lane safety": "Şerit güvenliği",
+    "Warning Only": "Sadece Uyarı",
+    "Stock lane safety on startup": "Açılışta fabrika şerit güvenliği",
+    "Warning Only on ignition (last: %1)": "Kontakta Sadece Uyarı (son: %1)",
+    "Auto-off on ignition (last: %1)": "Kontakta otomatik kapalı (son: %1)",
+    "Configuring Lane Safety...": "Şerit Güvenliği ayarlanıyor...",
+    "Testing Lane Safety...": "Şerit Güvenliği test ediliyor...",
+    "Automatically switches Lane Keeping Assist (LKA) to Warning Only or Off once after each ignition start, without overriding manual steering-wheel Lane button presses later in the drive.": "Her kontak açılışından sonra Şerit Takip Asistanını (LKA) bir kez Sadece Uyarı veya Kapalı konumuna alır; sürüş sırasında direksiyon düğmesine elle basıldığında müdahale etmez.",
+    "Leaves factory Lane Safety behavior enabled on startup.": "Açılışta fabrika Şerit Güvenliği davranışını korur.",
+    "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Çok seçenekli araçlarda Şeritten Ayrılma Uyarısına (LDW), 2 durumlu GSR2 araçlarda Kapalı konumuna geçirir.",
+    "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Ana ünitenin yerel AppSetup ayarı üzerinden her kontak açılışında Şerit Güvenliğini bir kez kapatır.",
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Yalnızca park halindeyken uygulanır (GSR2 uyarı pencerelerini önlemek için sürüşte atlanır). İlk etkinleştirmeden sonra yerel AppSetup köprüsünün yüklenmesi için ekranı bir kez yeniden başlatın."
 };

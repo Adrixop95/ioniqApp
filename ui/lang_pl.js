@@ -934,5 +934,18 @@ var strings = {
     "Restart needed": "Potrzebny restart",
     "The change is saved and starts working after a restart. The screen goes dark meanwhile, so restart only while parked.": "Zmiana jest zapisana i zacznie działać po restarcie. Ekran w tym czasie gaśnie, więc restartuj tylko na postoju.",
     "Undo change": "Cofnij zmianę",
-    "Later": "Później"
+    "Later": "Później",
+    "Lane Safety on Ignition": "Asystent pasa po zapłonie",
+    "Lane safety": "Asystent pasa",
+    "Warning Only": "Tylko ostrz.",
+    "Stock lane safety on startup": "Fabryczny asystent pasa przy starcie",
+    "Warning Only on ignition (last: %1)": "Tylko ostrzeżenie po zapłonie (ost.: %1)",
+    "Auto-off on ignition (last: %1)": "Auto-wył. po zapłonie (ost.: %1)",
+    "Configuring Lane Safety...": "Ustawianie asystenta pasa...",
+    "Testing Lane Safety...": "Testowanie asystenta pasa...",
+    "Automatically switches Lane Keeping Assist (LKA) to Warning Only or Off once after each ignition start, without overriding manual steering-wheel Lane button presses later in the drive.": "Automatycznie przełącza asystenta utrzymania pasa (LKA) na Tylko ostrzeżenie lub Wył. raz po każdym zapłonie, bez nadpisywania ręcznego przycisku na kierownicy w trakcie jazdy.",
+    "Leaves factory Lane Safety behavior enabled on startup.": "Pozostawia fabryczne działanie asystenta pasa po uruchomieniu.",
+    "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Przełącza na ostrzeganie o opuszczeniu pasa (LDW) w autach z wieloma opcjami lub na Wył. w modelach GSR2 z dwoma stanami.",
+    "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Wyłącza asystenta pasa raz po każdym uruchomieniu przez natywne ustawienie AppSetup.",
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Działa tylko na postoju (pomijane podczas jazdy, aby uniknąć komunikatów GSR2). Po pierwszym włączeniu uruchom ponownie ekran raz, aby załadować mostek AppSetup."
 };

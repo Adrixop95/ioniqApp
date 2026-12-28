@@ -1201,6 +1201,18 @@ build_tier12_status_json() {
         read_first_line "$RUN_IQ/faw.last" _fawl
         [ -n "$_fawl" ] && faw_last="$_fawl"
     fi
+    lka_mode="off"
+    if [ -r "$BASE/lka_mode" ]; then
+        read_token "$BASE/lka_mode" _lkam
+        case "$_lkam" in
+            warn|disable) lka_mode="$_lkam" ;;
+        esac
+    fi
+    lka_last="none"
+    if [ -r "$RUN_IQ/lka.last" ]; then
+        read_first_line "$RUN_IQ/lka.last" _lkal
+        [ -n "$_lkal" ] && lka_last="$_lkal"
+    fi
 
     hud_mode="off"
     if [ -r "$BASE/hud_mode" ]; then
@@ -1369,6 +1381,8 @@ build_tier12_status_json() {
     jesc_var sli_mode
     jesc_var sli_last
     jesc_var faw_last
+    jesc_var lka_mode
+    jesc_var lka_last
     jesc_var hud_mode
     jesc_var hud_last
     jesc_var rc_seats
@@ -1382,7 +1396,7 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_max_min" "$pc_el" "$pc_max_s" \
         "$fb_en" "$fb_act" \
@@ -1392,6 +1406,7 @@ build_tier12_status_json() {
         "$sk_mode" "$sk_wheel" "$sk_map" "$sk_nav" "$sk_media" "$sk_modekey" "$sk_w" "$sk_tg" \
         "$sli_mode" "$sli_w" "$sli_last" \
         "$faw_en" "$faw_last" \
+        "$lka_mode" "$lka_last" \
         "$hud_mode" "$hud_offset" "$hud_day" "$hud_night" "$hud_last" \
         "$AH_JSON" \
         "$rc_seats" "$rc_seats" "$rc_vent" "$rc_vonly" "$rc_vfan" "$rc_recirc" "$rc_minm" "$rc_maxm" "$rc_ext" "$rc_log" "$rc_w" \
@@ -3214,6 +3229,43 @@ cmd_faw_trigger() {
     trigger_result "$(/bin/sh "$_h" faw_trigger --force 2>/dev/null || true)" "$(msg faw_sent)" "$(msg faw_off)"
 }
 
+cmd_lka_set() {
+    _h=$(helper_path ioniq-sli.sh)
+    _m=$(printf '%s' "${IQ_EXTRA:-off}" | tr -d '\r\n ' | tr 'A-Z' 'a-z')
+    case "$_m" in
+        off|warn|disable) ;;
+        *) printf '{"ok":false,"error":"invalid_lka","message":"%s"}\n' "$(msg lka_invalid)"; return ;;
+    esac
+
+    _prev="off"
+    if [ -r "$BASE/lka_mode" ]; then
+        read_token "$BASE/lka_mode" _prev
+    fi
+    case "$_prev" in warn|disable) ;; *) _prev="off" ;; esac
+    _lnew=""
+    [ "$_prev" != "off" ] || _lnew="new"
+
+    if [ "$_m" = "off" ]; then
+        gone "$BASE/lka_mode" || { save_failed; return; }
+    else
+        keep "$BASE/lka_mode" "$_m" || { save_failed; return; }
+    fi
+    /bin/sh "$_h" lka_config "$_m" $_lnew >/dev/null 2>&1 || true
+    reboot_hint lka.boot
+    case "$_m" in
+        warn)    _msg=$(msg lka_warn) ;;
+        disable) _msg=$(msg lka_disable) ;;
+        *)       _msg=$(msg lka_off) ;;
+    esac
+    log "lka_set: mode=$_m"
+    printf '{"ok":true,"mode":"%s"%s,"message":"%s"}\n' "$_m" "$_rb" "$_msg"
+}
+
+cmd_lka_trigger() {
+    _h=$(helper_path ioniq-sli.sh)
+    trigger_result "$(/bin/sh "$_h" lka_trigger 2>/dev/null || true)" "$(msg lka_sent)" "$(msg lka_trigger_off)"
+}
+
 cmd_hud_set() {
     _h=$(helper_path ioniq-sli.sh)
     _raw=$(printf '%s' "${IQ_EXTRA:-}" | tr -d '\r\n ')
@@ -4488,7 +4540,7 @@ run_mock() {
             cp_ap_b=false; [ "$M_CP_AP" = "1" ] && cp_ap_b=true
             cp_shim_b=false; [ "$M_CP_SHIM" = "1" ] && cp_shim_b=true
             cp_rb_b=false; [ "$M_CP_AUTO" = "1" ] && [ "$M_CP_SHIM" = "0" ] && cp_rb_b=true
-            { [ -f "$RUNDIR/sli.boot" ] || [ -f "$RUNDIR/hud.boot" ]; } && cp_rb_b=true
+            { [ -f "$RUNDIR/sli.boot" ] || [ -f "$RUNDIR/lka.boot" ] || [ -f "$RUNDIR/hud.boot" ]; } && cp_rb_b=true
             ssh_b=false; [ "$M_SSH" = "1" ] && ssh_b=true
             cf_en=false; confirm_skip_enabled && cf_en=true
             cf_bd=false; confirm_is_bound && cf_bd=true
@@ -4688,6 +4740,8 @@ run_mock() {
         sli_trigger)       cmd_sli_trigger ;;
         faw_set)           cmd_faw_set ;;
         faw_trigger)       cmd_faw_trigger ;;
+        lka_set)           cmd_lka_set ;;
+        lka_trigger)       cmd_lka_trigger ;;
         hud_set)           cmd_hud_set ;;
         hud_trigger)       cmd_hud_trigger ;;
         autoheat_set)      cmd_autoheat_set ;;
@@ -5323,7 +5377,7 @@ cmd_status() {
         hotspot_mode_into _hn
         [ "$_hb" = "$_hn" ] || cp_reboot_pending=true
     fi
-    { [ -f "$RUNDIR/sli.boot" ] || [ -f "$RUNDIR/hud.boot" ]; } && cp_reboot_pending=true
+    { [ -f "$RUNDIR/sli.boot" ] || [ -f "$RUNDIR/lka.boot" ] || [ -f "$RUNDIR/hud.boot" ]; } && cp_reboot_pending=true
 
     ssh_run=false; ssh_is_running && ssh_run=true
     ssh_bin=false; has_dropbear && ssh_bin=true
@@ -6234,7 +6288,7 @@ cmd_system_reboot() {
 case "$ACTION" in
     carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_radio|carplay_dock|carplay_corners|carplay_theme|carplay_hotspot|carplay_scale|\
     confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|precond_max_min|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
-    modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|ota_enable|avatar_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero|drivedata_*)
+    modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|lka_set|ota_enable|avatar_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero|drivedata_*)
         can_save || { log "$ACTION: cannot write to $BASE"; save_failed; exit 0; } ;;
 esac
 
@@ -6303,6 +6357,8 @@ case "$ACTION" in
     sli_trigger)           cmd_sli_trigger ;;
     faw_set)               cmd_faw_set ;;
     faw_trigger)           cmd_faw_trigger ;;
+    lka_set)               cmd_lka_set ;;
+    lka_trigger)           cmd_lka_trigger ;;
     hud_set)               cmd_hud_set ;;
     hud_trigger)           cmd_hud_trigger ;;
     autoheat_set)          cmd_autoheat_set ;;

@@ -934,5 +934,18 @@ var strings = {
     "Restart needed": "Reinicio necesario",
     "The change is saved and starts working after a restart. The screen goes dark meanwhile, so restart only while parked.": "El cambio está guardado y funcionará tras un reinicio. La pantalla se apaga mientras tanto: reinicia solo con el coche parado.",
     "Undo change": "Deshacer cambio",
-    "Later": "Más tarde"
+    "Later": "Más tarde",
+    "Lane Safety on Ignition": "Seguridad de carril al arrancar",
+    "Lane safety": "Seguridad de carril",
+    "Warning Only": "Solo aviso",
+    "Stock lane safety on startup": "Seguridad de carril de fábrica al arrancar",
+    "Warning Only on ignition (last: %1)": "Solo aviso al arrancar (último: %1)",
+    "Auto-off on ignition (last: %1)": "Apagado automático al arrancar (último: %1)",
+    "Configuring Lane Safety...": "Configurando seguridad de carril...",
+    "Testing Lane Safety...": "Probando seguridad de carril...",
+    "Automatically switches Lane Keeping Assist (LKA) to Warning Only or Off once after each ignition start, without overriding manual steering-wheel Lane button presses later in the drive.": "Cambia automáticamente el asistente de mantenimiento de carril (LKA) a Solo aviso o Desactivado una vez tras cada arranque, sin anular pulsaciones manuales del botón del volante durante el viaje.",
+    "Leaves factory Lane Safety behavior enabled on startup.": "Mantiene el comportamiento de fábrica de la seguridad de carril al arrancar.",
+    "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Cambia a aviso de salida de carril (LDW) en coches con varias opciones, o a Desactivado en modelos GSR2 de 2 estados.",
+    "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Desactiva la seguridad de carril una vez por arranque mediante el ajuste nativo AppSetup.",
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Solo se aplica estacionado (se omite en marcha para evitar avisos GSR2). Reinicia la pantalla una vez tras activarlo por primera vez para cargar el puente nativo AppSetup."
 };

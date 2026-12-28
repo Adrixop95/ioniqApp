@@ -173,6 +173,8 @@ Rectangle {
     property string sliLastEvent: "none"
     property bool fawEnabled: false
     property string fawLastEvent: "none"
+    property string lkaMode: "off"
+    property string lkaLastEvent: "none"
     property string hudMode: "off"
     property int hudOffset: 0
     property int hudDay: 16
@@ -708,6 +710,10 @@ Rectangle {
             if (d.faw) {
                 fawEnabled = !!d.faw.enabled;
                 fawLastEvent = d.faw.last_event || "none";
+            }
+            if (d.lka) {
+                lkaMode = d.lka.mode || "off";
+                lkaLastEvent = d.lka.last_event || "none";
             }
             if (d.hud) {
                 hudMode = d.hud.mode || "off";
@@ -2401,6 +2407,18 @@ Rectangle {
                     { name: tr("Disabled"), desc: tr("Leaves factory Forward Attention Warning enabled on startup.") }
                 ],
                 note: tr("Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).")
+            };
+        }
+        if (key === "lka") {
+            return {
+                title: tr("Lane Safety on Ignition"),
+                summary: tr("Automatically switches Lane Keeping Assist (LKA) to Warning Only or Off once after each ignition start, without overriding manual steering-wheel Lane button presses later in the drive."),
+                options: [
+                    { name: tr("Stock"), desc: tr("Leaves factory Lane Safety behavior enabled on startup.") },
+                    { name: tr("Warning Only"), desc: tr("Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.") },
+                    { name: tr("Off"), desc: tr("Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.") }
+                ],
+                note: tr("Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.")
             };
         }
         if (key === "hud_brightness") {
@@ -8261,6 +8279,127 @@ Rectangle {
                         }
                     }
 
+                    // Row 7b: Lane Safety (LKA) on Ignition (#116)
+                    Rectangle {
+                        width: parent.width; height: 112
+                        color: appRoot.helpTopic === "lka" ? cRailActiveBg : (lkaHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "lka"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: lkaHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("lka") }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: lkaSegRow.left; anchors.rightMargin: 16
+                            spacing: 4
+
+                            Text {
+                                text: tr("Lane Safety on Ignition")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 29
+                                height: 38; verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                                width: parent.width
+                            }
+                            Text {
+                                text: lkaMode === "disable"
+                                      ? tr("Auto-off on ignition (last: %1)", lkaLastEvent)
+                                      : (lkaMode === "warn"
+                                         ? tr("Warning Only on ignition (last: %1)", lkaLastEvent)
+                                         : tr("Stock lane safety on startup"))
+                                color: lkaMode !== "off" ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(19)
+                                elide: Text.ElideRight
+                                width: parent.width
+                                height: 30; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 16
+                            }
+                        }
+
+                        Row {
+                            id: lkaSegRow
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+
+                            Repeater {
+                                model: [
+                                    { val: "off",     label: tr("Stock"),        w: 84 },
+                                    { val: "warn",    label: tr("Warning Only"), w: 138 },
+                                    { val: "disable", label: tr("Off"),          w: 72 }
+                                ]
+                                delegate: Rectangle {
+                                    width: modelData.w; height: 56; radius: 12
+                                    property bool sel: appRoot.lkaMode === modelData.val
+                                    color: sel ? cAccent : (lkaMa.pressed ? cBtnPressed : cBtnBg)
+                                    border.color: sel ? cAccent : cBtnBorder
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: parent.sel ? "#FFFFFF" : cText
+                                        font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                        font.pixelSize: fs(21)
+                                        width: parent.width - 14; height: parent.height
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        fontSizeMode: Text.HorizontalFit
+                                        minimumPixelSize: 17
+                                    }
+                                    MouseArea {
+                                        id: lkaMa; anchors.fill: parent
+                                        onClicked: {
+                                            playBeep();
+                                            appRoot.selectHelp("lka");
+                                            runRebootAction(
+                                                tr("Lane Safety on Ignition"), tr("Configuring Lane Safety..."),
+                                                "/api/lka", "extra=" + modelData.val,
+                                                "extra=" + lkaMode
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                visible: appRoot.lkaMode !== "off"
+                                width: 76; height: 56; radius: 12
+                                color: lkaTestMa.pressed ? cBtnPressed : cBtnBg
+                                border.color: lkaTestMa.pressed ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: tr("Test")
+                                    color: lkaTestMa.pressed ? cAccent : cText
+                                    font.family: "HKMC_FONT_R"
+                                    font.pixelSize: fs(21)
+                                    width: parent.width - 16; height: parent.height
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 18
+                                }
+                                MouseArea {
+                                    id: lkaTestMa; anchors.fill: parent
+                                    onClicked: {
+                                        playBeep();
+                                        appRoot.selectHelp("lka");
+                                        runAction(
+                                            tr("Testing Lane Safety..."),
+                                            "/api/lka/test", ""
+                                        );
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
                     // Row 8: HUD Auto-Brightness (#104)
                     Rectangle {
                         width: parent.width
@@ -8593,6 +8732,7 @@ Rectangle {
                                     { k: tr("Star (★) button"), v: starModeLabel(starKeyMode) + " / " + starModeLabel(wheelKeyMode), hi: (starKeyMode !== "off" || wheelKeyMode !== "off") },
                                     { k: tr("Speed Limit Info"), v: sliModeLabel(sliMode), hi: sliMode !== "off" },
                                     { k: tr("Attention warning"), v: fawEnabled ? tr("Auto-off") : tr("Off"), hi: fawEnabled },
+                                    { k: tr("Lane safety"), v: lkaMode === "disable" ? tr("Off") : (lkaMode === "warn" ? tr("Warning Only") : tr("Stock")), hi: lkaMode !== "off" },
                                     { k: tr("Status bar icons"), v: statusBarBound ? tr("Bound (tmpfs)") : (statusBarEnabled ? tr("Armed") : tr("Off")), hi: statusBarBound },
                                     { ev: true, k: tr("Split-screen EV"), v: evPanelBound ? (tr("Bound (tmpfs)") + " · " + evPanelSlotLabel(evPanelSlot)) : (evPanelEnabled ? (tr("Armed") + " · " + evPanelSlotLabel(evPanelSlot)) : tr("Off")), hi: evPanelBound },
                                     { fuel: true, k: tr("Side panel"), v: fuelPanelSlot === "off" ? tr("Off") : (fuelPanelBound ? tr("Bound (tmpfs)") : tr("Armed")) + " · " + evPanelSlotLabel(fuelPanelSlot), hi: fuelPanelBound },

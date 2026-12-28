@@ -934,5 +934,18 @@ var strings = {
     "Restart needed": "Redémarrage nécessaire",
     "The change is saved and starts working after a restart. The screen goes dark meanwhile, so restart only while parked.": "Le réglage est enregistré et s'appliquera après un redémarrage. L'écran s'éteint pendant ce temps : redémarrez uniquement à l'arrêt.",
     "Undo change": "Annuler la modification",
-    "Later": "Plus tard"
+    "Later": "Plus tard",
+    "Lane Safety on Ignition": "Sécurité de voie au démarrage",
+    "Lane safety": "Sécurité de voie",
+    "Warning Only": "Alerte seule",
+    "Stock lane safety on startup": "Sécurité de voie d'usine au démarrage",
+    "Warning Only on ignition (last: %1)": "Alerte seule au démarrage (dernier : %1)",
+    "Auto-off on ignition (last: %1)": "Arrêt auto au démarrage (dernier : %1)",
+    "Configuring Lane Safety...": "Configuration sécurité de voie...",
+    "Testing Lane Safety...": "Test sécurité de voie...",
+    "Automatically switches Lane Keeping Assist (LKA) to Warning Only or Off once after each ignition start, without overriding manual steering-wheel Lane button presses later in the drive.": "Passe automatiquement l'aide au maintien de voie (LKA) sur Alerte seule ou Désactivée une fois après chaque démarrage, sans annuler les appuis manuels au volant pendant le trajet.",
+    "Leaves factory Lane Safety behavior enabled on startup.": "Laisse le comportement d'usine de la sécurité de voie au démarrage.",
+    "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Passe sur Alerte de franchissement de ligne (LDW) sur les véhicules à plusieurs options, ou sur Désactivée sur les modèles GSR2 à 2 états.",
+    "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Désactive la sécurité de voie une fois par démarrage via le réglage natif AppSetup.",
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "S'applique uniquement à l'arrêt (ignoré en roulant pour éviter les alertes GSR2). Redémarrez l'écran une fois après la première activation pour charger le pont AppSetup."
 };

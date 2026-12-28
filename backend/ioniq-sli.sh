@@ -21,7 +21,7 @@
 #                - IONIQ 5 / Inster 4-mode (2D/3DL): 0x0013 [00 00 00 00 00 20 00 00] -> [00..00]
 #                - 3-mode ISLA (`ISLA_OptUsmSta`):   0x04AE [00 02 08 20 00 00 00 01] -> [00 02 08 20 00 00 00 00]
 #
-# Usage: ioniq-sli.sh {off|oem|mute2s|can4ae|can|state|watcher_state|last_event|trigger|faw_on|faw_off|faw_state|faw_last_event|faw_trigger|hud_config|hud_state|hud_last_event|hud_trigger|watch|restart|stop}
+# Usage: ioniq-sli.sh {off|oem|mute2s|can4ae|can|state|watcher_state|last_event|trigger|faw_on|faw_off|faw_state|faw_last_event|faw_trigger|lka_config|lka_state|lka_last_event|lka_trigger|hud_config|hud_apply|hud_state|hud_last_event|hud_trigger|watch|restart|stop}
 set -u
 
 PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH
@@ -45,6 +45,7 @@ GUI_THEME_DAY_FILE=${IONIQAPP_GUI_THEME_DAY_FILE:-/tmp/GUI_THEME_DAY}
 LOG="$LOGDIR/sli.log"
 FLAG="$BASE/sli_mode"
 FAW_FLAG="$BASE/faw_off"
+LKA_MODE_FLAG="$BASE/lka_mode"
 HUD_MODE_FLAG="$BASE/hud_mode"
 HUD_OFFSET_FLAG="$BASE/hud_offset"
 HUD_DAY_FLAG="$BASE/hud_day"
@@ -52,14 +53,17 @@ HUD_NIGHT_FLAG="$BASE/hud_night"
 PGF="$RUNDIR/sli.pgid"
 LASTF="$RUNDIR/sli.last"
 FAW_LASTF="$RUNDIR/faw.last"
+LKA_LASTF="$RUNDIR/lka.last"
 HUD_LASTF="$RUNDIR/hud.last"
 BUSCTL_STAGE="$RUNDIR/AppHomeScreen"
 SLI_JSON="$RUNDIR/sli.json"
 SLI_SEQF="$RUNDIR/sli.seq"
 FAW_SEQF="$RUNDIR/faw.seq"
+LKA_SEQF="$RUNDIR/lka.seq"
 HUD_SEQF="$RUNDIR/hud.seq"
 TOPBAR_LIVE_FLAG="$RUNDIR/sli.topbar_live"
 SLI_BOOT_FLAG="$RUNDIR/sli.boot"
+LKA_BOOT_FLAG="$RUNDIR/lka.boot"
 HUD_BOOT_FLAG="$RUNDIR/hud.boot"
 
 smack_open() {
@@ -95,6 +99,13 @@ set_faw_last() {
     smack_open "$FAW_LASTF"
 }
 
+set_lka_last() {
+    _stamp="$(date '+%H:%M:%S' 2>/dev/null || echo now) ($1)"
+    printf '%s\n' "$_stamp" > "$LKA_LASTF.tmp" 2>/dev/null && mv -f "$LKA_LASTF.tmp" "$LKA_LASTF" 2>/dev/null || true
+    chmod 644 "$LKA_LASTF" 2>/dev/null || true
+    smack_open "$LKA_LASTF"
+}
+
 set_hud_last() {
     _stamp="$(date '+%H:%M:%S' 2>/dev/null || echo now) ($1)"
     printf '%s\n' "$_stamp" > "$HUD_LASTF.tmp" 2>/dev/null && mv -f "$HUD_LASTF.tmp" "$HUD_LASTF" 2>/dev/null || true
@@ -108,6 +119,24 @@ faw_enabled() {
 
 get_faw_state() {
     faw_enabled && echo "on" || echo "off"
+}
+
+normalize_lka_mode() {
+    case "${1:-off}" in
+        warn)    echo "warn" ;;
+        disable) echo "disable" ;;
+        *)       echo "off" ;;
+    esac
+}
+
+get_lka_mode() {
+    [ -f "$LKA_MODE_FLAG" ] || { echo "off"; return; }
+    _lm=$(tr -d '\r\n ' < "$LKA_MODE_FLAG" 2>/dev/null)
+    normalize_lka_mode "$_lm"
+}
+
+lka_enabled() {
+    [ "$(get_lka_mode)" != "off" ]
 }
 
 normalize_hud_mode() {
@@ -171,6 +200,7 @@ topbar_needed() {
         oem|can4ae) return 0 ;;
     esac
     faw_enabled && return 0
+    lka_enabled && return 0
     hud_enabled && return 0
     return 1
 }
@@ -178,6 +208,7 @@ topbar_needed() {
 watcher_needed() {
     [ "$(get_mode)" != "off" ] && return 0
     faw_enabled && return 0
+    lka_enabled && return 0
     hud_enabled && return 0
     return 1
 }
@@ -250,14 +281,30 @@ next_hud_seq() {
     echo "$_s"
 }
 
+next_lka_seq() {
+    _s=0
+    if [ -f "$LKA_SEQF" ]; then
+        _s=$(tr -d '\r\n ' < "$LKA_SEQF" 2>/dev/null || echo 0)
+    fi
+    case "$_s" in ''|*[!0-9]*) _s=0 ;; esac
+    if [ "${1:-0}" = "1" ]; then
+        _s=$((_s + 1))
+        printf '%s\n' "$_s" > "$LKA_SEQF" 2>/dev/null || true
+        smack_open "$LKA_SEQF"
+    fi
+    echo "$_s"
+}
+
 write_sli_json() {
     _jm=$(normalize_mode "${1:-$(get_mode)}")
     _jbump=${2:-0}
     _fbump=${3:-0}
     _hbump=${4:-0}
+    _lbump=${5:-0}
     _jseq=$(next_seq "$_jbump")
     _fseq=$(next_faw_seq "$_fbump")
     _hseq=$(next_hud_seq "$_hbump")
+    _lseq=$(next_lka_seq "$_lbump")
     _jtarget="disabled"
     case "$_jm" in
         oem|can4ae) _jtarget="auto" ;;
@@ -273,13 +320,14 @@ write_sli_json() {
     else
         _jfaw="false"
     fi
+    _jlmode=$(get_lka_mode)
     _jhmode=$(get_hud_mode)
     _jhoff=$(get_hud_offset)
     _jhday=$(get_hud_day)
     _jhnight=$(get_hud_night)
     _jtmp="$RUNDIR/.sli.json.tmp"
-    printf '{"target":"%s","mode":"%s","fallback_off_on_3mode":%s,"settle_ms":1500,"max_retries":3,"retry_interval_ms":2500,"seq":%s,"faw_off":%s,"faw_seq":%s,"hud_mode":"%s","hud_offset":%s,"hud_day":%s,"hud_night":%s,"hud_seq":%s}\n' \
-        "$_jtarget" "$_jm" "$_jfb" "$_jseq" "$_jfaw" "$_fseq" "$_jhmode" "$_jhoff" "$_jhday" "$_jhnight" "$_hseq" > "$_jtmp" 2>/dev/null || return 1
+    printf '{"target":"%s","mode":"%s","fallback_off_on_3mode":%s,"settle_ms":1500,"max_retries":3,"retry_interval_ms":2500,"seq":%s,"faw_off":%s,"faw_seq":%s,"lka_mode":"%s","lka_seq":%s,"hud_mode":"%s","hud_offset":%s,"hud_day":%s,"hud_night":%s,"hud_seq":%s}\n' \
+        "$_jtarget" "$_jm" "$_jfb" "$_jseq" "$_jfaw" "$_fseq" "$_jlmode" "$_lseq" "$_jhmode" "$_jhoff" "$_jhday" "$_jhnight" "$_hseq" > "$_jtmp" 2>/dev/null || return 1
     chmod 644 "$_jtmp" 2>/dev/null || true
     smack_open "$_jtmp"
     mv -f "$_jtmp" "$SLI_JSON" 2>/dev/null || return 1
@@ -291,7 +339,7 @@ write_sli_snippet() {
     _snip="$1"
     cat > "$_snip" << 'EOF_SNIPPET'
     /* === GEN5W_IONIQ_SLI_BRIDGE_START === */
-    /* sli_bridge_v3 */
+    /* sli_bridge_v4 */
     Item {
         id: ioniqSliBridge
         visible: false
@@ -1151,6 +1199,497 @@ write_sli_snippet() {
             })
         }
     }
+
+    Item {
+        id: ioniqLkaBridge
+        visible: false
+
+        property string cfgPath: "file:///run/ioniqapp/sli.json"
+        property string cfgLkaMode: "off"
+        property int cfgSettleMs: 2300
+        property int cfgMaxRetries: 3
+        property int cfgMaxBusyRetries: 6
+        property int cfgRetryIntervalMs: 2500
+        property int lastHandledSeq: 0
+        property bool configLoaded: false
+
+        property string fsmState: "WAIT_FEEDBACK"
+        property string skipReason: ""
+        property int attempts: 0
+        property int busyRetries: 0
+        property string activeLayout: ""
+        property int activeTargetVal: -1
+        property bool sawIgnOff: false
+        property bool lastIgnOn: false
+
+        function logMsg(msg) {
+            console.log("[ioniq_lka] " + msg)
+        }
+
+        function gsr2EnumIdx() {
+            if (typeof AppSetting_Enum !== "undefined" &&
+                typeof AppSetting_Enum.E_DA_DS_LANE_SAFETY === "number") {
+                return AppSetting_Enum.E_DA_DS_LANE_SAFETY
+            }
+            return 4
+        }
+
+        function isMultiOptionReady(val) {
+            if (typeof modelUsm === "undefined" || modelUsm === null) return false
+            var list = modelUsm.listModelUsmDriveAssistLaneSafety
+            if (!list || typeof list.length === "undefined") return false
+            for (var i = 0; i < list.length; i++) {
+                var item = list[i]
+                if (item && item.idx === val) {
+                    return !!(item.itemVisible && item.itemEnabled)
+                }
+            }
+            return false
+        }
+
+        function anyMultiOptionReady() {
+            return isMultiOptionReady(0) || isMultiOptionReady(1) || isMultiOptionReady(2) || isMultiOptionReady(3)
+        }
+
+        function gsr2ItemState() {
+            if (typeof modelUsm === "undefined" || modelUsm === null) return "unknown"
+            var list = modelUsm.listModelUsmDriveAssistDrivingSafety
+            if (!list || typeof list.length === "undefined") return "unknown"
+            var wantedIdx = gsr2EnumIdx()
+            for (var i = 0; i < list.length; i++) {
+                var item = list[i]
+                if (item && item.idx === wantedIdx) {
+                    if (!item.itemVisible) return "hidden"
+                    if (!item.itemEnabled) return "disabled"
+                    return "ready"
+                }
+            }
+            return list.length > 0 ? "hidden" : "unknown"
+        }
+
+        function isInhibited() {
+            if (typeof modelUsm === "undefined" || modelUsm === null) return false
+            return (typeof modelUsm.usmADASInhbtOffDispSta === "number" &&
+                    modelUsm.usmADASInhbtOffDispSta === 2)
+        }
+
+        function resolveMultiTarget() {
+            if (cfgLkaMode === "off") return -1
+            if (cfgLkaMode === "warn") {
+                if (isMultiOptionReady(2)) return 2
+                if (isMultiOptionReady(3) && (isMultiOptionReady(0) || isMultiOptionReady(1))) return 3
+                return -2
+            }
+            if (cfgLkaMode === "disable") {
+                return isMultiOptionReady(3) ? 3 : -2
+            }
+            return -1
+        }
+
+        function isMultiSatisfied(curVal, desiredVal) {
+            if (curVal < 0) return false
+            if (curVal === desiredVal) return true
+            if (desiredVal === 2 && curVal === 3) return true
+            return false
+        }
+
+        function stopTimers() {
+            ioniqLkaSettleTimer.stop()
+            ioniqLkaRetryTimer.stop()
+            ioniqLkaIgnWindowTimer.stop()
+            ioniqLkaReadyTimer.stop()
+        }
+
+        function disarm(newState, reason) {
+            stopTimers()
+            fsmState = newState
+            skipReason = (newState === "DONE_SKIPPED") ? reason : ""
+            logMsg("disarmed state=" + newState + " reason=" + reason +
+                   " layout=" + (activeLayout || "none") +
+                   " target=" + activeTargetVal + " attempts=" + attempts +
+                   " busy=" + busyRetries)
+        }
+
+        function loadConfig(onDone) {
+            try {
+                var xhr = new XMLHttpRequest()
+                xhr.onreadystatechange = function() {
+                    if (xhr.readyState !== 4) return
+                    var newSeq = lastHandledSeq
+                    if ((xhr.status === 200 || xhr.status === 0) && xhr.responseText && xhr.responseText.length > 0) {
+                        try {
+                            var cfg = JSON.parse(xhr.responseText)
+                            if (typeof cfg.lka_mode === "string") cfgLkaMode = cfg.lka_mode
+                            if (typeof cfg.lka_settle_ms === "number" && cfg.lka_settle_ms >= 100) {
+                                cfgSettleMs = cfg.lka_settle_ms
+                            } else if (typeof cfg.settle_ms === "number" && cfg.settle_ms >= 200) {
+                                cfgSettleMs = (cfg.settle_ms < 1000) ? (cfg.settle_ms + 80) : (cfg.settle_ms + 800)
+                            }
+                            if (typeof cfg.max_retries === "number" && cfg.max_retries >= 1 && cfg.max_retries <= 5) cfgMaxRetries = cfg.max_retries
+                            if (typeof cfg.retry_interval_ms === "number" && cfg.retry_interval_ms >= 1500) cfgRetryIntervalMs = cfg.retry_interval_ms
+                            if (typeof cfg.lka_seq === "number") newSeq = cfg.lka_seq
+                        } catch (pe) {}
+                    }
+                    var manualBump = (configLoaded && newSeq > lastHandledSeq)
+                    lastHandledSeq = newSeq
+                    configLoaded = true
+                    if (onDone) onDone(manualBump)
+                }
+                xhr.open("GET", cfgPath, true)
+                xhr.send()
+            } catch (e) {
+                configLoaded = true
+                if (onDone) onDone(false)
+            }
+        }
+
+        function evaluate(sourceTag) {
+            if (!configLoaded) return
+            if (fsmState === "DONE_CONFIRMED" || fsmState === "DONE_SKIPPED") return
+            if (cfgLkaMode === "off") {
+                disarm("DONE_SKIPPED", "config_disabled")
+                return
+            }
+            if (typeof modelUsm === "undefined" || modelUsm === null) return
+
+            // Layout A: Multi-option listModelUsmDriveAssistLaneSafety + usmDALaneSafety (0..3)
+            var multiCur = (typeof modelUsm.usmDALaneSafety === "number") ? modelUsm.usmDALaneSafety : -1
+            if (multiCur >= 0 && anyMultiOptionReady()) {
+                activeLayout = "multi"
+                var desired = resolveMultiTarget()
+                if (desired === -2) {
+                    if (!ioniqLkaReadyTimer.running) ioniqLkaReadyTimer.restart()
+                    return
+                }
+                ioniqLkaReadyTimer.stop()
+                activeTargetVal = desired
+
+                if (isMultiSatisfied(multiCur, desired)) {
+                    if (fsmState === "IGN_REARM_WAIT") return
+                    disarm("DONE_CONFIRMED", "confirmed_via_" + sourceTag)
+                    return
+                }
+
+                if (isInhibited()) {
+                    logMsg("skipping arm while moving (usmADASInhbtOffDispSta=2)")
+                    if (fsmState === "SETTLING") {
+                        ioniqLkaSettleTimer.stop()
+                        fsmState = "WAIT_FEEDBACK"
+                    }
+                    return
+                }
+
+                if (fsmState === "WAIT_FEEDBACK" || fsmState === "IGN_REARM_WAIT") {
+                    ioniqLkaIgnWindowTimer.stop()
+                    fsmState = "SETTLING"
+                    busyRetries = 0
+                    ioniqLkaSettleTimer.interval = (sourceTag === "manualSeq") ? 200 : cfgSettleMs
+                    ioniqLkaSettleTimer.restart()
+                    logMsg("armed multi settle src=" + sourceTag + " cur=" + multiCur + " -> target=" + desired)
+                }
+                return
+            }
+
+            // Layout B: EU GSR2 2-state checkbox listModelUsmDriveAssistDrivingSafety[4] + usmDADSLaneSafety (bool)
+            var gst = gsr2ItemState()
+            if (gst === "ready") {
+                activeLayout = "gsr2"
+                activeTargetVal = 0
+                ioniqLkaReadyTimer.stop()
+
+                if (modelUsm.usmDADSLaneSafety === false) {
+                    // Bool defaults to false before CAN 0x12C/0x1EF arrives; only confirm on actual change or APPLYING
+                    if (fsmState === "IGN_REARM_WAIT") return
+                    if (sourceTag === "usmDADSLaneSafetyChanged" || fsmState === "APPLYING") {
+                        disarm("DONE_CONFIRMED", "confirmed_via_" + sourceTag)
+                    }
+                    return
+                }
+
+                if (isInhibited()) {
+                    logMsg("skipping gsr2 arm while moving (usmADASInhbtOffDispSta=2)")
+                    if (fsmState === "SETTLING") {
+                        ioniqLkaSettleTimer.stop()
+                        fsmState = "WAIT_FEEDBACK"
+                    }
+                    return
+                }
+
+                if (fsmState === "WAIT_FEEDBACK" || fsmState === "IGN_REARM_WAIT") {
+                    ioniqLkaIgnWindowTimer.stop()
+                    fsmState = "SETTLING"
+                    busyRetries = 0
+                    ioniqLkaSettleTimer.interval = (sourceTag === "manualSeq") ? 200 : cfgSettleMs
+                    ioniqLkaSettleTimer.restart()
+                    logMsg("armed gsr2 settle src=" + sourceTag + " cur=true -> false")
+                }
+                return
+            }
+
+            if (gst === "hidden" && sourceTag !== "init" && !anyMultiOptionReady()) {
+                if (!ioniqLkaReadyTimer.running) ioniqLkaReadyTimer.restart()
+                return
+            }
+
+            if (fsmState === "SETTLING") {
+                ioniqLkaSettleTimer.stop()
+                fsmState = "WAIT_FEEDBACK"
+            }
+        }
+
+        function writeIfStillOn() {
+            loadConfig(function() { performWrite() })
+        }
+
+        function performWrite() {
+            if (fsmState !== "SETTLING" && fsmState !== "APPLYING") return
+            if (cfgLkaMode === "off") {
+                disarm("DONE_SKIPPED", "config_disabled")
+                return
+            }
+            if (typeof modelUsm === "undefined" || modelUsm === null) return
+
+            if (isInhibited()) {
+                disarm("DONE_SKIPPED", "driving_inhibited")
+                return
+            }
+
+            if (activeLayout === "multi") {
+                var cur = (typeof modelUsm.usmDALaneSafety === "number") ? modelUsm.usmDALaneSafety : -1
+                if (cur < 0) {
+                    fsmState = "WAIT_FEEDBACK"
+                    return
+                }
+                var desired = resolveMultiTarget()
+                if (desired < 0) {
+                    disarm("DONE_SKIPPED", "target_option_unavailable")
+                    return
+                }
+                activeTargetVal = desired
+                if (isMultiSatisfied(cur, desired)) {
+                    disarm("DONE_CONFIRMED", "already_satisfied_before_write")
+                    return
+                }
+            } else if (activeLayout === "gsr2") {
+                var gst = gsr2ItemState()
+                if (gst === "hidden") {
+                    disarm("DONE_SKIPPED", "lka_unequipped")
+                    return
+                }
+                if (gst !== "ready") {
+                    fsmState = "WAIT_FEEDBACK"
+                    return
+                }
+                if (modelUsm.usmDADSLaneSafety === false) {
+                    disarm("DONE_CONFIRMED", "already_off_before_write")
+                    return
+                }
+            } else {
+                fsmState = "WAIT_FEEDBACK"
+                return
+            }
+
+            if (typeof modelUsm.isSettingTimerRunning === "function" && modelUsm.isSettingTimerRunning()) {
+                busyRetries++
+                if (busyRetries <= cfgMaxBusyRetries) {
+                    logMsg("m_settingTimer busy (busy " + busyRetries + "/" + cfgMaxBusyRetries + "), deferring 650ms")
+                    ioniqLkaRetryTimer.interval = 650
+                    ioniqLkaRetryTimer.restart()
+                } else {
+                    disarm("DONE_SKIPPED", "setting_timer_busy")
+                }
+                return
+            }
+
+            busyRetries = 0
+            if (attempts >= cfgMaxRetries) {
+                disarm("DONE_SKIPPED", "max_retries_exhausted")
+                return
+            }
+
+            attempts++
+            fsmState = "APPLYING"
+            if (activeLayout === "multi") {
+                logMsg("writing modelUsm.usmDALaneSafety=" + activeTargetVal +
+                       " (was " + modelUsm.usmDALaneSafety + ", attempt " + attempts + "/" + cfgMaxRetries + ")")
+                modelUsm.usmDALaneSafety = activeTargetVal
+            } else {
+                logMsg("writing modelUsm.usmDADSLaneSafety=false (attempt " + attempts + "/" + cfgMaxRetries + ")")
+                modelUsm.usmDADSLaneSafety = false
+            }
+
+            ioniqLkaRetryTimer.interval = cfgRetryIntervalMs
+            ioniqLkaRetryTimer.restart()
+        }
+
+        Timer {
+            id: ioniqLkaReadyTimer
+            interval: 8000
+            repeat: false
+            running: false
+            onTriggered: {
+                if (ioniqLkaBridge.fsmState === "WAIT_FEEDBACK" || ioniqLkaBridge.fsmState === "IGN_REARM_WAIT") {
+                    if (ioniqLkaBridge.anyMultiOptionReady() && ioniqLkaBridge.resolveMultiTarget() === -2) {
+                        ioniqLkaBridge.disarm("DONE_SKIPPED", "target_option_unavailable")
+                    } else if (!ioniqLkaBridge.anyMultiOptionReady() && ioniqLkaBridge.gsr2ItemState() !== "ready") {
+                        ioniqLkaBridge.disarm("DONE_SKIPPED", "lka_unequipped")
+                    }
+                }
+            }
+        }
+
+        Timer {
+            id: ioniqLkaSettleTimer
+            interval: 2300
+            repeat: false
+            running: false
+            onTriggered: ioniqLkaBridge.writeIfStillOn()
+        }
+
+        Timer {
+            id: ioniqLkaRetryTimer
+            interval: 2500
+            repeat: false
+            running: false
+            onTriggered: {
+                if (ioniqLkaBridge.fsmState !== "APPLYING" && ioniqLkaBridge.fsmState !== "SETTLING") return
+                if (typeof modelUsm !== "undefined" && modelUsm !== null) {
+                    if (ioniqLkaBridge.activeLayout === "multi" &&
+                        ioniqLkaBridge.isMultiSatisfied(modelUsm.usmDALaneSafety, ioniqLkaBridge.activeTargetVal)) {
+                        ioniqLkaBridge.disarm("DONE_CONFIRMED", "confirmed_at_retry_check")
+                        return
+                    }
+                    if (ioniqLkaBridge.activeLayout === "gsr2" &&
+                        ioniqLkaBridge.fsmState === "APPLYING" &&
+                        modelUsm.usmDADSLaneSafety === false) {
+                        ioniqLkaBridge.disarm("DONE_CONFIRMED", "confirmed_at_retry_check")
+                        return
+                    }
+                }
+                if (ioniqLkaBridge.attempts >= ioniqLkaBridge.cfgMaxRetries) {
+                    ioniqLkaBridge.disarm("DONE_SKIPPED", "no_feedback_after_max_retries")
+                    return
+                }
+                ioniqLkaBridge.writeIfStillOn()
+            }
+        }
+
+        Timer {
+            id: ioniqLkaIgnWindowTimer
+            interval: 20000
+            repeat: false
+            running: false
+            onTriggered: {
+                if (ioniqLkaBridge.fsmState === "IGN_REARM_WAIT") {
+                    ioniqLkaBridge.disarm("DONE_CONFIRMED", "ign_window_elapsed_already_satisfied")
+                }
+            }
+        }
+
+        function tryRearmIfSkipped(sourceTag) {
+            if (fsmState !== "DONE_SKIPPED" || cfgLkaMode === "off") return false
+            var canRecover = false
+            if (skipReason === "target_option_unavailable" || skipReason === "lka_unequipped") {
+                if ((anyMultiOptionReady() && resolveMultiTarget() >= 0) || gsr2ItemState() === "ready") {
+                    canRecover = true
+                }
+            } else if (skipReason === "driving_inhibited" && !isInhibited()) {
+                canRecover = true
+            }
+            if (!canRecover) return false
+            stopTimers()
+            attempts = 0
+            busyRetries = 0
+            activeLayout = ""
+            activeTargetVal = -1
+            skipReason = ""
+            fsmState = "WAIT_FEEDBACK"
+            evaluate(sourceTag)
+            return true
+        }
+
+        function checkManualOrEvaluate(sourceTag) {
+            if (tryRearmIfSkipped(sourceTag)) return
+            if (fsmState === "DONE_CONFIRMED" || fsmState === "DONE_SKIPPED") {
+                loadConfig(function(manualBump) {
+                    if (manualBump && cfgLkaMode !== "off") {
+                        stopTimers()
+                        attempts = 0
+                        busyRetries = 0
+                        activeLayout = ""
+                        activeTargetVal = -1
+                        skipReason = ""
+                        fsmState = "WAIT_FEEDBACK"
+                        evaluate("manualSeq")
+                    }
+                })
+                return
+            }
+            evaluate(sourceTag)
+        }
+
+        Connections {
+            target: modelUsm
+            ignoreUnknownSignals: true
+            onUsmDALaneSafetyChanged: {
+                ioniqLkaBridge.checkManualOrEvaluate("usmDALaneSafetyChanged")
+            }
+            onListModelUsmDriveAssistLaneSafetyChanged: {
+                ioniqLkaBridge.checkManualOrEvaluate("listModelLaneSafetyChanged")
+            }
+            onUsmDADSLaneSafetyChanged: {
+                ioniqLkaBridge.checkManualOrEvaluate("usmDADSLaneSafetyChanged")
+            }
+            onListModelUsmDriveAssistDrivingSafetyChanged: {
+                ioniqLkaBridge.checkManualOrEvaluate("listModelDrivingSafetyChanged")
+            }
+            onUsmADASInhbtOffDispStaChanged: {
+                ioniqLkaBridge.checkManualOrEvaluate("inhibitChanged")
+            }
+            onIgnOnChanged: {
+                if (typeof modelUsm === "undefined" || modelUsm === null) return
+                var nowIgn = !!modelUsm.ignOn
+                if (nowIgn === ioniqLkaBridge.lastIgnOn) return
+                ioniqLkaBridge.lastIgnOn = nowIgn
+                if (!nowIgn) {
+                    ioniqLkaBridge.sawIgnOff = true
+                    ioniqLkaBridge.stopTimers()
+                } else if (ioniqLkaBridge.sawIgnOff) {
+                    ioniqLkaBridge.sawIgnOff = false
+                    ioniqLkaBridge.stopTimers()
+                    ioniqLkaBridge.attempts = 0
+                    ioniqLkaBridge.busyRetries = 0
+                    ioniqLkaBridge.activeLayout = ""
+                    ioniqLkaBridge.activeTargetVal = -1
+                    ioniqLkaBridge.skipReason = ""
+                    ioniqLkaBridge.fsmState = "IGN_REARM_WAIT"
+                    ioniqLkaBridge.loadConfig(function() {
+                        if (ioniqLkaBridge.fsmState === "IGN_REARM_WAIT") {
+                            ioniqLkaIgnWindowTimer.restart()
+                            ioniqLkaBridge.evaluate("ignOn")
+                        }
+                    })
+                }
+            }
+        }
+
+        Component.onCompleted: {
+            try {
+                if (rootTopBar.parent && rootTopBar.parent.parent &&
+                    rootTopBar.parent.parent.isChangedLang === true) {
+                    fsmState = "DONE_SKIPPED"
+                    return
+                }
+            } catch (e) {}
+
+            if (typeof modelUsm !== "undefined" && modelUsm !== null) {
+                lastIgnOn = !!modelUsm.ignOn
+            }
+            loadConfig(function() {
+                evaluate("init")
+            })
+        }
+    }
     /* === GEN5W_IONIQ_SLI_BRIDGE_END === */
 EOF_SNIPPET
 }
@@ -1175,7 +1714,7 @@ mount_sli_topbar() {
     for _theme in qml_eco3.0 qml_new2.0 qml_genesis; do
         _tb="$APPSETUP_SHARE/$_theme/components/mainComponents/Q_Appsetting_TopBar_New.qml"
         [ -f "$_tb" ] || continue
-        if grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_tb" 2>/dev/null && grep -q 'sli_bridge_v3' "$_tb" 2>/dev/null && grep -q 'id: ioniqFawBridge' "$_tb" 2>/dev/null && grep -q 'id: ioniqHudBridge' "$_tb" 2>/dev/null; then
+        if grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_tb" 2>/dev/null && grep -q 'sli_bridge_v4' "$_tb" 2>/dev/null && grep -q 'id: ioniqFawBridge' "$_tb" 2>/dev/null && grep -q 'id: ioniqHudBridge' "$_tb" 2>/dev/null && grep -q 'id: ioniqLkaBridge' "$_tb" 2>/dev/null; then
             _any_mounted=1
             continue
         fi
@@ -1196,7 +1735,7 @@ mount_sli_topbar() {
             cat "$_snip"
             tail -n +"$_last_brace" "$_tb"
         } > "$_staged" 2>/dev/null || continue
-        if ! grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_staged" 2>/dev/null || ! grep -q 'sli_bridge_v3' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqFawBridge' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqHudBridge' "$_staged" 2>/dev/null || ! grep -q 'id: rootTopBar' "$_staged" 2>/dev/null; then
+        if ! grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_staged" 2>/dev/null || ! grep -q 'sli_bridge_v4' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqFawBridge' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqHudBridge' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqLkaBridge' "$_staged" 2>/dev/null || ! grep -q 'id: rootTopBar' "$_staged" 2>/dev/null; then
             rm -f "$_staged" 2>/dev/null || true
             continue
         fi
@@ -1204,7 +1743,7 @@ mount_sli_topbar() {
         smack_open "$_staged"
         if "$MOUNT_CMD" --bind "$_staged" "$_tb" 2>/dev/null; then
             _any_mounted=1
-            log_sli "mounted native ISLA/FAW/HUD USM QML bridge on $_tb"
+            log_sli "mounted native ISLA/FAW/LKA/HUD USM QML bridge on $_tb"
         fi
     done
     rm -f "$_snip" 2>/dev/null || true
@@ -1212,7 +1751,7 @@ mount_sli_topbar() {
     if [ "$_any_mounted" = "1" ] && [ "$_appsetup_running" = "0" ]; then
         printf '1\n' > "$TOPBAR_LIVE_FLAG" 2>/dev/null || true
         smack_open "$TOPBAR_LIVE_FLAG"
-        rm -f "$SLI_BOOT_FLAG" "$HUD_BOOT_FLAG" 2>/dev/null || true
+        rm -f "$SLI_BOOT_FLAG" "$LKA_BOOT_FLAG" "$HUD_BOOT_FLAG" 2>/dev/null || true
     fi
     return 0
 }
@@ -1606,6 +2145,43 @@ apply_faw() {
     return 0
 }
 
+apply_lka() {
+    _reason=${1:-manual}
+    _lm=$(get_lka_mode)
+    if [ "$_lm" = "off" ]; then
+        echo "off"
+        return 0
+    fi
+
+    if [ "${IONIQAPP_MOCK:-0}" = "1" ] && [ "${IONIQAPP_ALLOW_MOCK_CAN:-0}" != "1" ]; then
+        write_sli_json "$(get_mode)" 0 0 0 1 || true
+        log_sli "MOCK apply LKA mode=$_lm reason=$_reason -> ok"
+        set_lka_last "$_reason"
+        echo "ok:$_lm"
+        return 0
+    fi
+
+    _lbump=0
+    case "$_reason" in
+        manual_test|enable) _lbump=1 ;;
+    esac
+    write_sli_json "$(get_mode)" 0 0 0 "$_lbump" || true
+
+    prime_usm_initial_request
+    _prime_rc=$?
+
+    if sli_topbar_is_live; then
+        log_sli "applied LKA via native AppSetup QML bridge (mode=$_lm reason=$_reason prime=$_prime_rc)"
+        set_lka_last "$_reason"
+        echo "ok:oem_bridge"
+        return 0
+    fi
+
+    log_sli "LKA pending reboot: AppSetup TopBar QML bridge not yet live (mode=$_lm reason=$_reason)"
+    echo "ok:needs_reboot"
+    return 0
+}
+
 # HUD Brightness CAN TX family (AppSetup 0x53afb5 / 0x546f84):
 #   2D/3DLow (IONIQ 5 NE_E, Kona OS_E/SX2): 0x0067 [00 03 00 00 7c ((raw<<3)|7) c0 00] -> 120ms -> [00..00]
 #   3DHigh/H3rd (IONIQ 6 CE_E, EV6 CV_E):   0x04AA [00 c0 00 00 3e (raw|0xe0) 03 00]    -> 120ms -> [00..00]
@@ -1890,6 +2466,66 @@ case "${1:-state}" in
         fi
         apply_faw "manual_test"
         ;;
+    lka_config)
+        _lm=$(normalize_lka_mode "${2:-off}")
+        mkdir -p "$BASE" 2>/dev/null || true
+        if [ "$_lm" = "off" ]; then
+            rm -f "$LKA_MODE_FLAG" "$LKA_BOOT_FLAG" 2>/dev/null || true
+        else
+            printf '%s\n' "$_lm" > "$LKA_MODE_FLAG"
+            chmod 644 "$LKA_MODE_FLAG" 2>/dev/null || true
+            smack_open "$LKA_MODE_FLAG"
+        fi
+        write_sli_json "$(get_mode)" 0 0 0 1 || true
+        if topbar_needed; then
+            mount_sli_topbar
+        else
+            unmount_sli_topbar
+        fi
+        if watcher_needed; then
+            start_watcher
+        else
+            stop_watcher
+            rm -f "$BUSCTL_STAGE" 2>/dev/null || true
+        fi
+        if [ "$_lm" = "off" ]; then
+            rm -f "$LKA_BOOT_FLAG" 2>/dev/null || true
+        elif [ "${3:-}" = "new" ] && ! sli_topbar_is_live; then
+            : > "$LKA_BOOT_FLAG" 2>/dev/null || true
+            chmod 644 "$LKA_BOOT_FLAG" 2>/dev/null || true
+            smack_open "$LKA_BOOT_FLAG"
+        fi
+        sync 2>/dev/null || true
+        log_sli "LKA on ignition set to: mode=$_lm"
+        if [ "$_lm" != "off" ] && [ "$(query_ign_status)" = "1" ]; then
+            apply_lka "enable" >/dev/null 2>&1 || true
+        fi
+        echo "$_lm"
+        ;;
+    lka_state)
+        get_lka_mode
+        ;;
+    lka_last_event)
+        if [ -f "$LKA_LASTF" ]; then
+            head -n 1 "$LKA_LASTF" 2>/dev/null | tr -d '\r\n'
+        else
+            printf 'none'
+        fi
+        echo ""
+        ;;
+    lka_trigger)
+        _force=0
+        shift
+        for _a in "$@"; do
+            [ "$_a" = "--force" ] && _force=1
+        done
+        if ! lka_enabled && [ "$_force" != "1" ]; then
+            log_sli "lka_trigger refused: LKA on ignition is off (pass --force to override)"
+            echo "off"
+            exit 0
+        fi
+        apply_lka "manual_test"
+        ;;
     hud_config)
         _hm=$(normalize_hud_mode "${2:-off}")
         mkdir -p "$BASE" 2>/dev/null || true
@@ -1990,7 +2626,7 @@ case "${1:-state}" in
         write_sli_json "off" 0 0 || true
         stop_watcher
         unmount_sli_topbar
-        rm -f "$BUSCTL_STAGE" "$SLI_BOOT_FLAG" "$HUD_BOOT_FLAG" 2>/dev/null || true
+        rm -f "$BUSCTL_STAGE" "$SLI_BOOT_FLAG" "$LKA_BOOT_FLAG" "$HUD_BOOT_FLAG" 2>/dev/null || true
         ;;
     state)
         get_mode
@@ -2042,11 +2678,12 @@ case "${1:-state}" in
         # kill 0 reaches this shell too: ignore TERM/INT first, stop any sleep child, and only kill 0 in our own setsid group
         _sp=""
         trap 'trap "" TERM INT; [ -n "${_sp:-}" ] && kill "$_sp" 2>/dev/null || true; [ "$(cat "$PGF" 2>/dev/null || true)" = "$$" ] && rm -f "$PGF" 2>/dev/null || true; [ "${IONIQ_SLI_PG:-0}" = "1" ] && kill 0 2>/dev/null || true; exit 0' TERM INT
-        log_sli "==== SLI/FAW/HUD ignition watcher started (sli=$(get_mode), faw=$(get_faw_state), hud=$(get_hud_mode), topbar_live=$(sli_topbar_is_live && echo 1 || echo 0), can_family=$(detect_usm_can_family), faw_family=$(detect_faw_can_family), hud_family=$(detect_hud_can_family)) ===="
+        log_sli "==== SLI/FAW/LKA/HUD ignition watcher started (sli=$(get_mode), faw=$(get_faw_state), lka=$(get_lka_mode), hud=$(get_hud_mode), topbar_live=$(sli_topbar_is_live && echo 1 || echo 0), can_family=$(detect_usm_can_family), faw_family=$(detect_faw_can_family), hud_family=$(detect_hud_can_family)) ===="
 
         if [ "${IONIQAPP_MOCK:-0}" = "1" ]; then
             [ "$(get_mode)" != "off" ] && apply_sli "mock_boot" "$(get_mode)" >/dev/null 2>&1 || true
             faw_enabled && apply_faw "mock_boot" >/dev/null 2>&1 || true
+            lka_enabled && apply_lka "mock_boot" >/dev/null 2>&1 || true
             hud_enabled && apply_hud "mock_boot" >/dev/null 2>&1 || true
             while watcher_needed; do
                 sleep 10 &
@@ -2075,6 +2712,7 @@ case "${1:-state}" in
                     _cm=$(get_mode)
                     [ "$_cm" != "off" ] && apply_sli "boot_ign_on" "$_cm" >/dev/null 2>&1 || true
                     faw_enabled && apply_faw "boot_ign_on" >/dev/null 2>&1 || true
+                    lka_enabled && apply_lka "boot_ign_on" >/dev/null 2>&1 || true
                     hud_enabled && apply_hud "boot_ign_on" >/dev/null 2>&1 || true
                 fi
                 sleep 14
@@ -2103,6 +2741,7 @@ case "${1:-state}" in
                             _cm=$(get_mode)
                             [ "$_cm" != "off" ] && apply_sli "ign_on" "$_cm" >/dev/null 2>&1 || true
                             faw_enabled && apply_faw "ign_on" >/dev/null 2>&1 || true
+                            lka_enabled && apply_lka "ign_on" >/dev/null 2>&1 || true
                             hud_enabled && apply_hud "ign_on" >/dev/null 2>&1 || true
                         fi
                         sleep 10
@@ -2148,6 +2787,7 @@ case "${1:-state}" in
                                     _cm=$(get_mode)
                                     [ "$_cm" != "off" ] && apply_sli "ign_on" "$_cm" >/dev/null 2>&1 || true
                                     faw_enabled && apply_faw "ign_on" >/dev/null 2>&1 || true
+                                    lka_enabled && apply_lka "ign_on" >/dev/null 2>&1 || true
                                     hud_enabled && apply_hud "ign_on" >/dev/null 2>&1 || true
                                 fi
                                 sleep 10
@@ -2171,7 +2811,7 @@ case "${1:-state}" in
         log_sli "watcher ended"
         ;;
     *)
-        echo "Usage: $0 {off|oem|mute2s|can4ae|can|state|watcher_state|last_event|trigger|faw_on|faw_off|faw_state|faw_last_event|faw_trigger|hud_config|hud_apply|hud_state|hud_last_event|hud_trigger|watch|restart|stop}" >&2
+        echo "Usage: $0 {off|oem|mute2s|can4ae|can|state|watcher_state|last_event|trigger|faw_on|faw_off|faw_state|faw_last_event|faw_trigger|lka_config|lka_state|lka_last_event|lka_trigger|hud_config|hud_apply|hud_state|hud_last_event|hud_trigger|watch|restart|stop}" >&2
         exit 2
         ;;
 esac
