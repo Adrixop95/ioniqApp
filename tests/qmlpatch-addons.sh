@@ -113,6 +113,7 @@ done
 
 # Brand naming & Elantra silhouette icon checks
 grep -q 'skin = "new2_elantra"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "missing Elantra silhouette icon rule"
+grep -q 'if (ioniqGenesis) return "Genesis Control"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "missing Genesis tile name"
 grep -q 'ioniqBrand === "kia" ? "Kia Control" : ioniqNew2 ? "Hyundai Control" : "IONIQ Control"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "unexpected ioniqTileName logic"
 if grep -q 'Elantra Control' "$TMP/out_c_plain/QMenuPageNoDrag.qml"; then
     fail "unexpected Elantra Control rename in QMenuPageNoDrag.qml"

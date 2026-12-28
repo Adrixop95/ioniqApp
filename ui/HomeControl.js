@@ -24,14 +24,17 @@ function rows(home, args) {
         modelName = home.ioniqHomeModel || ""
         addons = home.ioniqAddons || []
     }
-    var kia = brand === "kia"
-    var genesis = args.indexOf("-gui:2") >= 0
     var newTheme = args.indexOf("-gui:1") >= 0
     var skin = newTheme ? "_new2" : ""
-    if (kia) skin = newTheme ? "_kia" : "_kia_day"
-    if (genesis) skin = "_genesis"
+    var label = newTheme ? "Hyundai Control" : "IONIQ Control"
+    if (args.indexOf("-gui:2") >= 0) {
+        skin = "_genesis"
+        label = "Genesis Control"
+    } else if (brand === "kia") {
+        skin = newTheme ? "_kia" : "_kia_day"
+        label = "Kia Control"
+    }
 
-    var label = kia ? "Kia Control" : newTheme ? "Hyundai Control" : "IONIQ Control"
     var apps = [tool(99001, label, "control", skin), tool(99002, "Terminal", "terminal", skin)]
     // The loader numbers add-ons alphabetically. Save the folder so that
     // installing another add-on doesn't change the order in the editor.

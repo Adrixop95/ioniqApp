@@ -117,7 +117,14 @@ test('New 2.0 and Kia use the same icon files as the stock app loaders', () => {
     const kia = provider.rows({ioniqHomeBrand:'kia'}, ['-gui:1'])
     assert.equal(kia[0].label, 'Kia Control')
     assert.ok(kia[0].localIcon.endsWith('_kia.png'))
-    for (const row of provider.rows({}, ['-gui:2']))
-        assert.ok(row.localIcon.endsWith('_genesis.png'))
     assert.equal(provider.rows({}, [])[0].label, 'IONIQ Control')
+})
+
+test('Genesis Home and editor use the same Control name and metal icons', () => {
+    for (const home of [{}, null]) {
+        const rows = provider.rows(home, ['-gui:2'])
+        assert.equal(rows[0].label, 'Genesis Control')
+        assert.equal(rows[1].label, 'Terminal')
+        for (const row of rows) assert.ok(row.localIcon.endsWith('_genesis.png'))
+    }
 })
