@@ -215,6 +215,20 @@ if has_marker uninstall-ioniqapp || has_marker uninstall-all || has_marker unins
         while ip6tables -D OUTPUT -p tcp --sport 2222 -j ACCEPT 2>/dev/null; do :; done
     fi
     [ -x "$BASE/bin/ioniqapp-boot.sh" ] && /bin/sh "$BASE/bin/ioniqapp-boot.sh" stop 2>/dev/null || true
+    for _hd in /app/share/AppHomeScreen/qml_eco3.0 /app/share/AppHomeScreen/qml_new2.0 /app/share/AppHomeScreen/qml_genesis; do
+        [ -f "$BASE/ui/HomeTiles.sh" ] && [ -d "$_hd" ] && /bin/sh "$BASE/ui/HomeTiles.sh" stop "$_hd" 2>/dev/null || true
+        for _rel in \
+            component/QMenuItemNoDragComp.qml \
+            component/QMenuItemAllowEmpty.qml \
+            component/QMenuItemAllowEmptyComp.qml \
+            component/QCustomizedMenuListAllowEmpty.qml \
+            HomeScreen/Screen_HomeScreen_AllMenus_Rearrange_Adv.qml; do
+            _hf="$_hd/$_rel"
+            if [ -f "$_hf" ] && [ "$(head -n 1 "$_hf" 2>/dev/null || true)" = "// EcoHomeTiles v2 ioniqapp" ]; then
+                while grep -qF " $_hf " /proc/mounts 2>/dev/null; do umount -l "$_hf" 2>/dev/null || break; done
+            fi
+        done
+    done
     pkill -x ioniqappd 2>/dev/null || true
     pkill -x ioniqtermd 2>/dev/null || true
     pkill -x ioniq-carinfo 2>/dev/null || true
@@ -600,7 +614,21 @@ if [ "$DO_DEPLOY" = "1" ]; then
     WAS_INSTALLED=0
     [ -x /rw_data/ioniqapp/bin/ioniqapp-boot.sh ] && WAS_INSTALLED=1
 
-    # Unmount any existing QML overlays across all 3 themes so ioniq-qmlpatch inspects genuine stock QML on '/'
+    # Unmount any existing HomeTiles & QML overlays across all 3 themes so ioniq-qmlpatch inspects genuine stock QML on '/'
+    for _hd in /app/share/AppHomeScreen/qml_eco3.0 /app/share/AppHomeScreen/qml_new2.0 /app/share/AppHomeScreen/qml_genesis; do
+        [ -f /rw_data/ioniqapp/ui/HomeTiles.sh ] && [ -d "$_hd" ] && /bin/sh /rw_data/ioniqapp/ui/HomeTiles.sh stop "$_hd" 2>/dev/null || true
+        for _rel in \
+            component/QMenuItemNoDragComp.qml \
+            component/QMenuItemAllowEmpty.qml \
+            component/QMenuItemAllowEmptyComp.qml \
+            component/QCustomizedMenuListAllowEmpty.qml \
+            HomeScreen/Screen_HomeScreen_AllMenus_Rearrange_Adv.qml; do
+            _hf="$_hd/$_rel"
+            if [ -f "$_hf" ] && [ "$(head -n 1 "$_hf" 2>/dev/null || true)" = "// EcoHomeTiles v2 ioniqapp" ]; then
+                while grep -qF " $_hf " /proc/mounts 2>/dev/null; do umount -l "$_hf" 2>/dev/null || break; done
+            fi
+        done
+    done
     for _m in \
         /app/share/AppHomeScreen/qml_eco3.0/HomeScreen/QHMI_HomeScreenMain_Advanced.qml \
         /app/share/AppHomeScreen/qml_eco3.0/component/QMenuPageNoDrag.qml \

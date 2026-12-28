@@ -466,14 +466,26 @@ unbind_all_home() {
     for _t in $THEMES; do
         set_theme_paths "$_t" || continue
         # Another service may have mounted its own grid above ours.
-        if grep -q '^// EcoHomeTiles v2 ' "$DST_HOME" && ! grep -q '^// EcoHomeTiles v2 ioniqapp$' "$DST_HOME"; then
+        if grep -q '^// EcoHomeTiles v2 ' "$DST_HOME" 2>/dev/null && ! grep -q '^// EcoHomeTiles v2 ioniqapp$' "$DST_HOME" 2>/dev/null; then
             log "[$_t] Home is in use by another tile provider"
             continue
         fi
-        # Remove the matching editor files before the original overlays.
-        if [ -f "$BASE/ui/HomeTiles.sh" ] && grep -q 'property bool ioniqControlOpen:' "$DST_HOME" 2>/dev/null; then
+        # Always clean up any EcoHomeTiles mounts before unmounting the base Home overlays
+        # (even if QHMI_HomeScreenMain_Advanced.qml was already unmounted externally during an upgrade).
+        if [ -f "$BASE/ui/HomeTiles.sh" ]; then
             sh "$BASE/ui/HomeTiles.sh" stop "$TH_HOME_DIR" || log "[$_t] tile cleanup failed"
         fi
+        for _rel in \
+            component/QMenuItemNoDragComp.qml \
+            component/QMenuItemAllowEmpty.qml \
+            component/QMenuItemAllowEmptyComp.qml \
+            component/QCustomizedMenuListAllowEmpty.qml \
+            HomeScreen/Screen_HomeScreen_AllMenus_Rearrange_Adv.qml; do
+            _hf="$TH_HOME_DIR/$_rel"
+            if [ -f "$_hf" ] && [ "$(head -n 1 "$_hf" 2>/dev/null || true)" = "// EcoHomeTiles v2 ioniqapp" ]; then
+                while is_mounted "$_hf"; do umount -l "$_hf" 2>/dev/null || break; done
+            fi
+        done
         while is_mounted "$DST_HOME"; do umount -l "$DST_HOME" 2>/dev/null || break; done
         while is_mounted "$DST_MENU"; do umount -l "$DST_MENU" 2>/dev/null || break; done
     done
@@ -562,7 +574,7 @@ do_start() {
         [ -f "$META" ] && . "$META"
 
         NEED_QML_PATCH=0
-        if [ ! -f "$META" ] || [ ! -f "$SRC_MENU" ] || [ ! -f "$SRC_HOME" ] || [ "$QMLPATCH_VER" != "5" ] || [ "$ADDONS_SHA" != "$ADDONS_NOW" ]; then
+        if [ ! -f "$META" ] || [ ! -f "$SRC_MENU" ] || [ ! -f "$SRC_HOME" ] || [ "$QMLPATCH_VER" != "6" ] || [ "$ADDONS_SHA" != "$ADDONS_NOW" ]; then
             NEED_QML_PATCH=1
         elif ! is_mounted "$DST_MENU" && ! is_mounted "$DST_HOME"; then
             [ "$(sha_of "$DST_MENU")" != "$STOCK_MENU_SHA" ] && NEED_QML_PATCH=1

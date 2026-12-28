@@ -4,6 +4,26 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.51] — 2026-12-28 — Movable Native Home Screen Tiles, 3rd-Page Auto-Expansion & Redesigned Hyundai / Kia / Genesis Icons (`#94`)
+
+- **Native drag-and-drop Home screen rearrangement for Control, Terminal & add-ons (`#94`, by `@GooseyTheLucy`):**
+  - **IONIQ / Kia / Hyundai / Genesis Control**, **Terminal**, and installed add-ons now appear inside the car's native **Edit Home icons** editor — press and hold to drag them into any slot or across pages, and your custom order persists safely in `/rw_data/eco-home-tiles/layout-*.json` across restarts, updates, and add-on installs/removals without touching Hyundai's stock PCL database.
+  - **Automatic 3rd-page expansion:** When the first two pages are full (25+ tiles on 6×2 grids up to 36 tiles, or 17+ tiles on 4×2 grids up to 24 tiles), a third app page opens automatically; unsupported firmware layouts fall back seamlessly to the original fixed tiles.
+- **Redesigned Hyundai, Kia (Day & Night) & Genesis icons (`#94`):**
+  - Updated Hyundai Eco icons with refined gradients and bevel shadows, added separate Kia Eco Day and Night icons, refreshed Kia New 2.0 neon icons, and added brushed-metal Genesis icons + **Genesis Control** branding (`-gui:2`).
+
+<details>
+<summary>Technical details</summary>
+
+- `ui/HomeTiles.{sh,awk,qml}`, `ui/HomeTilePage.qml`, `ui/HomeLayout.js`, `ui/HomeControl.js`, `ui/{_icon_common,gen_icon,gen_term_icon}.py`, `Makefile`, `docs/home-tiles.md`, `tests/home-tiles.sh`, `tests/home-layout.cjs` (`PR #94`):
+  - Adds counted runtime QML overlay patching for the 6 `AppHomeScreen` grid/editor files (using BusyBox `1.23.2`-safe inline `awk` without `-f` or `-v`), persists layouts via Qt 5.4 `XMLHttpRequest` `PUT file:///rw_data/eco-home-tiles/layout-*.json` (verified `App::home _ rwxa--` Smack rule), generates 5 brand icon sets (`hyundai`, `kia`, `kia_day`, `kia_night`, `genesis`), and stages all files into `IONIQ-Tools-USB-Install.zip` + `SHA256SUMS`.
+- `deploy/payload.sh`, `deploy/install_ssh.sh`, `systemd/ioniqapp-boot.sh`, `ui/HomeTiles.sh`, `backend/ioniq-qmlpatch.c`, `patch/patch_qml.py`, `tests/qmlpatch-addons.sh`:
+  - Hardens upgrade & uninstall teardown to run `HomeTiles.sh stop` unconditionally and lazy-unmount (`umount -l`) all 6 `HomeTiles` bind-mounts before unmounting `QHMI_HomeScreenMain_Advanced.qml`, preventing orphaned editor mounts across live upgrades/uninstalls.
+  - Bumps `QMLPATCH_VER` from `5` to `6` across C/Python patchers and `ioniqapp-boot.sh` so Genesis branding and `iqBarSafeHost` refresh automatically on upgrade.
+</details>
+
+---
+
 ## [v2.8.50] — 2026-12-28 — Clear USB Wi-Fi Adapter Status on No-Wi-Fi Cars (EV6, `addioCable#160`)
 
 - **No more false *"Reboot (required)"* warning on Kia EV6 / cars without built-in Wi-Fi (`addioCable#160`):**

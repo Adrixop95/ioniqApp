@@ -22,7 +22,7 @@ remove_layer() {
     failed=0
     for rel in $files; do
         if ours "$home/$rel"; then
-            umount "$home/$rel" || failed=1
+            umount -l "$home/$rel" 2>/dev/null || umount "$home/$rel" 2>/dev/null || failed=1
         fi
     done
     return "$failed"
@@ -64,7 +64,7 @@ if command -v chsmack >/dev/null 2>&1; then
 fi
 mounted=""
 rollback() {
-    for rel in $mounted; do umount "$home/$rel" || true; done
+    for rel in $mounted; do umount -l "$home/$rel" 2>/dev/null || umount "$home/$rel" 2>/dev/null || true; done
 }
 trap rollback EXIT
 for rel in $files; do
