@@ -2,6 +2,12 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.8.57 (2026-12-28)
+
+- Fixed blank button labels on native Hyundai/Kia system notification popups in `ioniq-popup.sh` by passing `btnA=1` (`STR_HOME_OK`, localized `"OK"` across all head-unit languages) in the `NotifySystemPopupRequest` payload while keeping `keyID=2001` high-priority tap-outside dismissal and `closePopupbyclick` active (#59).
+- Added `tests/popup.sh` to verify the exact 40-byte `NotificationManager` binary header (`popupType=0`, `keyID=2001`, `btnA=1`) and UTF-8 title/body encoding under POSIX `sh` and BusyBox `1.23.2`.
+- Documented the community `ngrin-sim` procedural engine sound add-on (`addons/enginesound`, port `8789`) in `docs/ADDONS.md` (#82).
+
 ## v2.8.56 (2026-12-28)
 
 - Added native Hyundai Inster (`car_type=85` / `SWN05LGH` / `AX_E`) battery preconditioning in `ioniq-precond.sh` using the verified `0x0558` + `0x0227` navigation-to-charger sequence, strictly gated to Inster so E-GMP cars remain on `0x04ED` + `0x00C7` (#17).
