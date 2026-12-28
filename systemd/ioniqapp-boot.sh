@@ -662,10 +662,10 @@ do_start() {
 
     [ -z "$_detect_bg" ] || wait "$_detect_bg" 2>/dev/null || true
 
-    # Mirror Dual Navigation & Cluster/HUD TBT source flags to /run/iap2bt for addioCable (cpaac + iap2bt)
+    # Mirror Dual Navigation, Cluster/HUD TBT source & Android Auto DPI flags to /run/iap2bt for addioCable
     sync_nav_flags() {
         _ir=${IONIQAPP_IAP2_RUN:-/run/iap2bt}
-        if [ -f "$BASE/dual_nav" ] || [ -f "$BASE/tbt_onboard" ] || [ -d "$_ir" ]; then
+        if [ -f "$BASE/dual_nav" ] || [ -f "$BASE/tbt_onboard" ] || [ -f "$BASE/aa_dpi" ] || [ -d "$_ir" ]; then
             mkdir -p "$_ir" 2>/dev/null || true
             chmod 777 "$_ir" 2>/dev/null || true
             chsmack -a '*' "$_ir" 2>/dev/null || true
@@ -684,6 +684,26 @@ do_start() {
                     mv -f "$_ir/tbt_onboard.tmp" "$_ir/tbt_onboard" 2>/dev/null || true
             else
                 rm -f "$_ir/tbt_onboard" 2>/dev/null || true
+            fi
+            if [ -r "$BASE/aa_dpi" ]; then
+                _ad=$(tr -d '\r\n ' < "$BASE/aa_dpi" 2>/dev/null || echo "")
+                case "$_ad" in
+                    0)
+                        printf '0\n' > "$_ir/aa.dpi.tmp" 2>/dev/null && \
+                            chmod 644 "$_ir/aa.dpi.tmp" 2>/dev/null && \
+                            { chsmack -a '*' "$_ir/aa.dpi.tmp" 2>/dev/null || true; } && \
+                            mv -f "$_ir/aa.dpi.tmp" "$_ir/aa.dpi" 2>/dev/null || true
+                        ;;
+                    ''|*[!0-9]*|0*) ;;
+                    *)
+                        if [ "$_ad" -ge 80 ] && [ "$_ad" -le 400 ]; then
+                            printf '%s\n' "$_ad" > "$_ir/aa.dpi.tmp" 2>/dev/null && \
+                                chmod 644 "$_ir/aa.dpi.tmp" 2>/dev/null && \
+                                { chsmack -a '*' "$_ir/aa.dpi.tmp" 2>/dev/null || true; } && \
+                                mv -f "$_ir/aa.dpi.tmp" "$_ir/aa.dpi" 2>/dev/null || true
+                        fi
+                        ;;
+                esac
             fi
         fi
     }

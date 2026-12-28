@@ -153,6 +153,7 @@ Rectangle {
     property bool hudshimActive: false
     property bool dualNavEnabled: false
     property bool tbtOnboard: false
+    property int aaDpi: 0
     property string sliMode: "off"
     property bool sliWatcher: false
     property string sliLastEvent: "none"
@@ -599,6 +600,7 @@ Rectangle {
             if (typeof d.swrc_swap === "boolean") swrcSwap = d.swrc_swap;
             if (typeof d.dual_nav === "boolean") dualNavEnabled = d.dual_nav;
             if (typeof d.tbt_onboard === "boolean") tbtOnboard = d.tbt_onboard;
+            if (typeof d.aa_dpi === "number") aaDpi = d.aa_dpi;
             if (d.starkey) {
                 starKeyMode = d.starkey.mode || "off";
                 wheelKeyMode = d.starkey.wheel_mode || "off";
@@ -1422,6 +1424,16 @@ Rectangle {
         return r.filter(function(o) { return evFeatures || o.val !== "precond"; });
     }
 
+    function aaDpiDesc(v) {
+        if (!v || v === 0) return tr("Stock (240 DPI — Hyundai/Kia default)");
+        if (v === 140) return tr("140 DPI — Compact (max map & split cards)");
+        if (v === 160) return tr("160 DPI — Native 12.3\" (sharp widescreen sweet spot)");
+        if (v === 180) return tr("180 DPI — Balanced (roomier map & easy tap targets)");
+        if (v === 200) return tr("200 DPI — Medium (+20% space vs stock)");
+        if (v === 280) return tr("280 DPI — Large (bigger text & icons)");
+        return tr("Custom: %1 DPI", v);
+    }
+
     function sliModeLabel(m) {
         if (m === "can4ae") return "CAN";
         if (m === "mute2s") return tr("Mute 2s");
@@ -1777,6 +1789,18 @@ Rectangle {
                     { name: tr("Built-in Navigation"), desc: tr("Keeps factory Hyundai/Kia navigation arrows on the cluster and HUD (ideal when using Dual Navigation or Waze).") }
                 ],
                 note: tr("Requires addioCable installed (takes effect live with no reboot).")
+            };
+        }
+        if (key === "aa_dpi") {
+            return {
+                title: tr("Android Auto Display Scale (DPI)"),
+                summary: tr("Changes the logical density reported to Android Auto on the 12.3\" 1920x720 widescreen. Lower DPI shows more map area and Coolwalk cards; higher DPI enlarges text and buttons."),
+                options: [
+                    { name: tr("Stock"), desc: tr("Hyundai/Kia factory 240 DPI density.") },
+                    { name: "140 / 160 DPI", desc: tr("140 = compact max map; 160 = native 12.3\" sharp widescreen sweet spot.") },
+                    { name: "180 / 200 / 280 DPI", desc: tr("180 = balanced; 200 = +20% space vs stock; 280 = larger text & icons.") }
+                ],
+                note: tr("Active wireless Android Auto reconnects automatically in ~2 seconds to apply the new scale (no reboot needed).")
             };
         }
         if (key === "fast_boot") {
@@ -3410,6 +3434,87 @@ Rectangle {
                                             tr("Updating CarPlay corners..."),
                                             "/api/carplay/corners", "extra=" + modelData.val
                                         );
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        height: 1; color: cDivider
+                    }
+                }
+
+                // Row 2h: Android Auto Display Scale (DPI) (#148)
+                Rectangle {
+                    width: parent.width; height: 126
+                    color: appRoot.helpTopic === "aa_dpi" ? cRailActiveBg : (aaDpiHelpMa.pressed ? cRowPressed : "transparent")
+                    Rectangle { visible: appRoot.helpTopic === "aa_dpi"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                    MouseArea { id: aaDpiHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("aa_dpi") }
+
+                    Row {
+                        anchors.top: parent.top; anchors.topMargin: 14
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        anchors.right: parent.right; anchors.rightMargin: 32
+                        spacing: 14
+
+                        Text {
+                            id: aaDpiTitle
+                            text: tr("Android Auto Display Scale (DPI)")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: 29
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - aaDpiTitle.width - 14
+                            text: aaDpiDesc(aaDpi)
+                            color: aaDpi !== 0 ? cAccent : cTextSub
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: fs(19)
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 16
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Row {
+                        anchors.bottom: parent.bottom; anchors.bottomMargin: 14
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        spacing: 10
+
+                        Repeater {
+                            model: [
+                                { val: 0,   label: tr("Stock"), w: 158 },
+                                { val: 140, label: "140",       w: 132 },
+                                { val: 160, label: "160",       w: 132 },
+                                { val: 180, label: "180",       w: 132 },
+                                { val: 200, label: "200",       w: 132 },
+                                { val: 280, label: "280",       w: 132 }
+                            ]
+                            delegate: Rectangle {
+                                width: modelData.w; height: 48; radius: 10
+                                property bool sel: appRoot.aaDpi === modelData.val
+                                color: sel ? cAccent : (aaDpiMa.pressed ? cBtnPressed : cBtnBg)
+                                border.color: sel ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: parent.sel ? "#FFFFFF" : cText
+                                    font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                    font.pixelSize: fs(21)
+                                    width: parent.width - 16; height: parent.height
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
+                                }
+                                MouseArea {
+                                    id: aaDpiMa; anchors.fill: parent
+                                    onClicked: {
+                                        playBeep();
+                                        runAction(tr("Updating Android Auto scale..."), "/api/carplay/aa-dpi", "extra=" + modelData.val);
                                     }
                                 }
                             }

@@ -1081,6 +1081,7 @@ build_tier12_status_json() {
     sk_swap=false; [ -f "$BASE/swrc_swap" ] && sk_swap=true
     dual_nav=false; [ -f "$BASE/dual_nav" ] && dual_nav=true
     tbt_onboard=false; [ -f "$BASE/tbt_onboard" ] && tbt_onboard=true
+    aa_dpi=$(read_aa_dpi)
     hudshim_active=false
     _mm_pids=$(pidof micommanager_userspace 2>/dev/null || true)
     _mmp=${_mm_pids%% *}
@@ -1231,13 +1232,13 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_el" \
         "$fb_en" "$fb_act" \
         "$ap_en" "$ap_w" \
         "$ota_en" "$ota_w" "$ota_cl" "$ota_last" \
-        "$hudshim_active" "$sk_swap" "$dual_nav" "$tbt_onboard" \
+        "$hudshim_active" "$sk_swap" "$dual_nav" "$tbt_onboard" "$aa_dpi" \
         "$sk_mode" "$sk_wheel" "$sk_map" "$sk_nav" "$sk_media" "$sk_modekey" "$sk_w" "$sk_tg" \
         "$sli_mode" "$sli_w" "$sli_last" \
         "$AH_JSON" \
@@ -2494,6 +2495,111 @@ cmd_tbt_source() {
     esac
 }
 
+parse_aa_dpi_val() {
+    _v=$(printf '%s' "${1:-}" | tr 'A-Z' 'a-z' | tr -d '\r\n ')
+    case "$_v" in
+        0|stock) echo 0; return 0 ;;
+        ''|*[!0-9]*|0*) return 1 ;;
+    esac
+    if [ "$_v" -ge 80 ] && [ "$_v" -le 400 ]; then
+        echo "$_v"
+        return 0
+    fi
+    return 1
+}
+
+read_aa_dpi() {
+    _d=""
+    if [ -r "$BASE/aa_dpi" ]; then
+        read_token "$BASE/aa_dpi" _raw
+        if _d=$(parse_aa_dpi_val "$_raw"); then
+            echo "$_d"
+            return 0
+        fi
+    fi
+    if [ -r "$IAP2_RUN/aa.dpi" ]; then
+        read_token "$IAP2_RUN/aa.dpi" _raw
+        if _d=$(parse_aa_dpi_val "$_raw"); then
+            echo "$_d"
+            return 0
+        fi
+    fi
+    if [ -r "$OM_IAP2_DIR/aa_dpi" ]; then
+        read_token "$OM_IAP2_DIR/aa_dpi" _raw
+        if _d=$(parse_aa_dpi_val "$_raw"); then
+            echo "$_d"
+            return 0
+        fi
+    fi
+    if [ -r "$OM_IAP2_DIR/display.conf" ]; then
+        _raw=$(sed -n 's/^[[:space:]]*aa_dpi=[[:space:]]*//p' "$OM_IAP2_DIR/display.conf" 2>/dev/null | tr -d '\r\n ' | tail -n 1)
+        if _d=$(parse_aa_dpi_val "$_raw"); then
+            echo "$_d"
+            return 0
+        fi
+    fi
+    echo 0
+}
+
+cmd_aa_dpi() {
+    if ! _dpi=$(parse_aa_dpi_val "${IQ_EXTRA:-}"); then
+        printf '{"ok":false,"error":"invalid_dpi","message":"Invalid Android Auto DPI (use 0 or 80..400)."}\n'
+        return
+    fi
+    _prev=$(read_aa_dpi)
+    _has_dc=0
+    if [ -r "$OM_IAP2_DIR/display.conf" ] && grep -q '^[[:space:]]*aa_dpi=' "$OM_IAP2_DIR/display.conf" 2>/dev/null; then
+        _has_dc=1
+    fi
+    if [ "$_dpi" = "0" ]; then
+        if [ "$_has_dc" = "1" ]; then
+            mkdir -p "$BASE" 2>/dev/null || true
+            printf '0\n' > "$BASE/aa_dpi.tmp"
+            chmod 644 "$BASE/aa_dpi.tmp" 2>/dev/null || true
+            chsmack -a '_' "$BASE/aa_dpi.tmp" 2>/dev/null || true
+            mv -f "$BASE/aa_dpi.tmp" "$BASE/aa_dpi"
+            rm -f "$OM_IAP2_DIR/aa_dpi" 2>/dev/null || true
+            if [ -d "$IAP2_RUN" ]; then
+                printf '0\n' > "$IAP2_RUN/aa.dpi.tmp" 2>/dev/null && \
+                    chmod 644 "$IAP2_RUN/aa.dpi.tmp" 2>/dev/null && \
+                    { chsmack -a '*' "$IAP2_RUN/aa.dpi.tmp" 2>/dev/null || true; } && \
+                    mv -f "$IAP2_RUN/aa.dpi.tmp" "$IAP2_RUN/aa.dpi" 2>/dev/null || true
+            fi
+        else
+            rm -f "$BASE/aa_dpi" "$OM_IAP2_DIR/aa_dpi" "$IAP2_RUN/aa.dpi" 2>/dev/null || true
+        fi
+    else
+        mkdir -p "$BASE" 2>/dev/null || true
+        printf '%s\n' "$_dpi" > "$BASE/aa_dpi.tmp"
+        chmod 644 "$BASE/aa_dpi.tmp" 2>/dev/null || true
+        chsmack -a '_' "$BASE/aa_dpi.tmp" 2>/dev/null || true
+        mv -f "$BASE/aa_dpi.tmp" "$BASE/aa_dpi"
+        if [ -d "$OM_IAP2_DIR" ]; then
+            printf '%s\n' "$_dpi" > "$OM_IAP2_DIR/aa_dpi.tmp" 2>/dev/null && \
+                chmod 644 "$OM_IAP2_DIR/aa_dpi.tmp" 2>/dev/null && \
+                { chsmack -a '*' "$OM_IAP2_DIR/aa_dpi.tmp" 2>/dev/null || true; } && \
+                mv -f "$OM_IAP2_DIR/aa_dpi.tmp" "$OM_IAP2_DIR/aa_dpi" 2>/dev/null || true
+        fi
+        if [ -d "$IAP2_RUN" ]; then
+            printf '%s\n' "$_dpi" > "$IAP2_RUN/aa.dpi.tmp" 2>/dev/null && \
+                chmod 644 "$IAP2_RUN/aa.dpi.tmp" 2>/dev/null && \
+                { chsmack -a '*' "$IAP2_RUN/aa.dpi.tmp" 2>/dev/null || true; } && \
+                mv -f "$IAP2_RUN/aa.dpi.tmp" "$IAP2_RUN/aa.dpi" 2>/dev/null || true
+        fi
+    fi
+    if [ "$_dpi" != "$_prev" ] && [ -d "$IAP2_RUN" ]; then
+        : > "$IAP2_RUN/aa.reconn" 2>/dev/null || true
+        chmod 644 "$IAP2_RUN/aa.reconn" 2>/dev/null || true
+        chsmack -a '*' "$IAP2_RUN/aa.reconn" 2>/dev/null || true
+    fi
+    sync 2>/dev/null || true
+    if [ "$_dpi" = "0" ]; then
+        printf '{"ok":true,"aa_dpi":0,"message":"%s"}\n' "$(msg aa_dpi_stock)"
+    else
+        printf '{"ok":true,"aa_dpi":%d,"message":"%s"}\n' "$_dpi" "$(msg aa_dpi_set "$_dpi")"
+    fi
+}
+
 cmd_sli_mode() {
     _h=$(helper_path ioniq-sli.sh)
     _m=${IQ_EXTRA:-off}
@@ -3735,6 +3841,7 @@ run_mock() {
         swrc_swap)         cmd_swrc_swap ;;
         dual_nav)          cmd_dual_nav ;;
         tbt_source)        cmd_tbt_source ;;
+        aa_dpi)            cmd_aa_dpi ;;
         sli_mode)          cmd_sli_mode ;;
         sli_trigger)       cmd_sli_trigger ;;
         autoheat_set)      cmd_autoheat_set ;;
@@ -5297,6 +5404,7 @@ case "$ACTION" in
     swrc_swap)             cmd_swrc_swap ;;
     dual_nav)              cmd_dual_nav ;;
     tbt_source)            cmd_tbt_source ;;
+    aa_dpi)                cmd_aa_dpi ;;
     sli_mode)              cmd_sli_mode ;;
     sli_trigger)           cmd_sli_trigger ;;
     autoheat_set)          cmd_autoheat_set ;;

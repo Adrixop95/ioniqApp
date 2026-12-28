@@ -265,3 +265,5 @@ mediakey_script=MEDIA tuşu -> Özel star.sh betiğini çalıştır.
 mediakey_off=MEDIA tuşu -> Fabrika @BRAND@ işlevi.
 modekey_carplay_home=Direksiyon MODE -> CarPlay Ana Ekran / Uygulamalar aç.
 modekey_carplay_nowplaying=Direksiyon MODE -> CarPlay Şimdi Çalınan aç.
+aa_dpi_stock=Android Auto ölçeği fabrikaya (240 DPI) sıfırlandı.
+aa_dpi_set=Android Auto ölçeği %s DPI olarak ayarlandı.

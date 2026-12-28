@@ -265,3 +265,5 @@ mediakey_script=MEDIA button -> run custom star.sh script.
 mediakey_off=MEDIA button -> stock @BRAND@ behavior.
 modekey_carplay_home=Wheel MODE -> open CarPlay Home / Apps.
 modekey_carplay_nowplaying=Wheel MODE -> open CarPlay Now Playing.
+aa_dpi_stock=Android Auto scale reset to stock (240 DPI).
+aa_dpi_set=Android Auto scale set to %s DPI.

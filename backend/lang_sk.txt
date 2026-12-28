@@ -265,3 +265,5 @@ mediakey_script=Tlačidlo MEDIA -> spustiť vlastný skript star.sh.
 mediakey_off=Tlačidlo MEDIA -> továrenské nastavenie (@BRAND@).
 modekey_carplay_home=MODE na volante -> otvoriť Domov / Aplikácie CarPlay.
 modekey_carplay_nowplaying=MODE na volante -> otvoriť Práve hrá v CarPlay.
+aa_dpi_stock=Mierka Android Auto obnovená na továrenskú (240 DPI).
+aa_dpi_set=Mierka Android Auto nastavená na %s DPI.

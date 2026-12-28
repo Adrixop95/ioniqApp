@@ -4,6 +4,31 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.43] — 2026-12-28 — Android Auto Display Scale (DPI) Selector (`addioCable#148`)
+
+- **Android Auto Display Scale (DPI) Selector (`addioCable#148`):**
+  - New **Android Auto Display Scale (DPI)** card under **CarPlay & SSH** lets you adjust how much map and Coolwalk card space Android Auto shows on the 12.3" `1920×720` widescreen with 6 one-tap presets:
+    - **Stock (`240 DPI`)** — Hyundai/Kia factory density
+    - **`140`** — Compact (maximum map & split cards)
+    - **`160`** — Native 12.3" (sharp widescreen sweet spot)
+    - **`180`** — Balanced (roomier map & comfortable tap targets)
+    - **`200`** — Medium (+20% space vs stock)
+    - **`280`** — Large (bigger text & icons)
+  - Custom DPI values configured via USB / `display.conf` (`80..400`) are displayed automatically (`Custom: <N> DPI`), and active wireless Android Auto reconnects automatically in ~2 seconds to apply the new scale with no reboot required.
+- **Full 9-language support:** Controls, presets, Option Guide, and confirmation toasts translated across all 9 languages (`de, en, es, fr, it, pl, sk, sv, tr`).
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniqappd.c`, `backend/ioniqapp-ctl.sh`, `systemd/ioniqapp-boot.sh`, `backend/collect_logs.sh`, `tests/aa-dpi.sh`:
+  - Adds `POST /api/carplay/aa-dpi` (`cmd_aa_dpi`, validates `0` / `stock` or `80..400`), persists `$BASE/aa_dpi` (`0644`, Smack `_`), mirrors to `/rw_data/om/iap2/aa_dpi` and `/run/iap2bt/aa.dpi` (`0644`, Smack `*`), writes an explicit `0` override when resetting to Stock over a `display.conf` `aa_dpi=` entry, and touches `/run/iap2bt/aa.reconn` whenever the effective DPI changes so `libaawireless.so` cleanly bounces wireless Android Auto live.
+  - Exposes `"aa_dpi": <int>` in `/api/status` (falling back through `$BASE/aa_dpi` -> `/run/iap2bt/aa.dpi` -> `/rw_data/om/iap2/aa_dpi` -> `display.conf`), mirrors `$BASE/aa_dpi` at early boot in `systemd/ioniqapp-boot.sh`, records `aa_dpi` in `collect_logs.sh`, and adds comprehensive regression coverage in `tests/aa-dpi.sh`.
+- `ui/IoniqControlApp.qml`, `ui/lang_*.js`, `backend/lang_*.txt`:
+  - Adds the 6-preset **Android Auto Display Scale (DPI)** card (`Row 2h`) inside `CarPlay & SSH`, Option Guide (`aa_dpi`), and 9-language translations (`758` UI / `268` backend keys, strict ES5 Qt 5.4 QML).
+</details>
+
+---
+
 ## [v2.8.42] — 2026-12-28 — Independent `MAP`, `NAV` & `MEDIA` Console Buttons, CarPlay Home / Apple Music / Now Playing Shortcuts & Fixed Climate Screen (`#81`)
 
 - **Fixed `MAP` (and CarPlay shortcuts) bouncing back to Hyundai Home when already inside CarPlay (`#81`):**

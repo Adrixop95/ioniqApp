@@ -265,3 +265,5 @@ mediakey_script=Botón MEDIA -> ejecutar script star.sh.
 mediakey_off=Botón MEDIA -> función de fábrica (@BRAND@).
 modekey_carplay_home=MODE volante -> abrir Inicio / Apps de CarPlay.
 modekey_carplay_nowplaying=MODE volante -> abrir En reproducción de CarPlay.
+aa_dpi_stock=Escala de Android Auto restablecida a fábrica (240 DPI).
+aa_dpi_set=Escala de Android Auto ajustada a %s DPI.

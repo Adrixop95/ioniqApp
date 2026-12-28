@@ -738,5 +738,19 @@ var strings = {
     "Opens Apple Music directly in CarPlay": "CarPlay'de doğrudan Apple Music uygulamasını açar",
     "Opens CarPlay directly to Now Playing": "CarPlay'i doğrudan Şimdi Çalınan ekranında açar",
     "Opens CarPlay directly to the Home / App Grid": "CarPlay'i doğrudan Ana Ekran / Uygulama Izgarasında açar",
-    "Works with remapped buttons set to App, CarPlay / AA, or Climate. Pressing again returns to Home (or back to CarPlay / AA from Climate). CarPlay sub-page shortcuts stay inside CarPlay so you can switch apps directly.": "App, CarPlay / AA veya Klima atanan tuşlarla çalışır. Tekrar basmak Ana Ekrana (veya Klimadan CarPlay / AA'ya) döner. CarPlay alt ekran kısayolları doğrudan uygulama değiştirebilmeniz için CarPlay içinde kalır."
+    "Works with remapped buttons set to App, CarPlay / AA, or Climate. Pressing again returns to Home (or back to CarPlay / AA from Climate). CarPlay sub-page shortcuts stay inside CarPlay so you can switch apps directly.": "App, CarPlay / AA veya Klima atanan tuşlarla çalışır. Tekrar basmak Ana Ekrana (veya Klimadan CarPlay / AA'ya) döner. CarPlay alt ekran kısayolları doğrudan uygulama değiştirebilmeniz için CarPlay içinde kalır.",
+    "140 = compact max map; 160 = native 12.3\" sharp widescreen sweet spot.": "140 = kompakt maks. harita; 160 = doğal 12,3\" keskin geniş ekran dengesi.",
+    "140 DPI — Compact (max map & split cards)": "140 DPI — Kompakt (maks. harita ve kartlar)",
+    "160 DPI — Native 12.3\" (sharp widescreen sweet spot)": "160 DPI — Doğal 12,3\" (keskin geniş ekran dengesi)",
+    "180 = balanced; 200 = +20% space vs stock; 280 = larger text & icons.": "180 = dengeli; 200 = fabrikaya göre +20 % alan; 280 = daha büyük metin ve simgeler.",
+    "180 DPI — Balanced (roomier map & easy tap targets)": "180 DPI — Dengeli (geniş harita ve rahat düğmeler)",
+    "200 DPI — Medium (+20% space vs stock)": "200 DPI — Orta (fabrikaya göre +20 % alan)",
+    "280 DPI — Large (bigger text & icons)": "280 DPI — Büyük (daha büyük metin ve simgeler)",
+    "Active wireless Android Auto reconnects automatically in ~2 seconds to apply the new scale (no reboot needed).": "Etkin kablosuz Android Auto yeni ölçeği uygulamak için ~2 saniye içinde otomatik yeniden bağlanır (yeniden başlatma gerekmez).",
+    "Android Auto Display Scale (DPI)": "Android Auto Ekran Ölçeği (DPI)",
+    "Changes the logical density reported to Android Auto on the 12.3\" 1920x720 widescreen. Lower DPI shows more map area and Coolwalk cards; higher DPI enlarges text and buttons.": "12,3\" 1920x720 geniş ekranda Android Auto'ya bildirilen mantıksal yoğunluğu değiştirir. Düşük DPI daha fazla harita ve Coolwalk kartı gösterir; yüksek DPI metin ve düğmeleri büyütür.",
+    "Custom: %1 DPI": "Özel: %1 DPI",
+    "Hyundai/Kia factory 240 DPI density.": "Hyundai/Kia fabrika 240 DPI yoğunluğu.",
+    "Stock (240 DPI — Hyundai/Kia default)": "Fabrika (240 DPI — Hyundai/Kia varsayılanı)",
+    "Updating Android Auto scale...": "Android Auto ölçeği güncelleniyor..."
 };

@@ -265,3 +265,5 @@ mediakey_script=Przycisk MEDIA -> uruchom skrypt star.sh.
 mediakey_off=Przycisk MEDIA -> fabryczne działanie (@BRAND@).
 modekey_carplay_home=MODE kierownicy -> otwórz Ekran główny / Aplikacje CarPlay.
 modekey_carplay_nowplaying=MODE kierownicy -> otwórz Odtwarzane w CarPlay.
+aa_dpi_stock=Skala Android Auto przywrócona do fabrycznej (240 DPI).
+aa_dpi_set=Skala Android Auto ustawiona na %s DPI.

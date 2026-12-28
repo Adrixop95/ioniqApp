@@ -265,3 +265,5 @@ mediakey_script=Touche MEDIA -> lancer le script star.sh.
 mediakey_off=Touche MEDIA -> comportement d'origine (@BRAND@).
 modekey_carplay_home=MODE volant -> ouvrir Accueil / Apps CarPlay.
 modekey_carplay_nowplaying=MODE volant -> ouvrir À l'écoute CarPlay.
+aa_dpi_stock=Échelle Android Auto réinitialisée d'origine (240 DPI).
+aa_dpi_set=Échelle Android Auto réglée sur %s DPI.

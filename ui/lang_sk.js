@@ -738,5 +738,19 @@ var strings = {
     "Opens Apple Music directly in CarPlay": "Otvorí Apple Music priamo v CarPlay",
     "Opens CarPlay directly to Now Playing": "Otvorí CarPlay priamo na obrazovke Práve hrá",
     "Opens CarPlay directly to the Home / App Grid": "Otvorí CarPlay priamo na obrazovke Domov / Aplikácie",
-    "Works with remapped buttons set to App, CarPlay / AA, or Climate. Pressing again returns to Home (or back to CarPlay / AA from Climate). CarPlay sub-page shortcuts stay inside CarPlay so you can switch apps directly.": "Funguje pri tlačidlách nastavených na App, CarPlay / AA alebo Klímu. Opätovné stlačenie vráti Domov (alebo späť do CarPlay / AA z Klímy). Skratky podstránok CarPlay zostávajú v CarPlay, aby ste mohli priamo prepínať aplikácie."
+    "Works with remapped buttons set to App, CarPlay / AA, or Climate. Pressing again returns to Home (or back to CarPlay / AA from Climate). CarPlay sub-page shortcuts stay inside CarPlay so you can switch apps directly.": "Funguje pri tlačidlách nastavených na App, CarPlay / AA alebo Klímu. Opätovné stlačenie vráti Domov (alebo späť do CarPlay / AA z Klímy). Skratky podstránok CarPlay zostávajú v CarPlay, aby ste mohli priamo prepínať aplikácie.",
+    "140 = compact max map; 160 = native 12.3\" sharp widescreen sweet spot.": "140 = kompaktná max. mapa; 160 = natívny 12,3\" širokouhlý ideál.",
+    "140 DPI — Compact (max map & split cards)": "140 DPI — Kompaktné (max. mapa a karty)",
+    "160 DPI — Native 12.3\" (sharp widescreen sweet spot)": "160 DPI — Natívne 12,3\" (ostrý širokouhlý ideál)",
+    "180 = balanced; 200 = +20% space vs stock; 280 = larger text & icons.": "180 = vyvážené; 200 = +20 % miesta oproti sérii; 280 = väčší text a ikony.",
+    "180 DPI — Balanced (roomier map & easy tap targets)": "180 DPI — Vyvážené (viac mapy a pohodlné tlačidlá)",
+    "200 DPI — Medium (+20% space vs stock)": "200 DPI — Stredné (+20 % miesta oproti sérii)",
+    "280 DPI — Large (bigger text & icons)": "280 DPI — Veľké (väčší text a ikony)",
+    "Active wireless Android Auto reconnects automatically in ~2 seconds to apply the new scale (no reboot needed).": "Aktívne bezdrôtové Android Auto sa automaticky znova pripojí za ~2 sekundy na použitie novej mierky (bez reštartu).",
+    "Android Auto Display Scale (DPI)": "Mierka displeja Android Auto (DPI)",
+    "Changes the logical density reported to Android Auto on the 12.3\" 1920x720 widescreen. Lower DPI shows more map area and Coolwalk cards; higher DPI enlarges text and buttons.": "Mení logickú hustotu pre Android Auto na 12,3\" 1920x720 displeji. Nižšie DPI zobrazí viac mapy a kariet Coolwalk; vyššie DPI zväčší text a tlačidlá.",
+    "Custom: %1 DPI": "Vlastné: %1 DPI",
+    "Hyundai/Kia factory 240 DPI density.": "Továrenská hustota Hyundai/Kia 240 DPI.",
+    "Stock (240 DPI — Hyundai/Kia default)": "Továrenské (240 DPI — predvolené Hyundai/Kia)",
+    "Updating Android Auto scale...": "Aktualizuje sa mierka Android Auto..."
 };

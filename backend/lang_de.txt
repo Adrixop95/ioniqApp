@@ -265,3 +265,5 @@ mediakey_script=MEDIA-Taste -> eigenes star.sh-Skript ausführen.
 mediakey_off=MEDIA-Taste -> Werkseinstellung (@BRAND@).
 modekey_carplay_home=Lenkrad-MODE -> CarPlay Startseite / Apps öffnen.
 modekey_carplay_nowplaying=Lenkrad-MODE -> CarPlay Aktuelle Wiedergabe öffnen.
+aa_dpi_stock=Android Auto Skalierung auf Werkseinstellung (240 DPI) zurückgesetzt.
+aa_dpi_set=Android Auto Skalierung auf %s DPI gesetzt.
