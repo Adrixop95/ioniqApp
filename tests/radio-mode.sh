@@ -41,6 +41,19 @@ case "$(ctl carplay_radio loud)" in *'"error":"invalid_radio"'*) ;; *) fail "inv
 if [ "$(id -u)" != 0 ]; then
     chmod 555 "$O"
     case "$(ctl carplay_radio all)" in *'"ok":false'*) ;; *) fail "ok although nothing was saved" ;; esac
+    case "$(ctl carplay_radio off)" in *'"ok":true,"radio_mode":"off"'*) ;; *) fail "off when it was off already" ;; esac
     chmod 755 "$O"
+    # full control that cannot be switched off must not be shown as off, and nothing is restarted for it
+    ctl carplay_radio all > /dev/null; : > "$tmp/calls"
+    chmod 555 "$O"
+    r=$(ctl carplay_radio off)
+    case "$r" in *'"ok":false,"error":"save_failed","message":"N'*) ;; *) fail "off although the file is still there: $r" ;; esac
+    status all true
+    [ ! -s "$tmp/calls" ] || fail "restarted after a failed change"
+    chmod 755 "$O"
+    case "$(ctl carplay_radio off)" in *'"ok":true,"radio_mode":"off"'*) ;; *) fail "off, writable again" ;; esac
+    [ ! -e "$O/vs_radio" ] || fail "off keeps the file, writable again"
+    status off true
+    [ "$(cat "$tmp/calls")" = vs-start ] || fail "addioCable was not told, writable again"
 fi
 echo "radio-mode: ok"

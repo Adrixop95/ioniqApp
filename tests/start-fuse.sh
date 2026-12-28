@@ -7,11 +7,11 @@ SRC=${1:-backend/ioniqapp-ctl.sh}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
-for f in reset_trial_if_untripped start_is_stopped strip_ws_var read_token cmd_carplay_autostart_on; do
+for f in gone keep save_failed reset_trial_if_untripped start_is_stopped strip_ws_var read_token cmd_carplay_autostart_on; do
     FN="$f" awk 'index($0, ENVIRON["FN"] "() {") == 1 {f=1} f {print} f && /^\}/ {exit}' "$SRC"
 done | sed "s#/rw_data/om#$tmp/om#g" > "$tmp/fn.sh"
 grep "^_IQ_[A-Z]*=" "$SRC" >> "$tmp/fn.sh"
-IAP2_RUN=$tmp; D=$tmp/om/iap2; mkdir -p "$D"; : > "$D/iap2_bridge.sh"; chmod +x "$D/iap2_bridge.sh"
+BASE=$tmp; IAP2_RUN=$tmp; D=$tmp/om/iap2; mkdir -p "$D"; : > "$D/iap2_bridge.sh"; chmod +x "$D/iap2_bridge.sh"
 starting=1; bridge_starting() { return $starting; }
 ensure_carplay_service_enabled() { :; }; msg() { echo "$1"; }; log() { :; }; chsmack() { :; }; sync() { :; }
 . "$tmp/fn.sh"

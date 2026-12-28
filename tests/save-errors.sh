@@ -3,11 +3,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
-trap 'chmod 755 "$tmp/base" 2>/dev/null; rm -rf "$tmp"' EXIT
+trap 'chmod 755 "$tmp/base" "$tmp/om/iap2" 2>/dev/null; rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
 CTL=${1:-backend/ioniqapp-ctl.sh}
 mkdir -p "$tmp/base/bin" "$tmp/base/logs" "$tmp/run" "$tmp/om/iap2" "$tmp/bin"
-cp backend/*.sh backend/lang_*.txt "$tmp/base/bin/"; cp "$CTL" "$tmp/base/bin/ioniqapp-ctl.sh"
+cp backend/*.sh backend/lang_*.txt "$tmp/base/bin/"; sed "s|/rw_data/om|$tmp/om|g" "$CTL" > "$tmp/base/bin/ioniqapp-ctl.sh"
 for c in systemctl mount umount setsid nohup chsmack; do printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/$c"; chmod +x "$tmp/bin/$c"; done
 PATH=$tmp/bin:$PATH; export PATH
 unset IONIQAPP_MOCK
@@ -52,6 +52,82 @@ if [ "$(id -u)" != 0 ]; then      # root writes everywhere
     done
     chmod 755 "$tmp/base"
 fi
+# Off, and the other choices that remove or replace a file. Each line: the file, what makes it, the action, the reply when it worked.
+B=$tmp/base; O=$tmp/om/iap2; echo x > "$O/vspi.bplist"; : > "$O/iap2_bridge.sh"; chmod +x "$O/iap2_bridge.sh"
+sw() { grep -v '^#' <<'EOF'
+fast_boot fastboot_disable
+skip_confirm confirm_disable
+auto_projection autoproj_disable
+ota_block ota_disable
+starkey_mode starkey_mode off
+wheelkey_mode wheelkey_mode off
+mapkey_mode mapkey_mode off
+navkey_mode navkey_mode off
+mediakey_mode mediakey_mode off
+modekey_mode modekey_mode off
+star_toggle starkey_toggle off
+swrc_swap swrc_swap off
+dual_nav dual_nav off
+tbt_onboard tbt_source phone
+aa_dpi aa_dpi 0
+auto_precond precond_auto off
+sli_mode sli_mode off
+faw_off faw_set off
+no_statusbar statusbar_enable
+no_evpanel evpanel_enable
+ssh_enabled ssh_disable
+fuelpanel_slot fuelpanel_slot off
+drives.csv drives_clear
+iap2/vs_listen carplay_ultra off
+iap2/vs_cmd carplay_ultra read
+iap2/vs_classic carplay_ultra_style apps
+iap2/vs_apps carplay_ultra_style classic
+iap2/dock.conf carplay_dock auto
+iap2/corners.conf carplay_corners rounded
+iap2/autostart carplay_autostart_off
+iap2/nohudshim carplay_hudshim_on
+iap2/no_aa_ev carplay_ev pack=auto
+EOF
+}
+sw > "$tmp/sw"
+while read -r f a x; do
+    case "$f" in iap2/*) f=$O/${f#iap2/} ;; *) f=$B/$f ;; esac
+    # something that rm -f cannot remove; the folder itself can be written, so only the handler can notice
+    rm -f "$f"; mkdir "$f"; : > "$f/x"; echo all > "$tmp/run/vs-cmd"
+    r=$(ctl "$a" "$x")
+    case "$r" in *'"ok":true'*) fail "$a $x: ok, but $f is still there" ;; *'"error":"save_failed","message":"N'*) ;; *) fail "$a $x, not removed: $r" ;; esac
+    case "$a $x" in 'carplay_ultra off'|'carplay_ultra read') [ ! -e "$tmp/run/vs-cmd" ] || fail "$a $x: commands still go to the car" ;; esac
+    rm -r "$f"
+    echo 1 > "$f"
+    for n in 'there' 'not there'; do
+        r=$(ctl "$a" "$x")
+        case "$r" in *'"ok":true'*) ;; *) fail "$a $x, file $n: $r" ;; esac
+        [ ! -e "$f" ] || fail "$a $x keeps $f"
+    done
+done < "$tmp/sw"
+# these write a file next to the ones of the base folder
+printf '# mine\nfoo=1\n' > "$O/extra.conf"
+if [ "$(id -u)" != 0 ]; then
+    : > "$O/vs_classic"; rm -f "$O/vs_apps" "$tmp/run/hudshim.off"
+    chmod 555 "$O"
+    for a in carplay_mode=aa carplay_ultra=all carplay_ultra_style=apps carplay_dock=side carplay_dock=bottom carplay_corners=square \
+        carplay_autostart_on= carplay_hudshim_off= carplay_ev=plug=ccs1 carplay_ev=pack=off; do
+        r=$(ctl "${a%%=*}" "${a#*=}")
+        case "$r" in *'"error":"save_failed","message":"N'*) ;; *) fail "$a, not writable: $r" ;; esac
+    done
+    chmod 755 "$O"
+    [ -e "$O/vs_classic" ] && [ ! -e "$O/vs_apps" ] || fail "the style of before is lost"
+    [ -e "$tmp/run/hudshim.off" ] || fail "the key filter does not stop at once"
+fi
+grep -q '^foo=1$' "$O/extra.conf" || fail "the driver's extra.conf is damaged"
+for a in carplay_mode=aa carplay_ultra=all carplay_ultra_style=apps carplay_dock=side carplay_corners=square carplay_autostart_on= carplay_hudshim_off= carplay_ev=pack=off; do
+    r=$(ctl "${a%%=*}" "${a#*=}")
+    case "$r" in *'"ok":true'*) ;; *) fail "$a, writable again: $r" ;; esac
+done
+[ "$(cat "$O/vs_cmd" "$O/dock.conf" "$O/corners.conf" "$O/autostart" "$O/nohudshim" | tr '\n' ' ')" = 'all stock masks=1 viewarea=1 1 1 ' ] || fail "what was saved"
+[ -f "$O/vs_apps" ] && [ ! -e "$O/vs_classic" ] && [ -f "$O/vs_listen" ] && [ -f "$O/no_aa_ev" ] && grep -q '^foo=1$' "$O/extra.conf" && grep -q '^ev=0$' "$O/extra.conf" || fail "what was saved, 2"
+[ -z "$(find "$O" "$B" -name '*.tmp.*')" ] || fail "temporary files left behind"
+
 # a full disk: the file can be made, but not written
 awk '/^can_save\(\) \{/ {f=1} f {print} f && /^\}/ {exit}' "$CTL" > "$tmp/fn.sh"
 (. "$tmp/fn.sh"; BASE=$tmp/base; can_save) || fail "can_save on a normal storage"
