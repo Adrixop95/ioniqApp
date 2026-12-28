@@ -99,6 +99,7 @@ Rectangle {
     // Live state populated from GET /api/status
     property bool cpInstalled: false
     property bool cpAutostart: false
+    property bool cpStartStopped: false     // on, but addioCable gave up after failed starts
     property bool cpShimLoaded: true
     property bool cpIap2bt: false
     property bool cpApActive: false
@@ -731,7 +732,8 @@ Rectangle {
             }
             if (d.carplay) {
                 cpInstalled = !!d.carplay.installed;
-                cpAutostart = !!d.carplay.autostart;
+                cpAutostart = !!d.carplay.autostart && !d.carplay.start_stopped;
+                cpStartStopped = !!d.carplay.start_stopped;
                 cpShimLoaded = (d.carplay.shim_loaded !== false);
                 cpIap2bt = !!d.carplay.iap2bt_running;
                 cpApActive = !!d.carplay.ap_active;
@@ -2791,10 +2793,11 @@ Rectangle {
                             height: 40; verticalAlignment: Text.AlignVCenter
                         }
                         Text {
-                            text: cpShimLoaded
+                            text: cpStartStopped ? tr("Stopped after several failed starts — switch on to try again")
+                                  : cpShimLoaded
                                   ? tr("AAC audio shim loaded — switch CarPlay & Wi-Fi/SSH without reboot")
                                   : tr("Booted without AAC shim: enable and reboot once for wireless audio")
-                            color: cpShimLoaded ? cTextSub : cWarn
+                            color: cpShimLoaded && !cpStartStopped ? cTextSub : cWarn
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: fs(21)
                             height: 32; verticalAlignment: Text.AlignVCenter

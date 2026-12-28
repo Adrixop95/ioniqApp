@@ -363,6 +363,7 @@ var strings = {
     "Off — stock Split-Screen cards": "Wył. — fabryczne karty podzielonego ekranu",
     "Off — trigger battery heating without setting a nav charger": "Wył. — uruchom grzanie baterii bez ładowarki w nawigacji",
     "Off|ev": "Wył.",
+    "Stopped after several failed starts — switch on to try again": "Zatrzymane po kilku nieudanych startach — włącz, aby spróbować ponownie",
     "On Ignition": "Po zapłonie",
     "Open CarPlay": "Otwórz CarPlay",
     "Opens %1": "Otwiera %1",

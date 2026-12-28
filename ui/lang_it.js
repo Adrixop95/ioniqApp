@@ -363,6 +363,7 @@ var strings = {
     "Off — stock Split-Screen cards": "Disattivata — schede Split Screen originali",
     "Off — trigger battery heating without setting a nav charger": "Spento — avvia riscaldamento batteria senza destinazione navigatore",
     "Off|ev": "Off",
+    "Stopped after several failed starts — switch on to try again": "Fermato dopo vari avvii falliti — attiva per riprovare",
     "On Ignition": "All'avvio",
     "Open CarPlay": "Apri CarPlay",
     "Opens %1": "Apre %1",

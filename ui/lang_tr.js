@@ -363,6 +363,7 @@ var strings = {
     "Off — stock Split-Screen cards": "Kapalı — fabrika Bölünmüş Ekran kartları",
     "Off — trigger battery heating without setting a nav charger": "Kapalı — navigasyonda şarj istasyonu seçmeden batarya ısıtmayı başlat",
     "Off|ev": "Kapalı",
+    "Stopped after several failed starts — switch on to try again": "Birkaç başarısız başlatmadan sonra durdu — yeniden denemek için açın",
     "On Ignition": "Kontakta",
     "Open CarPlay": "CarPlay'i Aç",
     "Opens %1": "%1'ü açar",
