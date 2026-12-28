@@ -797,5 +797,16 @@ var strings = {
     "Next Stop": "Nästa stopp",
     "Updating Split-Screen view...": "Uppdaterar delad skärmvy...",
     "Upper display (Power / Consumption / Next Stop)": "Övre vy (Effekt / Förbrukning / Nästa stopp)",
-    "Choose the top section of the Split-Screen EV Dashboard, including live Next Stop ETA from CarPlay / Android Auto and the Just-in-Time Battery Preconditioning advisor. You can also tap the top of the panel to cycle views anytime.": "Väljer övre delen av EV-panelen, inklusive ankomsttid från CarPlay / Android Auto och rådgivare för batteriförvärmning i rätt tid. Du kan även trycka överst på panelen när som helst."
+    "Choose the top section of the Split-Screen EV Dashboard, including live Next Stop ETA from CarPlay / Android Auto and the Just-in-Time Battery Preconditioning advisor. You can also tap the top of the panel to cycle views anytime.": "Väljer övre delen av EV-panelen, inklusive ankomsttid från CarPlay / Android Auto och rådgivare för batteriförvärmning i rätt tid. Du kan även trycka överst på panelen när som helst.",
+    "Forward Attention Warning (FAW)": "Uppmärksamhetsvarning (FAW)",
+    "Auto-disabled on ignition (last: %1)": "Avstängd vid tändning (senast: %1)",
+    "Off — stock driver attention camera warning on startup": "Av — fabriksinställd kameravarning vid start",
+    "Disabling Forward Attention Warning...": "Stänger av uppmärksamhetsvarning...",
+    "Updating Forward Attention Warning...": "Uppdaterar uppmärksamhetsvarning...",
+    "Attention warning": "Uppmärksamhetsvarning",
+    "Auto-off": "Auto-av",
+    "Automatically disables the steering-column camera Forward Attention Warning (driver gaze alert) once after each ignition start — without overriding manual re-enabling later in the drive.": "Stänger automatiskt av kamerabaserad uppmärksamhetsvarning (blickövervakning på rattstången) en gång efter varje tändningsstart — utan att ändra om du slår på den manuellt under körningen.",
+    "Uses the head unit's native AppSetup Driver Attention setting (and vehicle-matched CAN fallback before first reboot) once per ignition cycle. Safely skipped on cars without an attention camera.": "Använder huvudenhetens inbyggda AppSetup-inställning (och modellanpassad CAN-reserv före första omstarten) en gång per tändningscykel. Hoppas säkert över på bilar utan kamera.",
+    "Leaves factory Forward Attention Warning enabled on startup.": "Lämnar fabriksinställd uppmärksamhetsvarning aktiverad vid start.",
+    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Tryck på Test i READY-läge för att kontrollera att den stängs av direkt (starta om en gång efter aktivering för inbyggd AppSetup-avstängning vid varje kallstart)."
 };

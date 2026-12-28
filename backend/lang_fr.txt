@@ -275,3 +275,7 @@ evpanel_hero_invalid=Mode d'affichage supérieur non valide pour le panneau VE.
 evpanel_hero_power=Affichage supérieur du panneau VE réglé sur Puissance instantanée.
 evpanel_hero_consumption=Affichage supérieur du panneau VE réglé sur Consommation.
 evpanel_hero_nextstop=Affichage supérieur du panneau VE réglé sur Prochain arrêt et préconditionnement.
+faw_on=Désactivation automatique de l'alerte d'attention (FAW) activée (une fois par démarrage).
+faw_off=Désactivation automatique de l'alerte d'attention (FAW) désactivée (comportement d'origine).
+faw_invalid=Réglage non valide pour l'alerte d'attention (FAW).
+faw_sent=Commande de désactivation de l'alerte d'attention (FAW) envoyée.

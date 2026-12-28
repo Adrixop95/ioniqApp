@@ -275,3 +275,7 @@ evpanel_hero_invalid=Nieprawidłowy tryb górnego widoku panelu EV.
 evpanel_hero_power=Górny widok panelu EV ustawiony na Bieżąca moc.
 evpanel_hero_consumption=Górny widok panelu EV ustawiony na Zużycie.
 evpanel_hero_nextstop=Górny widok panelu EV ustawiony na Następny przystanek i podgrzewanie.
+faw_on=Automatyczne wyłączanie ostrzeżenia uwagi kierowcy (FAW) włączone (raz przy każdym zapłonie).
+faw_off=Automatyczne wyłączanie ostrzeżenia uwagi kierowcy (FAW) wyłączone (ustawienie fabryczne).
+faw_invalid=Nieprawidłowe ustawienie ostrzeżenia uwagi kierowcy (FAW).
+faw_sent=Wysłano polecenie wyłączenia ostrzeżenia uwagi kierowcy (FAW).

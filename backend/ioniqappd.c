@@ -951,6 +951,10 @@ static void handle_client(int cfd) {
         action = "sli_mode";
     } else if (strcmp(path, "/api/sli/trigger") == 0) {
         action = "sli_trigger";
+    } else if (strcmp(path, "/api/faw/set") == 0) {
+        action = "faw_set";
+    } else if (strcmp(path, "/api/faw/trigger") == 0) {
+        action = "faw_trigger";
     } else if (strcmp(path, "/api/autoheat/set") == 0) {
         action = "autoheat_set";
     } else if (strcmp(path, "/api/autoheat/trigger") == 0) {

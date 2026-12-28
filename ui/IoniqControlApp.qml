@@ -162,6 +162,8 @@ Rectangle {
     property string sliMode: "off"
     property bool sliWatcher: false
     property string sliLastEvent: "none"
+    property bool fawEnabled: false
+    property string fawLastEvent: "none"
     property bool ahEnabled: false
     property bool ahWatcher: false
     property string ahDrv: "off"
@@ -659,6 +661,10 @@ Rectangle {
                 sliMode = d.sli.mode || "off";
                 sliWatcher = !!d.sli.watcher;
                 sliLastEvent = d.sli.last_event || "none";
+            }
+            if (d.faw) {
+                fawEnabled = !!d.faw.enabled;
+                fawLastEvent = d.faw.last_event || "none";
             }
             if (d.autoheat) {
                 ahEnabled = !!d.autoheat.enabled;
@@ -2165,6 +2171,17 @@ Rectangle {
                     { name: tr("CAN"), desc: tr("Sends direct CAN + OEM ISLA mode frames automatically on ignition.") }
                 ],
                 note: tr("Tap Test while the car is in READY mode to verify which method works best on your model year.")
+            };
+        }
+        if (key === "faw") {
+            return {
+                title: tr("Forward Attention Warning (FAW)"),
+                summary: tr("Automatically disables the steering-column camera Forward Attention Warning (driver gaze alert) once after each ignition start — without overriding manual re-enabling later in the drive."),
+                options: [
+                    { name: tr("Enabled"), desc: tr("Uses the head unit's native AppSetup Driver Attention setting (and vehicle-matched CAN fallback before first reboot) once per ignition cycle. Safely skipped on cars without an attention camera.") },
+                    { name: tr("Disabled"), desc: tr("Leaves factory Forward Attention Warning enabled on startup.") }
+                ],
+                note: tr("Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).")
             };
         }
         if (key === "lang") {
@@ -7361,6 +7378,111 @@ Rectangle {
                                 }
                             }
                         }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
+                    // Row 7: Auto-Disable Forward Attention Warning (FAW) on Ignition (#96)
+                    Rectangle {
+                        width: parent.width; height: 112
+                        color: appRoot.helpTopic === "faw" ? cRailActiveBg : (fawHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "faw"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: fawHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("faw") }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: fawCtrlRow.left; anchors.rightMargin: 16
+                            spacing: 4
+
+                            Text {
+                                text: tr("Forward Attention Warning (FAW)")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 29
+                                height: 38; verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                                width: parent.width
+                            }
+                            Text {
+                                text: fawEnabled
+                                      ? tr("Auto-disabled on ignition (last: %1)", fawLastEvent)
+                                      : tr("Off — stock driver attention camera warning on startup")
+                                color: fawEnabled ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(19)
+                                elide: Text.ElideRight
+                                width: parent.width
+                                height: 30; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 16
+                            }
+                        }
+
+                        Row {
+                            id: fawCtrlRow
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 12
+
+                            Rectangle {
+                                width: 88; height: 54; radius: 12
+                                color: fawTestMa.pressed ? cBtnPressed : cBtnBg
+                                border.color: fawTestMa.pressed ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: tr("Test")
+                                    color: fawTestMa.pressed ? cAccent : cText
+                                    font.family: "HKMC_FONT_R"
+                                    font.pixelSize: fs(21)
+                                    width: parent.width - 16; height: parent.height
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 18
+                                }
+                                MouseArea {
+                                    id: fawTestMa; anchors.fill: parent
+                                    onClicked: {
+                                        playBeep();
+                                        appRoot.selectHelp("faw");
+                                        runAction(
+                                            tr("Disabling Forward Attention Warning..."),
+                                            "/api/faw/trigger", ""
+                                        );
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 104; height: 50; radius: 25
+                                color: fawEnabled ? cAccent : cSwitchOff
+
+                                Rectangle {
+                                    width: 40; height: 40; radius: 20
+                                    y: 5
+                                    x: fawEnabled ? 59 : 5
+                                    color: "#FFFFFF"
+                                    Behavior on x { NumberAnimation { duration: 150 } }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        playBeep();
+                                        appRoot.selectHelp("faw");
+                                        runAction(
+                                            tr("Updating Forward Attention Warning..."),
+                                            "/api/faw/set", "extra=" + (fawEnabled ? "off" : "on")
+                                        );
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -7390,7 +7512,7 @@ Rectangle {
                     }
 
                     Rectangle {
-                        width: parent.width; height: 272; radius: 14
+                        width: parent.width; height: 304; radius: 14
                         color: cCardBg
                         border.color: cDividerStrong
                         border.width: 1
@@ -7408,6 +7530,7 @@ Rectangle {
                                     { k: tr("Remote seat heat"), v: seatLevelLabel(rcSeats), hi: rcSeats !== "off" },
                                     { k: tr("Star (★) button"), v: starModeLabel(starKeyMode) + " / " + starModeLabel(wheelKeyMode), hi: (starKeyMode !== "off" || wheelKeyMode !== "off") },
                                     { k: tr("Speed Limit Info"), v: sliModeLabel(sliMode), hi: sliMode !== "off" },
+                                    { k: tr("Attention warning"), v: fawEnabled ? tr("Auto-off") : tr("Off"), hi: fawEnabled },
                                     { k: tr("Status bar icons"), v: statusBarBound ? tr("Bound (tmpfs)") : (statusBarEnabled ? tr("Armed") : tr("Off")), hi: statusBarBound },
                                     { ev: true, k: tr("Split-screen EV"), v: evPanelBound ? (tr("Bound (tmpfs)") + " · " + evPanelSlotLabel(evPanelSlot)) : (evPanelEnabled ? (tr("Armed") + " · " + evPanelSlotLabel(evPanelSlot)) : tr("Off")), hi: evPanelBound },
                                     { fuel: true, k: tr("Side panel"), v: fuelPanelSlot === "off" ? tr("Off") : (fuelPanelBound ? tr("Bound (tmpfs)") : tr("Armed")) + " · " + evPanelSlotLabel(fuelPanelSlot), hi: fuelPanelBound },

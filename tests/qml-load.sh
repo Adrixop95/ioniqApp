@@ -639,4 +639,93 @@ Item {
 }
 EOF2
 show "IoniqSplitPanel hd=2 advisor" 9
+
+# ---- AppSetup Q_Appsetting_TopBar_New.qml shared SLI + FAW bridge (#96) ----
+rm -rf "$TMP/app"; mkdir -p "$TMP/app" "$TMP/import/AppSetting_Enum" "$TMP/sli_share/qml_eco3.0/components/mainComponents" "$TMP/sli_run" "$TMP/sli_base"
+printf 'module AppSetting_Enum\nsingleton AppSetting_Enum 1.0 AppSetting_Enum.qml\n' > "$TMP/import/AppSetting_Enum/qmldir"
+cat > "$TMP/import/AppSetting_Enum/AppSetting_Enum.qml" <<'EOF2'
+pragma Singleton
+import QtQuick 2.0
+QtObject {
+    readonly property int E_DA_SPEED_LIMIT_ASSIST: 100
+    readonly property int E_DA_DAW_GAZE_ON_THE_ROAD_WARING: 490
+}
+EOF2
+cat > "$TMP/sli_share/qml_eco3.0/components/mainComponents/Q_Appsetting_TopBar_New.qml" <<'EOF2'
+import QtQuick 2.0
+import AppSetting_Enum 1.0
+Item {
+    id: rootTopBar
+    width: 1920; height: 90
+    property var fawBridge: ioniqFawBridge
+}
+EOF2
+cat > "$TMP/mock-mount" <<'EOF2'
+#!/bin/sh
+cp -f "$2" "$3"
+EOF2
+chmod 755 "$TMP/mock-mount"
+IONIQAPP_BASE="$TMP/sli_base" IONIQAPP_RUNDIR="$TMP/sli_run" IONIQAPP_APPSETUP_SHARE="$TMP/sli_share" \
+    IONIQAPP_MOUNT_CMD="$TMP/mock-mount" IONIQAPP_UMOUNT_CMD=true IONIQAPP_MOUNTS_FILE="$TMP/sli_mounts" \
+    IONIQAPP_MOCK=1 IONIQAPP_ALLOW_MOCK_MOUNT=1 sh "$ROOT/backend/ioniq-sli.sh" faw_on >/dev/null 2>&1
+IONIQAPP_BASE="$TMP/sli_base" IONIQAPP_RUNDIR="$TMP/sli_run" IONIQAPP_APPSETUP_SHARE="$TMP/sli_share" \
+    IONIQAPP_MOUNT_CMD="$TMP/mock-mount" IONIQAPP_UMOUNT_CMD=true IONIQAPP_MOUNTS_FILE="$TMP/sli_mounts" \
+    IONIQAPP_MOCK=1 sh "$ROOT/backend/ioniq-sli.sh" stop >/dev/null 2>&1 || true
+printf '{"target":"disabled","mode":"off","fallback_off_on_3mode":true,"settle_ms":200,"max_retries":3,"retry_interval_ms":1500,"seq":0,"faw_off":true,"faw_seq":0}\n' > "$TMP/sli_cfg.json"
+sed "s|file:///run/ioniqapp/sli.json|file://$TMP/sli_cfg.json|g" \
+    "$TMP/sli_share/qml_eco3.0/components/mainComponents/Q_Appsetting_TopBar_New.qml" > "$TMP/app/TopBar.qml"
+cat > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+Item {
+    id: host
+    width: 1920; height: 90
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    property int writes: 0
+    property int step: 0
+    property QtObject modelUsm: QtObject {
+        property int usmSpeedLimit: -1
+        property bool usmDASpeedLimitWarningSound: false
+        property var listModelUsmDriveAssistSpeedLimit: []
+        property bool usmGazeOnTheRoadWarning: true
+        property var listModelUsmDriveAssistDAW: []
+        property bool ignOn: true
+        function isSettingTimerRunning() { return false }
+        onUsmGazeOnTheRoadWarningChanged: {
+            if (usmGazeOnTheRoadWarning === false) host.writes = host.writes + 1
+        }
+    }
+    Loader { id: bar1; source: "TopBar.qml" }
+    Loader { id: bar2; active: false; source: "TopBar.qml" }
+    Timer {
+        interval: 350; repeat: true; running: true
+        onTriggered: {
+            host.step = host.step + 1
+            if (host.step === 1) {
+                check(bar1.status === Loader.Ready, "Patched TopBar loads")
+                // Equipped car: FAW visible + enabled + ON -> bridge settles & writes false
+                modelUsm.listModelUsmDriveAssistDAW = [{ idx: 490, itemVisible: true, itemEnabled: true }]
+            } else if (host.step === 3) {
+                check(modelUsm.usmGazeOnTheRoadWarning === false && host.writes === 1 && bar1.item.fawBridge.fsmState === "DONE_CONFIRMED", "FAW auto-disabled and confirmed once")
+                // Driver manually turns FAW back ON mid-drive -> bridge MUST NOT override
+                modelUsm.usmGazeOnTheRoadWarning = true
+            } else if (host.step === 5) {
+                check(modelUsm.usmGazeOnTheRoadWarning === true && host.writes === 1, "Manual mid-drive re-enable is respected")
+                // Ignition cycle 1 -> 0 -> 1 -> rearms and disables FAW again!
+                modelUsm.ignOn = false
+                modelUsm.ignOn = true
+            } else if (host.step === 7) {
+                check(modelUsm.usmGazeOnTheRoadWarning === false && host.writes === 2 && bar1.item.fawBridge.fsmState === "DONE_CONFIRMED", "Ignition cycle rearms and disables FAW again")
+                // Unequipped car check (itemVisible: false) -> DONE_SKIPPED with zero extra writes
+                modelUsm.usmGazeOnTheRoadWarning = true
+                modelUsm.listModelUsmDriveAssistDAW = [{ idx: 490, itemVisible: false, itemEnabled: false }]
+                bar2.active = true
+            } else if (host.step === 9) {
+                check(bar2.status === Loader.Ready && bar2.item.fawBridge.fsmState === "DONE_SKIPPED" && host.writes === 2, "Unequipped car skips with zero writes")
+                Qt.quit()
+            }
+        }
+    }
+}
+EOF2
+show "TopBar FAW USM bridge" 5
 echo "qml-load.sh: ALL PASS ($QML)"

@@ -275,3 +275,7 @@ evpanel_hero_invalid=Modo de vista superior no válido para el panel EV en panta
 evpanel_hero_power=Vista superior del panel EV ajustada a Potencia en vivo.
 evpanel_hero_consumption=Vista superior del panel EV ajustada a Consumo.
 evpanel_hero_nextstop=Vista superior del panel EV ajustada a Próxima parada y preacondicionamiento.
+faw_on=Desactivación automática del aviso de atención frontal (FAW) activada (una vez por arranque).
+faw_off=Desactivación automática del aviso de atención frontal (FAW) desactivada (de fábrica).
+faw_invalid=Ajuste no válido para el aviso de atención frontal (FAW).
+faw_sent=Comando para desactivar el aviso de atención frontal (FAW) enviado.

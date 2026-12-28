@@ -275,3 +275,7 @@ evpanel_hero_invalid=Ungültiger Ansichtsmodus für das Split-Screen EV-Dashboar
 evpanel_hero_power=Split-Screen EV-Ansicht auf Aktuelle Leistung gestellt.
 evpanel_hero_consumption=Split-Screen EV-Ansicht auf Verbrauch gestellt.
 evpanel_hero_nextstop=Split-Screen EV-Ansicht auf Nächster Halt & Vorkonditionierung gestellt.
+faw_on=Automatisches Abschalten der Aufmerksamkeitswarnung (FAW) aktiviert (einmal pro Zündzyklus).
+faw_off=Automatisches Abschalten der Aufmerksamkeitswarnung (FAW) deaktiviert (Werkszustand).
+faw_invalid=Ungültige Einstellung für die Aufmerksamkeitswarnung (FAW).
+faw_sent=Befehl zum Abschalten der Aufmerksamkeitswarnung (FAW) gesendet.

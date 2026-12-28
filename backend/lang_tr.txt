@@ -275,3 +275,7 @@ evpanel_hero_invalid=Geçersiz bölünmüş ekran EV üst görünüm modu.
 evpanel_hero_power=EV paneli üst görünümü Anlık Güç olarak ayarlandı.
 evpanel_hero_consumption=EV paneli üst görünümü Tüketim olarak ayarlandı.
 evpanel_hero_nextstop=EV paneli üst görünümü Sonraki Durak ve Ön Isıtma olarak ayarlandı.
+faw_on=Ön Dikkat Uyarısı (FAW) otomatik kapatma etkinleştirildi (her kontak açılışında bir kez).
+faw_off=Ön Dikkat Uyarısı (FAW) otomatik kapatma devre dışı bırakıldı (fabrika ayarı).
+faw_invalid=Geçersiz Ön Dikkat Uyarısı (FAW) ayarı.
+faw_sent=Ön Dikkat Uyarısı (FAW) kapatma komutu gönderildi.

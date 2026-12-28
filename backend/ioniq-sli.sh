@@ -21,7 +21,7 @@
 #                - IONIQ 5 / Inster 4-mode (2D/3DL): 0x0013 [00 00 00 00 00 20 00 00] -> [00..00]
 #                - 3-mode ISLA (`ISLA_OptUsmSta`):   0x04AE [00 02 08 20 00 00 00 01] -> [00 02 08 20 00 00 00 00]
 #
-# Usage: ioniq-sli.sh {off|oem|mute2s|can4ae|can|state|watcher_state|last_event|trigger|watch|restart|stop}
+# Usage: ioniq-sli.sh {off|oem|mute2s|can4ae|can|state|watcher_state|last_event|trigger|faw_on|faw_off|faw_state|faw_last_event|faw_trigger|watch|restart|stop}
 set -u
 
 PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH
@@ -29,16 +29,27 @@ export PATH
 
 BASE=${IONIQAPP_BASE:-/rw_data/ioniqapp}
 LOGDIR="$BASE/logs"
-RUNDIR=/run/ioniqapp
+RUNDIR=${IONIQAPP_RUNDIR:-/run/ioniqapp}
 mkdir -p "$LOGDIR" "$RUNDIR" 2>/dev/null || { LOGDIR=/tmp; RUNDIR=/tmp; }
+
+APPSETUP_SHARE=${IONIQAPP_APPSETUP_SHARE:-/app/share/AppSetup}
+VER_DIR=${IONIQAPP_VER_DIR:-/app/share/version}
+ETC_VER=${IONIQAPP_ETC_VER:-/etc/version.txt}
+BUSCTL_BIN=${IONIQAPP_BUSCTL_BIN:-/usr/bin/busctl}
+MOUNT_CMD=${IONIQAPP_MOUNT_CMD:-mount}
+UMOUNT_CMD=${IONIQAPP_UMOUNT_CMD:-umount}
+MOUNTS_FILE=${IONIQAPP_MOUNTS_FILE:-/proc/mounts}
 
 LOG="$LOGDIR/sli.log"
 FLAG="$BASE/sli_mode"
+FAW_FLAG="$BASE/faw_off"
 PGF="$RUNDIR/sli.pgid"
 LASTF="$RUNDIR/sli.last"
+FAW_LASTF="$RUNDIR/faw.last"
 BUSCTL_STAGE="$RUNDIR/AppHomeScreen"
 SLI_JSON="$RUNDIR/sli.json"
 SLI_SEQF="$RUNDIR/sli.seq"
+FAW_SEQF="$RUNDIR/faw.seq"
 TOPBAR_LIVE_FLAG="$RUNDIR/sli.topbar_live"
 
 smack_open() {
@@ -67,10 +78,44 @@ set_last() {
     smack_open "$LASTF"
 }
 
+set_faw_last() {
+    _stamp="$(date '+%H:%M:%S' 2>/dev/null || echo now) ($1)"
+    printf '%s\n' "$_stamp" > "$FAW_LASTF.tmp" 2>/dev/null && mv -f "$FAW_LASTF.tmp" "$FAW_LASTF" 2>/dev/null || true
+    chmod 644 "$FAW_LASTF" 2>/dev/null || true
+    smack_open "$FAW_LASTF"
+}
+
+faw_enabled() {
+    [ -f "$FAW_FLAG" ]
+}
+
+get_faw_state() {
+    faw_enabled && echo "on" || echo "off"
+}
+
+topbar_needed() {
+    case "$(get_mode)" in
+        oem|can4ae) return 0 ;;
+    esac
+    faw_enabled && return 0
+    return 1
+}
+
+watcher_needed() {
+    [ "$(get_mode)" != "off" ] && return 0
+    faw_enabled && return 0
+    return 1
+}
+
 is_running() {
     [ -f "$PGF" ] || return 1
     _p=$(cat "$PGF" 2>/dev/null || echo "")
-    [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null && grep -q 'ioniq-sli' "/proc/$_p/cmdline" 2>/dev/null
+    case "$_p" in ''|*[!0-9]*) return 1 ;; esac
+    kill -0 "$_p" 2>/dev/null || return 1
+    if [ -r "/proc/$_p/cmdline" ]; then
+        grep -q 'ioniq-sli' "/proc/$_p/cmdline" 2>/dev/null || return 1
+    fi
+    return 0
 }
 
 normalize_mode() {
@@ -102,10 +147,26 @@ next_seq() {
     echo "$_s"
 }
 
+next_faw_seq() {
+    _s=0
+    if [ -f "$FAW_SEQF" ]; then
+        _s=$(tr -d '\r\n ' < "$FAW_SEQF" 2>/dev/null || echo 0)
+    fi
+    case "$_s" in ''|*[!0-9]*) _s=0 ;; esac
+    if [ "${1:-0}" = "1" ]; then
+        _s=$((_s + 1))
+        printf '%s\n' "$_s" > "$FAW_SEQF" 2>/dev/null || true
+        smack_open "$FAW_SEQF"
+    fi
+    echo "$_s"
+}
+
 write_sli_json() {
     _jm=$(normalize_mode "${1:-$(get_mode)}")
     _jbump=${2:-0}
+    _fbump=${3:-0}
     _jseq=$(next_seq "$_jbump")
+    _fseq=$(next_faw_seq "$_fbump")
     _jtarget="disabled"
     case "$_jm" in
         oem|can4ae) _jtarget="auto" ;;
@@ -116,9 +177,14 @@ write_sli_json() {
     else
         _jfb="true"
     fi
+    if faw_enabled; then
+        _jfaw="true"
+    else
+        _jfaw="false"
+    fi
     _jtmp="$RUNDIR/.sli.json.tmp"
-    printf '{"target":"%s","mode":"%s","fallback_off_on_3mode":%s,"settle_ms":1500,"max_retries":3,"retry_interval_ms":2500,"seq":%s}\n' \
-        "$_jtarget" "$_jm" "$_jfb" "$_jseq" > "$_jtmp" 2>/dev/null || return 1
+    printf '{"target":"%s","mode":"%s","fallback_off_on_3mode":%s,"settle_ms":1500,"max_retries":3,"retry_interval_ms":2500,"seq":%s,"faw_off":%s,"faw_seq":%s}\n' \
+        "$_jtarget" "$_jm" "$_jfb" "$_jseq" "$_jfaw" "$_fseq" > "$_jtmp" 2>/dev/null || return 1
     chmod 644 "$_jtmp" 2>/dev/null || true
     smack_open "$_jtmp"
     mv -f "$_jtmp" "$SLI_JSON" 2>/dev/null || return 1
@@ -134,6 +200,7 @@ write_sli_snippet() {
         id: ioniqSliBridge
         visible: false
 
+        property string cfgPath: "file:///run/ioniqapp/sli.json"
         property string cfgTarget: "auto"
         property bool cfgFallbackOffOn3Mode: true
         property int cfgSettleMs: 1500
@@ -222,7 +289,7 @@ write_sli_snippet() {
                     configLoaded = true
                     if (onDone) onDone(manualBump)
                 }
-                xhr.open("GET", "file:///run/ioniqapp/sli.json", true)
+                xhr.open("GET", cfgPath, true)
                 xhr.send()
             } catch (e) {
                 configLoaded = true
@@ -427,23 +494,289 @@ write_sli_snippet() {
             })
         }
     }
+
+    Item {
+        id: ioniqFawBridge
+        visible: false
+
+        property string cfgPath: "file:///run/ioniqapp/sli.json"
+        property bool cfgFawOff: false
+        property int cfgSettleMs: 1500
+        property int cfgMaxRetries: 3
+        property int cfgRetryIntervalMs: 2500
+        property int lastHandledSeq: 0
+        property bool configLoaded: false
+
+        property string fsmState: "WAIT_FEEDBACK"
+        property int attempts: 0
+        property bool sawIgnOff: false
+        property bool lastIgnOn: false
+
+        function logMsg(msg) {
+            console.log("[ioniq_faw] " + msg)
+        }
+
+        function fawEnumIdx() {
+            if (typeof AppSetting_Enum !== "undefined" &&
+                typeof AppSetting_Enum.E_DA_DAW_GAZE_ON_THE_ROAD_WARING === "number") {
+                return AppSetting_Enum.E_DA_DAW_GAZE_ON_THE_ROAD_WARING
+            }
+            return 490
+        }
+
+        function fawItemState() {
+            if (typeof modelUsm === "undefined" || modelUsm === null) return "unknown"
+            var list = modelUsm.listModelUsmDriveAssistDAW
+            if (!list || typeof list.length === "undefined") return "unknown"
+            var wantedIdx = fawEnumIdx()
+            for (var i = 0; i < list.length; i++) {
+                var item = list[i]
+                if (item && item.idx === wantedIdx) {
+                    if (!item.itemVisible) return "hidden"
+                    if (!item.itemEnabled) return "disabled"
+                    return "ready"
+                }
+            }
+            return list.length > 0 ? "hidden" : "unknown"
+        }
+
+        function stopTimers() {
+            ioniqFawSettleTimer.stop()
+            ioniqFawRetryTimer.stop()
+            ioniqFawIgnWindowTimer.stop()
+        }
+
+        function disarm(newState, reason) {
+            stopTimers()
+            fsmState = newState
+            logMsg("disarmed state=" + newState + " reason=" + reason +
+                   " cur=" + (typeof modelUsm !== "undefined" && modelUsm ? modelUsm.usmGazeOnTheRoadWarning : "?") +
+                   " attempts=" + attempts)
+        }
+
+        function loadConfig(onDone) {
+            try {
+                var xhr = new XMLHttpRequest()
+                xhr.onreadystatechange = function() {
+                    if (xhr.readyState !== 4) return
+                    var newSeq = lastHandledSeq
+                    if ((xhr.status === 200 || xhr.status === 0) && xhr.responseText && xhr.responseText.length > 0) {
+                        try {
+                            var cfg = JSON.parse(xhr.responseText)
+                            if (typeof cfg.faw_off === "boolean") cfgFawOff = cfg.faw_off
+                            if (typeof cfg.settle_ms === "number" && cfg.settle_ms >= 200) cfgSettleMs = cfg.settle_ms
+                            if (typeof cfg.max_retries === "number" && cfg.max_retries >= 1 && cfg.max_retries <= 5) cfgMaxRetries = cfg.max_retries
+                            if (typeof cfg.retry_interval_ms === "number" && cfg.retry_interval_ms >= 1500) cfgRetryIntervalMs = cfg.retry_interval_ms
+                            if (typeof cfg.faw_seq === "number") newSeq = cfg.faw_seq
+                        } catch (pe) {}
+                    }
+                    var manualBump = (configLoaded && newSeq > lastHandledSeq)
+                    lastHandledSeq = newSeq
+                    configLoaded = true
+                    if (onDone) onDone(manualBump)
+                }
+                xhr.open("GET", cfgPath, true)
+                xhr.send()
+            } catch (e) {
+                configLoaded = true
+                if (onDone) onDone(false)
+            }
+        }
+
+        function evaluate(sourceTag) {
+            if (!configLoaded) return
+            if (fsmState === "DONE_CONFIRMED" || fsmState === "DONE_SKIPPED") return
+            if (!cfgFawOff) {
+                disarm("DONE_SKIPPED", "config_disabled")
+                return
+            }
+            if (typeof modelUsm === "undefined" || modelUsm === null) return
+
+            var st = fawItemState()
+            if (st === "hidden") {
+                disarm("DONE_SKIPPED", "faw_unequipped")
+                return
+            }
+            if (st !== "ready") {
+                if (fsmState === "SETTLING") {
+                    ioniqFawSettleTimer.stop()
+                    fsmState = "WAIT_FEEDBACK"
+                }
+                return
+            }
+
+            if (modelUsm.usmGazeOnTheRoadWarning === false) {
+                if (fsmState === "IGN_REARM_WAIT") return
+                disarm("DONE_CONFIRMED", "confirmed_via_" + sourceTag)
+                return
+            }
+
+            if (fsmState === "WAIT_FEEDBACK" || fsmState === "IGN_REARM_WAIT") {
+                ioniqFawIgnWindowTimer.stop()
+                fsmState = "SETTLING"
+                ioniqFawSettleTimer.interval = (sourceTag === "manualSeq") ? 200 : cfgSettleMs
+                ioniqFawSettleTimer.restart()
+                logMsg("armed settle src=" + sourceTag + " cur=true -> false")
+            }
+        }
+
+        function performWrite() {
+            if (fsmState !== "SETTLING" && fsmState !== "APPLYING") return
+            if (!cfgFawOff) {
+                disarm("DONE_SKIPPED", "config_disabled")
+                return
+            }
+            if (typeof modelUsm === "undefined" || modelUsm === null) return
+
+            var st = fawItemState()
+            if (st === "hidden") {
+                disarm("DONE_SKIPPED", "faw_unequipped")
+                return
+            }
+            if (st !== "ready") {
+                fsmState = "WAIT_FEEDBACK"
+                return
+            }
+
+            if (modelUsm.usmGazeOnTheRoadWarning === false) {
+                disarm("DONE_CONFIRMED", "already_off_before_write")
+                return
+            }
+
+            if (typeof modelUsm.isSettingTimerRunning === "function" && modelUsm.isSettingTimerRunning()) {
+                if (attempts < cfgMaxRetries) {
+                    ioniqFawRetryTimer.interval = 600
+                    ioniqFawRetryTimer.restart()
+                }
+                return
+            }
+
+            if (attempts >= cfgMaxRetries) {
+                disarm("DONE_SKIPPED", "max_retries_exhausted")
+                return
+            }
+
+            attempts++
+            fsmState = "APPLYING"
+            logMsg("writing modelUsm.usmGazeOnTheRoadWarning=false (attempt " + attempts + "/" + cfgMaxRetries + ")")
+            modelUsm.usmGazeOnTheRoadWarning = false
+
+            ioniqFawRetryTimer.interval = cfgRetryIntervalMs
+            ioniqFawRetryTimer.restart()
+        }
+
+        Timer {
+            id: ioniqFawSettleTimer
+            interval: 1500
+            repeat: false
+            running: false
+            onTriggered: ioniqFawBridge.performWrite()
+        }
+
+        Timer {
+            id: ioniqFawRetryTimer
+            interval: 2500
+            repeat: false
+            running: false
+            onTriggered: {
+                if (ioniqFawBridge.fsmState !== "APPLYING" && ioniqFawBridge.fsmState !== "SETTLING") return
+                if (typeof modelUsm !== "undefined" && modelUsm !== null &&
+                    modelUsm.usmGazeOnTheRoadWarning === false) {
+                    ioniqFawBridge.disarm("DONE_CONFIRMED", "confirmed_at_retry_check")
+                    return
+                }
+                if (ioniqFawBridge.attempts >= ioniqFawBridge.cfgMaxRetries) {
+                    ioniqFawBridge.disarm("DONE_SKIPPED", "no_feedback_after_max_retries")
+                    return
+                }
+                ioniqFawBridge.performWrite()
+            }
+        }
+
+        Timer {
+            id: ioniqFawIgnWindowTimer
+            interval: 20000
+            repeat: false
+            running: false
+            onTriggered: {
+                if (ioniqFawBridge.fsmState === "IGN_REARM_WAIT") {
+                    ioniqFawBridge.disarm("DONE_CONFIRMED", "ign_window_elapsed_already_off")
+                }
+            }
+        }
+
+        Connections {
+            target: modelUsm
+            onUsmGazeOnTheRoadWarningChanged: {
+                ioniqFawBridge.evaluate("usmGazeOnTheRoadWarningChanged")
+            }
+            onListModelUsmDriveAssistDAWChanged: {
+                if (ioniqFawBridge.fsmState === "DONE_CONFIRMED" || ioniqFawBridge.fsmState === "DONE_SKIPPED") {
+                    ioniqFawBridge.loadConfig(function(manualBump) {
+                        if (manualBump && ioniqFawBridge.cfgFawOff) {
+                            ioniqFawBridge.stopTimers()
+                            ioniqFawBridge.attempts = 0
+                            ioniqFawBridge.fsmState = "WAIT_FEEDBACK"
+                            ioniqFawBridge.evaluate("manualSeq")
+                        }
+                    })
+                    return
+                }
+                ioniqFawBridge.evaluate("listModelChanged")
+            }
+            onIgnOnChanged: {
+                if (typeof modelUsm === "undefined" || modelUsm === null) return
+                var nowIgn = !!modelUsm.ignOn
+                if (nowIgn === ioniqFawBridge.lastIgnOn) return
+                ioniqFawBridge.lastIgnOn = nowIgn
+                if (!nowIgn) {
+                    ioniqFawBridge.sawIgnOff = true
+                    ioniqFawBridge.stopTimers()
+                } else if (ioniqFawBridge.sawIgnOff) {
+                    ioniqFawBridge.sawIgnOff = false
+                    ioniqFawBridge.stopTimers()
+                    ioniqFawBridge.attempts = 0
+                    ioniqFawBridge.fsmState = "IGN_REARM_WAIT"
+                    ioniqFawBridge.loadConfig(function() {
+                        if (ioniqFawBridge.fsmState === "IGN_REARM_WAIT") {
+                            ioniqFawIgnWindowTimer.restart()
+                            ioniqFawBridge.evaluate("ignOn")
+                        }
+                    })
+                }
+            }
+        }
+
+        Component.onCompleted: {
+            try {
+                if (rootTopBar.parent && rootTopBar.parent.parent &&
+                    rootTopBar.parent.parent.isChangedLang === true) {
+                    fsmState = "DONE_SKIPPED"
+                    return
+                }
+            } catch (e) {}
+
+            if (typeof modelUsm !== "undefined" && modelUsm !== null) {
+                lastIgnOn = !!modelUsm.ignOn
+            }
+            loadConfig(function() {
+                evaluate("init")
+            })
+        }
+    }
     /* === GEN5W_IONIQ_SLI_BRIDGE_END === */
 EOF_SNIPPET
 }
 
 sli_topbar_is_live() {
-    [ -f "$TOPBAR_LIVE_FLAG" ] && grep -q 'Q_Appsetting_TopBar_New.qml' /proc/mounts 2>/dev/null
+    [ -f "$TOPBAR_LIVE_FLAG" ] && grep -q 'Q_Appsetting_TopBar_New.qml' "$MOUNTS_FILE" 2>/dev/null
 }
 
 mount_sli_topbar() {
-    [ "${IONIQAPP_MOCK:-0}" = "1" ] && return 0
-    _m_now=$(get_mode)
-    case "$_m_now" in
-        oem|can4ae) ;;
-        *) return 0 ;;
-    esac
+    [ "${IONIQAPP_MOCK:-0}" = "1" ] && [ "${IONIQAPP_ALLOW_MOCK_MOUNT:-0}" != "1" ] && return 0
+    topbar_needed || return 0
 
-    write_sli_json "$_m_now" 0 || true
+    write_sli_json "$(get_mode)" 0 0 || true
     _snip="$RUNDIR/.sli_bridge.snippet.qml"
     write_sli_snippet "$_snip"
     smack_open "$_snip"
@@ -453,11 +786,14 @@ mount_sli_topbar() {
     pidof AppSetup >/dev/null 2>&1 && _appsetup_running=1
 
     for _theme in qml_eco3.0 qml_new2.0 qml_genesis; do
-        _tb="/app/share/AppSetup/$_theme/components/mainComponents/Q_Appsetting_TopBar_New.qml"
+        _tb="$APPSETUP_SHARE/$_theme/components/mainComponents/Q_Appsetting_TopBar_New.qml"
         [ -f "$_tb" ] || continue
-        if grep -qE 'GEN5W_IONIQ_SLI_BRIDGE_START|GEN5W_ISA_MUTE_BRIDGE_START' "$_tb" 2>/dev/null; then
+        if grep -q 'ioniqFawBridge' "$_tb" 2>/dev/null; then
             _any_mounted=1
             continue
+        fi
+        if grep -qE 'GEN5W_IONIQ_SLI_BRIDGE_START|GEN5W_ISA_MUTE_BRIDGE_START' "$_tb" 2>/dev/null; then
+            "$UMOUNT_CMD" -l "$_tb" 2>/dev/null || "$UMOUNT_CMD" "$_tb" 2>/dev/null || true
         fi
         if ! grep -q 'id: rootTopBar' "$_tb" 2>/dev/null || ! grep -q 'import AppSetting_Enum 1.0' "$_tb" 2>/dev/null; then
             log_sli "WARN: TopBar anchor mismatch in $_tb (skipping overlay)"
@@ -473,15 +809,15 @@ mount_sli_topbar() {
             cat "$_snip"
             tail -n +"$_last_brace" "$_tb"
         } > "$_staged" 2>/dev/null || continue
-        if ! grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_staged" 2>/dev/null || ! grep -q 'id: rootTopBar' "$_staged" 2>/dev/null; then
+        if ! grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_staged" 2>/dev/null || ! grep -q 'ioniqFawBridge' "$_staged" 2>/dev/null || ! grep -q 'id: rootTopBar' "$_staged" 2>/dev/null; then
             rm -f "$_staged" 2>/dev/null || true
             continue
         fi
         chmod 644 "$_staged" 2>/dev/null || true
         smack_open "$_staged"
-        if mount --bind "$_staged" "$_tb" 2>/dev/null; then
+        if "$MOUNT_CMD" --bind "$_staged" "$_tb" 2>/dev/null; then
             _any_mounted=1
-            log_sli "mounted native 3/4-mode ISLA QML bridge on $_tb"
+            log_sli "mounted native ISLA/FAW USM QML bridge on $_tb"
         fi
     done
     rm -f "$_snip" 2>/dev/null || true
@@ -496,10 +832,10 @@ mount_sli_topbar() {
 unmount_sli_topbar() {
     rm -f "$TOPBAR_LIVE_FLAG" 2>/dev/null || true
     for _theme in qml_eco3.0 qml_new2.0 qml_genesis; do
-        _tb="/app/share/AppSetup/$_theme/components/mainComponents/Q_Appsetting_TopBar_New.qml"
+        _tb="$APPSETUP_SHARE/$_theme/components/mainComponents/Q_Appsetting_TopBar_New.qml"
         if [ -f "$_tb" ] && grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_tb" 2>/dev/null; then
-            umount -l "$_tb" 2>/dev/null || umount "$_tb" 2>/dev/null || true
-            log_sli "unmounted native ISLA QML bridge from $_tb"
+            "$UMOUNT_CMD" -l "$_tb" 2>/dev/null || "$UMOUNT_CMD" "$_tb" 2>/dev/null || true
+            log_sli "unmounted native ISLA/FAW USM QML bridge from $_tb"
         fi
         rm -f "$RUNDIR/Q_Appsetting_TopBar_New_${_theme}.qml" 2>/dev/null || true
     done
@@ -543,9 +879,9 @@ query_ign_status() {
 
 ensure_busctl_stage() {
     [ -x "$BUSCTL_STAGE" ] && return 0
-    [ -x /usr/bin/busctl ] || return 1
+    [ -x "$BUSCTL_BIN" ] || return 1
     mkdir -p "$RUNDIR" 2>/dev/null || return 1
-    cp -f /usr/bin/busctl "$BUSCTL_STAGE.tmp" 2>/dev/null || return 1
+    cp -f "$BUSCTL_BIN" "$BUSCTL_STAGE.tmp" 2>/dev/null || return 1
     chmod 755 "$BUSCTL_STAGE.tmp" 2>/dev/null || true
     smack_open "$RUNDIR" "$BUSCTL_STAGE.tmp"
     mv -f "$BUSCTL_STAGE.tmp" "$BUSCTL_STAGE" 2>/dev/null || return 1
@@ -572,7 +908,7 @@ detect_usm_can_family() {
         return 0
     fi
     _ver=""
-    for _vf in /app/share/version/* /etc/version.txt; do
+    for _vf in "$VER_DIR"/* "$ETC_VER"; do
         [ -f "$_vf" ] || continue
         _cand=$(head -n 1 "$_vf" 2>/dev/null | tr -d '\r\n ')
         case "$_cand" in
@@ -742,6 +1078,128 @@ apply_sli() {
     return 0
 }
 
+# Pre-reboot FAW CAN TX family (only used when native AppSetup TopBar QML bridge isn't live yet):
+#   2D/3DLow (Inster AX_E, IONIQ 5 NE_E, Kona OS_E/SX2): 0x00DB byte 3 bits 6..7 -> 0x40 (OFF) -> 120ms -> 0x00
+#   3DHigh/H3rd (IONIQ 6 CE_E, EV6 CV_E):                0x04C2 byte 3 bits 0..1 -> 0x01 (OFF) -> 120ms -> 0x00
+detect_faw_can_family() {
+    _ver=""
+    for _vf in "$VER_DIR"/* "$ETC_VER"; do
+        [ -f "$_vf" ] || continue
+        _cand=$(head -n 1 "$_vf" 2>/dev/null | tr -d '\r\n ')
+        case "$_cand" in
+            CE_E.*|CE.*|CV_E.*|CV.*|NE_E.*|NE.*|AX_E.*|AX.*|OS_E.*|SX2*|SG2*|NQ5*|CN7*)
+                _ver="$_cand"
+                break
+                ;;
+            ?*)
+                [ -z "$_ver" ] && _ver="$_cand"
+                ;;
+        esac
+    done
+    case "$_ver" in
+        NE_E.*|NE.*|AX_E.*|AX.*|OS_E.*|SX2*)
+            printf '00db:%s' "$_ver"
+            return 0
+            ;;
+        CE_E.*|CE.*|CV_E.*|CV.*)
+            printf '04c2:%s' "$_ver"
+            return 0
+            ;;
+    esac
+    _hint=""
+    if [ -f /app/data/vbt/VBTConfig.json ]; then
+        _hint=$(grep -i 'Default Device Name' /app/data/vbt/VBTConfig.json 2>/dev/null | head -n 1)
+    fi
+    for _cf in /run/iap2bt/iap2bt.conf /rw_data/om/b/iap2bt.conf; do
+        if [ -f "$_cf" ]; then
+            _hint="$_hint $(grep -i '^ssid=' "$_cf" 2>/dev/null | head -n 1)"
+        fi
+    done
+    _hup=$(printf '%s' "$_hint" | tr 'a-z' 'A-Z')
+    case "$_hup" in
+        *"IONIQ 5"*|*"IONIQ5"*|*"IONIQ-5"*|*"INSTER"*|*"CASPER"*|*"KONA"*)
+            printf '00db:%s' "${_ver:-IONI5}"
+            return 0
+            ;;
+        *"IONIQ 6"*|*"IONIQ6"*|*"IONIQ-6"*|*"EV6"*|*"EV-6"*)
+            printf '04c2:%s' "${_ver:-IONI6}"
+            return 0
+            ;;
+    esac
+    printf 'unknown:%s' "${_ver:-unknown}"
+}
+
+apply_faw() {
+    _reason=${1:-manual}
+
+    if [ "${IONIQAPP_MOCK:-0}" = "1" ] && [ "${IONIQAPP_ALLOW_MOCK_CAN:-0}" != "1" ]; then
+        write_sli_json "$(get_mode)" 0 1 || true
+        log_sli "MOCK apply FAW reason=$_reason -> ok"
+        set_faw_last "$_reason"
+        echo "ok:mock"
+        return 0
+    fi
+
+    _fbump=0
+    case "$_reason" in
+        manual_test|enable) _fbump=1 ;;
+    esac
+    write_sli_json "$(get_mode)" 0 "$_fbump" || true
+
+    prime_usm_initial_request
+    _prime_rc=$?
+
+    if sli_topbar_is_live; then
+        log_sli "applied FAW via native AppSetup QML bridge (reason=$_reason prime=$_prime_rc)"
+        set_faw_last "$_reason"
+        echo "ok:oem_bridge"
+        return 0
+    fi
+
+    _fam_ver=$(detect_faw_can_family)
+    _fam=${_fam_ver%%:*}
+    _can_rc="skip"
+    if ensure_busctl_stage; then
+        case "$_fam" in
+            00db)
+                # 2D/3DLow (Inster / IONIQ 5 / Kona): 0x00DB d3=0x40 (val=1 OFF) -> 120 ms -> 00..00
+                "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
+                    ay 11 0 219 8 0 0 0 64 0 0 0 0 >/dev/null 2>&1
+                _rc1=$?
+                pause_ms 120
+                "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
+                    ay 11 0 219 8 0 0 0 0 0 0 0 0 >/dev/null 2>&1
+                _rc2=$?
+                _can_rc="${_rc1}/${_rc2}"
+                ;;
+            04c2)
+                # 3DHigh/H3rd (IONIQ 6 / EV6): 0x04C2 d3=0x01 (val=1 OFF) -> 120 ms -> 00..00
+                "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
+                    ay 11 4 194 8 0 0 0 1 0 0 0 0 >/dev/null 2>&1
+                _rc1=$?
+                pause_ms 120
+                "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
+                    ay 11 4 194 8 0 0 0 0 0 0 0 0 >/dev/null 2>&1
+                _rc2=$?
+                _can_rc="${_rc1}/${_rc2}"
+                ;;
+            *)
+                log_sli "FAW pre-reboot CAN skipped: unknown vehicle family ($_fam_ver); reboot once for AppSetup native QML bridge"
+                set_faw_last "$_reason"
+                echo "ok:needs_reboot"
+                return 0
+                ;;
+        esac
+    else
+        _can_rc="no_busctl"
+    fi
+
+    log_sli "applied FAW pre-reboot CAN fallback (reason=$_reason prime=$_prime_rc can($_fam)=$_can_rc)"
+    set_faw_last "$_reason"
+    echo "ok:can_${_fam}"
+    return 0
+}
+
 start_watcher() {
     mount_sli_topbar
     is_running && return 0
@@ -767,11 +1225,11 @@ case "${1:-state}" in
         printf '%s\n' "$_nm" > "$FLAG"
         chmod 644 "$FLAG" 2>/dev/null || true
         smack_open "$FLAG"
-        write_sli_json "$_nm" 0 || true
-        if [ "$_nm" = "mute2s" ]; then
-            unmount_sli_topbar
-        else
+        write_sli_json "$_nm" 0 0 || true
+        if topbar_needed; then
             mount_sli_topbar
+        else
+            unmount_sli_topbar
         fi
         sync 2>/dev/null || true
         start_watcher
@@ -783,16 +1241,73 @@ case "${1:-state}" in
         ;;
     off)
         rm -f "$FLAG" 2>/dev/null || true
-        write_sli_json "off" 0 || true
-        stop_watcher
-        unmount_sli_topbar
-        rm -f "$BUSCTL_STAGE" 2>/dev/null || true
+        write_sli_json "off" 0 0 || true
+        if ! topbar_needed; then
+            unmount_sli_topbar
+        fi
+        if ! watcher_needed; then
+            stop_watcher
+            rm -f "$BUSCTL_STAGE" 2>/dev/null || true
+        fi
         sync 2>/dev/null || true
-        log_sli "mode set to: off (watcher stopped, overlay unmounted)"
+        log_sli "mode set to: off (faw=$(get_faw_state))"
         echo "off"
         ;;
+    faw_on)
+        mkdir -p "$BASE" 2>/dev/null || true
+        printf '1\n' > "$FAW_FLAG"
+        chmod 644 "$FAW_FLAG" 2>/dev/null || true
+        smack_open "$FAW_FLAG"
+        write_sli_json "$(get_mode)" 0 0 || true
+        mount_sli_topbar
+        sync 2>/dev/null || true
+        start_watcher
+        log_sli "FAW auto-disable set to: on"
+        if [ "$(query_ign_status)" = "1" ]; then
+            apply_faw "enable" >/dev/null 2>&1 || true
+        fi
+        echo "on"
+        ;;
+    faw_off)
+        rm -f "$FAW_FLAG" 2>/dev/null || true
+        write_sli_json "$(get_mode)" 0 0 || true
+        if ! topbar_needed; then
+            unmount_sli_topbar
+        fi
+        if ! watcher_needed; then
+            stop_watcher
+            rm -f "$BUSCTL_STAGE" 2>/dev/null || true
+        fi
+        sync 2>/dev/null || true
+        log_sli "FAW auto-disable set to: off (sli=$(get_mode))"
+        echo "off"
+        ;;
+    faw_state)
+        get_faw_state
+        ;;
+    faw_last_event)
+        if [ -f "$FAW_LASTF" ]; then
+            head -n 1 "$FAW_LASTF" 2>/dev/null | tr -d '\r\n'
+        else
+            printf 'none'
+        fi
+        echo ""
+        ;;
+    faw_trigger)
+        _force=0
+        shift
+        for _a in "$@"; do
+            [ "$_a" = "--force" ] && _force=1
+        done
+        if ! faw_enabled && [ "$_force" != "1" ]; then
+            log_sli "faw_trigger refused: FAW auto-disable is off (pass --force to override)"
+            echo "off"
+            exit 0
+        fi
+        apply_faw "manual_test"
+        ;;
     stop)
-        write_sli_json "off" 0 || true
+        write_sli_json "off" 0 0 || true
         stop_watcher
         unmount_sli_topbar
         rm -f "$BUSCTL_STAGE" 2>/dev/null || true
@@ -833,9 +1348,8 @@ case "${1:-state}" in
         ;;
     restart)
         stop_watcher
-        _rm=$(get_mode)
-        if [ "$_rm" != "off" ]; then
-            write_sli_json "$_rm" 0 || true
+        if watcher_needed; then
+            write_sli_json "$(get_mode)" 0 0 || true
             start_watcher
         else
             unmount_sli_topbar
@@ -846,11 +1360,12 @@ case "${1:-state}" in
         echo $$ > "$PGF"
         smack_open "$PGF"
         trap 'rm -f "$PGF"; kill 0 2>/dev/null || true; exit 0' TERM INT
-        log_sli "==== SLI ignition watcher started (mode=$(get_mode), topbar_live=$(sli_topbar_is_live && echo 1 || echo 0), can_family=$(detect_usm_can_family)) ===="
+        log_sli "==== SLI/FAW ignition watcher started (sli=$(get_mode), faw=$(get_faw_state), topbar_live=$(sli_topbar_is_live && echo 1 || echo 0), can_family=$(detect_usm_can_family), faw_family=$(detect_faw_can_family)) ===="
 
         if [ "${IONIQAPP_MOCK:-0}" = "1" ]; then
-            apply_sli "mock_boot" "$(get_mode)" >/dev/null 2>&1 || true
-            while [ "$(get_mode)" != "off" ]; do sleep 10; done
+            [ "$(get_mode)" != "off" ] && apply_sli "mock_boot" "$(get_mode)" >/dev/null 2>&1 || true
+            faw_enabled && apply_faw "mock_boot" >/dev/null 2>&1 || true
+            while watcher_needed; do sleep 10; done
             rm -f "$PGF" 2>/dev/null || true
             exit 0
         fi
@@ -865,33 +1380,38 @@ case "${1:-state}" in
         done
 
         _last_ign=$(query_ign_status)
-        if [ "$_last_ign" = "1" ] && [ "$(get_mode)" != "off" ]; then
+        if [ "$_last_ign" = "1" ] && watcher_needed; then
             (
                 sleep 7
-                _cm=$(get_mode)
-                if [ "$_cm" != "off" ] && [ "$(query_ign_status)" = "1" ]; then
-                    apply_sli "boot_ign_on" "$_cm" >/dev/null 2>&1 || true
+                if [ "$(query_ign_status)" = "1" ]; then
+                    _cm=$(get_mode)
+                    [ "$_cm" != "off" ] && apply_sli "boot_ign_on" "$_cm" >/dev/null 2>&1 || true
+                    faw_enabled && apply_faw "boot_ign_on" >/dev/null 2>&1 || true
                 fi
                 sleep 14
-                _cm2=$(get_mode)
-                if ! sli_topbar_is_live && { [ "$_cm2" = "oem" ] || [ "$_cm2" = "can4ae" ]; }; then
-                    if [ "$(query_ign_status)" = "1" ]; then
+                if ! sli_topbar_is_live && [ "$(query_ign_status)" = "1" ]; then
+                    _cm2=$(get_mode)
+                    if [ "$_cm2" = "oem" ] || [ "$_cm2" = "can4ae" ]; then
                         apply_sli "boot_confirm" "$_cm2" >/dev/null 2>&1 || true
                     fi
+                    faw_enabled && apply_faw "boot_confirm" >/dev/null 2>&1 || true
                 fi
             ) </dev/null >/dev/null 2>&1 &
         fi
 
         if ! command -v dbus-monitor >/dev/null 2>&1; then
             log_sli "WARN: dbus-monitor unavailable - falling back to lightweight 5s ign_status edge check"
-            while [ "$(get_mode)" != "off" ]; do
+            while watcher_needed; do
                 _cur=$(query_ign_status)
                 if [ "$_cur" = "1" ] && [ "$_last_ign" != "1" ]; then
                     _last_ign=1
                     (
                         sleep 6
-                        _cm=$(get_mode)
-                        [ "$_cm" != "off" ] && [ "$(query_ign_status)" = "1" ] && apply_sli "ign_on" "$_cm" >/dev/null 2>&1 || true
+                        if [ "$(query_ign_status)" = "1" ]; then
+                            _cm=$(get_mode)
+                            [ "$_cm" != "off" ] && apply_sli "ign_on" "$_cm" >/dev/null 2>&1 || true
+                            faw_enabled && apply_faw "ign_on" >/dev/null 2>&1 || true
+                        fi
                     ) </dev/null >/dev/null 2>&1 &
                 elif [ "$_cur" = "0" ]; then
                     _last_ign=0
@@ -902,7 +1422,7 @@ case "${1:-state}" in
             exit 0
         fi
 
-        while [ "$(get_mode)" != "off" ]; do
+        while watcher_needed; do
             if ! load_session_bus; then
                 sleep 3
                 continue
@@ -924,12 +1444,13 @@ case "${1:-state}" in
                         _prev=$(cat "$_stf" 2>/dev/null || echo 0)
                         if [ "$_t2" = "1" ] && [ "$_prev" != "1" ]; then
                             printf '1\n' > "$_stf" 2>/dev/null || true
-                            log_sli "ign_status transition 0 -> 1 detected; scheduling SLI in 6s"
+                            log_sli "ign_status transition 0 -> 1 detected; scheduling SLI/FAW in 6s"
                             (
                                 sleep 6
-                                _cm=$(get_mode)
-                                if [ "$_cm" != "off" ] && [ "$(query_ign_status)" = "1" ]; then
-                                    apply_sli "ign_on" "$_cm" >/dev/null 2>&1 || true
+                                if [ "$(query_ign_status)" = "1" ]; then
+                                    _cm=$(get_mode)
+                                    [ "$_cm" != "off" ] && apply_sli "ign_on" "$_cm" >/dev/null 2>&1 || true
+                                    faw_enabled && apply_faw "ign_on" >/dev/null 2>&1 || true
                                 fi
                             ) </dev/null >/dev/null 2>&1 &
                         elif [ "$_t2" = "0" ]; then
@@ -941,14 +1462,14 @@ case "${1:-state}" in
             done
             _last_ign=$(cat "$_stf" 2>/dev/null || echo 0)
             rm -f "$_stf" 2>/dev/null || true
-            [ "$(get_mode)" != "off" ] && sleep 3
+            watcher_needed && sleep 3
         done
 
         rm -f "$PGF" 2>/dev/null || true
         log_sli "watcher ended"
         ;;
     *)
-        echo "Usage: $0 {off|oem|mute2s|can4ae|can|state|watcher_state|last_event|trigger|watch|restart|stop}" >&2
+        echo "Usage: $0 {off|oem|mute2s|can4ae|can|state|watcher_state|last_event|trigger|faw_on|faw_off|faw_state|faw_last_event|faw_trigger|watch|restart|stop}" >&2
         exit 2
         ;;
 esac

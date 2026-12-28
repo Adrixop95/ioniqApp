@@ -797,5 +797,16 @@ var strings = {
     "Next Stop": "Ďalšia zastávka",
     "Updating Split-Screen view...": "Aktualizujem zobrazenie rozdelenej obrazovky...",
     "Upper display (Power / Consumption / Next Stop)": "Horné zobrazenie (Výkon / Spotreba / Ďalšia zastávka)",
-    "Choose the top section of the Split-Screen EV Dashboard, including live Next Stop ETA from CarPlay / Android Auto and the Just-in-Time Battery Preconditioning advisor. You can also tap the top of the panel to cycle views anytime.": "Vyberá hornú časť EV panela vrátane času do ďalšej zastávky z CarPlay / Android Auto a poradcu správneho spustenia predhrievania batérie. Pohľad možno kedykoľvek prepnúť ťuknutím na vrch panela."
+    "Choose the top section of the Split-Screen EV Dashboard, including live Next Stop ETA from CarPlay / Android Auto and the Just-in-Time Battery Preconditioning advisor. You can also tap the top of the panel to cycle views anytime.": "Vyberá hornú časť EV panela vrátane času do ďalšej zastávky z CarPlay / Android Auto a poradcu správneho spustenia predhrievania batérie. Pohľad možno kedykoľvek prepnúť ťuknutím na vrch panela.",
+    "Forward Attention Warning (FAW)": "Upozornenie na pozornosť (FAW)",
+    "Auto-disabled on ignition (last: %1)": "Auto-vypnutie po štarte (naposledy: %1)",
+    "Off — stock driver attention camera warning on startup": "Vyp. — továrenské upozornenie kamery po štarte",
+    "Disabling Forward Attention Warning...": "Vypínam upozornenie na pozornosť...",
+    "Updating Forward Attention Warning...": "Aktualizujem upozornenie na pozornosť...",
+    "Attention warning": "Pozornosť vodiča",
+    "Auto-off": "Auto-vyp.",
+    "Automatically disables the steering-column camera Forward Attention Warning (driver gaze alert) once after each ignition start — without overriding manual re-enabling later in the drive.": "Automaticky vypne upozornenie kamery na stĺpiku riadenia (sledovanie pohľadu vodiča) raz po každom zapnutí zapaľovania — bez prepisovania ručného zapnutia počas jazdy.",
+    "Uses the head unit's native AppSetup Driver Attention setting (and vehicle-matched CAN fallback before first reboot) once per ignition cycle. Safely skipped on cars without an attention camera.": "Používa natívne nastavenie AppSetup (a modelovo prispôsobený CAN záložný príkaz pred prvým reštartom) raz za cyklus zapaľovania. Bezpečne preskočené v autách bez kamery.",
+    "Leaves factory Forward Attention Warning enabled on startup.": "Ponechá továrenské upozornenie na pozornosť zapnuté po štarte.",
+    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Ťuknite na Test v režime READY na overenie okamžitého vypnutia (po zapnutí raz reštartujte pre natívne AppSetup auto-vypnutie pri každom studenom štarte)."
 };

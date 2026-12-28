@@ -1151,6 +1151,13 @@ build_tier12_status_json() {
         read_first_line "$RUN_IQ/sli.last" _slil
         [ -n "$_slil" ] && sli_last="$_slil"
     fi
+    faw_en=false
+    [ -f "$BASE/faw_off" ] && faw_en=true
+    faw_last="none"
+    if [ -r "$RUN_IQ/faw.last" ]; then
+        read_first_line "$RUN_IQ/faw.last" _fawl
+        [ -n "$_fawl" ] && faw_last="$_fawl"
+    fi
 
     fast_build_autoheat_json
 
@@ -1270,6 +1277,7 @@ build_tier12_status_json() {
     jesc_var sk_modekey
     jesc_var sli_mode
     jesc_var sli_last
+    jesc_var faw_last
     jesc_var rc_seats
     jesc_var rc_vent
     jesc_var rc_vonly
@@ -1280,7 +1288,7 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_el" \
         "$fb_en" "$fb_act" \
@@ -1289,6 +1297,7 @@ build_tier12_status_json() {
         "$hudshim_active" "$sk_swap" "$dual_nav" "$tbt_onboard" "$aa_dpi" \
         "$sk_mode" "$sk_wheel" "$sk_map" "$sk_nav" "$sk_media" "$sk_modekey" "$sk_w" "$sk_tg" \
         "$sli_mode" "$sli_w" "$sli_last" \
+        "$faw_en" "$faw_last" \
         "$AH_JSON" \
         "$rc_seats" "$rc_seats" "$rc_vent" "$rc_vonly" "$rc_vfan" "$rc_recirc" "$rc_minm" "$rc_maxm" "$rc_ext" "$rc_log" "$rc_w" \
         "$sb_en" "$sb_bd" \
@@ -2746,6 +2755,30 @@ cmd_sli_trigger() {
     printf '{"ok":true,"result":"%s","message":"%s"}\n' "$(jesc "$res")" "$(msg sli_sent)"
 }
 
+cmd_faw_set() {
+    _h=$(helper_path ioniq-sli.sh)
+    _v=${IQ_EXTRA:-off}
+    case "$_v" in
+        on|1|true)
+            /bin/sh "$_h" faw_on >/dev/null 2>&1 || true
+            printf '{"ok":true,"enabled":true,"message":"%s"}\n' "$(msg faw_on)"
+            ;;
+        off|0|false)
+            /bin/sh "$_h" faw_off >/dev/null 2>&1 || true
+            printf '{"ok":true,"enabled":false,"message":"%s"}\n' "$(msg faw_off)"
+            ;;
+        *)
+            printf '{"ok":false,"error":"invalid_faw","message":"%s"}\n' "$(msg faw_invalid)"
+            ;;
+    esac
+}
+
+cmd_faw_trigger() {
+    _h=$(helper_path ioniq-sli.sh)
+    res=$(/bin/sh "$_h" faw_trigger --force 2>/dev/null || echo "err")
+    printf '{"ok":true,"result":"%s","message":"%s"}\n' "$(jesc "$res")" "$(msg faw_sent)"
+}
+
 cmd_autoheat_set() {
     _h=$(helper_path ioniq-autoheat.sh)
     _raw=${IQ_EXTRA:-}
@@ -3996,6 +4029,8 @@ run_mock() {
         aa_dpi)            cmd_aa_dpi ;;
         sli_mode)          cmd_sli_mode ;;
         sli_trigger)       cmd_sli_trigger ;;
+        faw_set)           cmd_faw_set ;;
+        faw_trigger)       cmd_faw_trigger ;;
         autoheat_set)      cmd_autoheat_set ;;
         autoheat_trigger)  cmd_autoheat_trigger ;;
         rclimate_set)      cmd_rclimate_set ;;
@@ -5522,7 +5557,7 @@ cmd_system_reboot() {
 case "$ACTION" in
     carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_dock|carplay_corners|\
     confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
-    modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero)
+    modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero)
         can_save || { log "$ACTION: cannot write to $BASE"; save_failed; exit 0; } ;;
 esac
 
@@ -5583,6 +5618,8 @@ case "$ACTION" in
     aa_dpi)                cmd_aa_dpi ;;
     sli_mode)              cmd_sli_mode ;;
     sli_trigger)           cmd_sli_trigger ;;
+    faw_set)               cmd_faw_set ;;
+    faw_trigger)           cmd_faw_trigger ;;
     autoheat_set)          cmd_autoheat_set ;;
     autoheat_trigger)      cmd_autoheat_trigger ;;
     rclimate_set)          cmd_rclimate_set ;;

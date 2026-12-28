@@ -797,5 +797,16 @@ var strings = {
     "Next Stop": "Prochain arrêt",
     "Updating Split-Screen view...": "Mise à jour de la vue écran partagé...",
     "Upper display (Power / Consumption / Next Stop)": "Vue supérieure (Puissance / Consommation / Prochain arrêt)",
-    "Choose the top section of the Split-Screen EV Dashboard, including live Next Stop ETA from CarPlay / Android Auto and the Just-in-Time Battery Preconditioning advisor. You can also tap the top of the panel to cycle views anytime.": "Choisit la partie supérieure du panneau VE, incluant l'heure d'arrivée CarPlay / Android Auto et l'assistant de préconditionnement au bon moment. Touchez le haut du panneau à tout moment pour changer de vue."
+    "Choose the top section of the Split-Screen EV Dashboard, including live Next Stop ETA from CarPlay / Android Auto and the Just-in-Time Battery Preconditioning advisor. You can also tap the top of the panel to cycle views anytime.": "Choisit la partie supérieure du panneau VE, incluant l'heure d'arrivée CarPlay / Android Auto et l'assistant de préconditionnement au bon moment. Touchez le haut du panneau à tout moment pour changer de vue.",
+    "Forward Attention Warning (FAW)": "Alerte d'attention frontale (FAW)",
+    "Auto-disabled on ignition (last: %1)": "Désactivée au contact (dernier : %1)",
+    "Off — stock driver attention camera warning on startup": "Désactivé — alerte caméra d'origine au démarrage",
+    "Disabling Forward Attention Warning...": "Désactivation de l'alerte d'attention...",
+    "Updating Forward Attention Warning...": "Mise à jour de l'alerte d'attention...",
+    "Attention warning": "Alerte d'attention",
+    "Auto-off": "Auto-off",
+    "Automatically disables the steering-column camera Forward Attention Warning (driver gaze alert) once after each ignition start — without overriding manual re-enabling later in the drive.": "Désactive automatiquement l'alerte d'attention frontale par caméra (colonne de direction) une fois après chaque démarrage — sans jamais contredire une réactivation manuelle en cours de trajet.",
+    "Uses the head unit's native AppSetup Driver Attention setting (and vehicle-matched CAN fallback before first reboot) once per ignition cycle. Safely skipped on cars without an attention camera.": "Utilise le réglage natif AppSetup de l'écran (et un secours CAN adapté au véhicule avant le premier redémarrage) une fois par cycle de contact. Ignoré sans risque sur les véhicules sans caméra.",
+    "Leaves factory Forward Attention Warning enabled on startup.": "Laisse l'alerte d'attention frontale d'origine active au démarrage.",
+    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Touchez Tester en mode READY pour vérifier la désactivation immédiate (redémarrez une fois après activation pour la coupure native à chaque démarrage à froid)."
 };

@@ -275,3 +275,7 @@ evpanel_hero_invalid=Modalità vista superiore non valida per il pannello EV.
 evpanel_hero_power=Vista superiore pannello EV impostata su Potenza attuale.
 evpanel_hero_consumption=Vista superiore pannello EV impostata su Consumo.
 evpanel_hero_nextstop=Vista superiore pannello EV impostata su Prossima sosta e precondizionamento.
+faw_on=Disattivazione automatica avviso attenzione frontale (FAW) attiva (una volta all'accensione).
+faw_off=Disattivazione automatica avviso attenzione frontale (FAW) spenta (comportamento di serie).
+faw_invalid=Impostazione non valida per l'avviso attenzione frontale (FAW).
+faw_sent=Comando di disattivazione avviso attenzione frontale (FAW) inviato.

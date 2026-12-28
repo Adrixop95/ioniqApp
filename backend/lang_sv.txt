@@ -275,3 +275,7 @@ evpanel_hero_invalid=Ogiltigt visningsläge för EV-panelens övre del.
 evpanel_hero_power=EV-panelens övre del inställd på Effekt nu.
 evpanel_hero_consumption=EV-panelens övre del inställd på Förbrukning.
 evpanel_hero_nextstop=EV-panelens övre del inställd på Nästa stopp och förvärmning.
+faw_on=Automatisk avstängning av uppmärksamhetsvarning (FAW) aktiverad (en gång per tändning).
+faw_off=Automatisk avstängning av uppmärksamhetsvarning (FAW) avstängd (standardläge).
+faw_invalid=Ogiltig inställning för uppmärksamhetsvarning (FAW).
+faw_sent=Kommando för att stänga av uppmärksamhetsvarning (FAW) skickat.

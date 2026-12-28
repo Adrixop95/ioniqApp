@@ -165,13 +165,15 @@ You can customize **6 physical buttons** independently — leaving any button on
 ### Top Bar, Split-Screen Gauges & EU Speed Limit Beeps
 - **Status Bar Quick Buttons (`ON` / `OFF`):** Adds tiny native one-tap **CarPlay** and **Battery Pre-conditioning** shortcut icons to the very top bar of Hyundai/Kia screens.
 - **Split-Screen EV Dashboard (`Off` / `Energy` / `Compass` / `Clock` / `EV`)** *(Electric cars)*:
-  - Upgrades your chosen right-hand Split-Screen widget card into a live **EV Power (`kW`) & Efficiency** graph with **6 tappable telemetry tiles** (real BMS SoC %, range, min/max battery cell temperatures, 12V battery %, climate kW draw, regen kWh, trip stats, and fast-charge time estimates). *Reboot once after changing which card slot hosts it.*
+  - Upgrades your chosen right-hand Split-Screen widget card into a live **EV Power (`kW`) & Efficiency** graph with **6 tappable telemetry tiles** (real BMS SoC %, range, min/max battery cell temperatures, 12V battery %, climate kW draw, regen kWh, trip stats, and fast-charge time estimates). You can also tap the upper display (or choose **`Power` / `Consumption` / `Next Stop`** in **`IONIQ Control -> Vehicle & Controls`**) to switch to **Next Stop** mode for live remaining time & distance to your next CarPlay/Android Auto stop, just-in-time battery preconditioning advice (`Start in X min` / `Start now` / `No preconditioning needed`), and a 1-tap **Start / Stop Preconditioning** button. *Reboot once after changing which card slot hosts it.*
 - **Side Panel, Service Reminder & Drive History** *(Petrol, Diesel & Hybrid cars)*:
   - **`Side panel` (`Off` / `Compass` / `Clock`):** Live RPM / coolant temperature graph + 6 engine/trip/12V/gearbox tiles in the right-hand Split-Screen pane.
   - **`Service reminder` (`Off` / `500` / `1000` / `2000 km`):** Shows a gentle daily reminder when your next oil/service interval is close.
   - **`Record drives` (`Drive history`):** Keeps a private offline log of your last 200 drives (`≥ 0.5 km`, no GPS locations recorded) exportable to USB as a `.csv` spreadsheet.
 - **Speed Limit Info — SLI on Ignition (`Off` / `OEM` / `Mute 2s` / `CAN`):**
   - For newer EU cars that chime every time you go 1 km/h over a camera-read sign: automatically switches acoustic Speed Limit Warning (`SLW`) to silent visual **Speed Limit Info (`SLI`)** once each time you turn on the car, so you still see the speed-limit sign on the dash/HUD without the beeping! Tap **`Test`** while the car is in `READY` mode to see which mode (`Mute 2s` on 2024+ steering wheels, `OEM`, or `CAN`) works on your car.
+- **Forward Attention Warning — FAW on Ignition (`ON` / `OFF` + `Test`):**
+  - For newer EU cars with the steering-column driver gaze camera (such as Hyundai Inster / 2024+ models): automatically disables **Forward Attention Warning** once each time you start the car via the head unit's native `AppSetup` Driver Attention setting (with automatic `0x00DB` / `0x04C2` CAN fallback before first reboot). Safely skipped on cars without an attention camera, and never overrides you if you re-enable it manually during a drive.
 
 ---
 

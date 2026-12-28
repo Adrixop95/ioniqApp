@@ -275,3 +275,7 @@ evpanel_hero_invalid=Neplatný režim horného zobrazenia EV panela.
 evpanel_hero_power=Horné zobrazenie EV panela nastavené na Aktuálny výkon.
 evpanel_hero_consumption=Horné zobrazenie EV panela nastavené na Spotrebu.
 evpanel_hero_nextstop=Horné zobrazenie EV panela nastavené na Ďalšiu zastávku a predhrievanie.
+faw_on=Automatické vypínanie upozornenia na pozornosť (FAW) zapnuté (raz pri každom štarte).
+faw_off=Automatické vypínanie upozornenia na pozornosť (FAW) vypnuté (továrenské správanie).
+faw_invalid=Neplatné nastavenie upozornenia na pozornosť (FAW).
+faw_sent=Príkaz na vypnutie upozornenia na pozornosť (FAW) odoslaný.

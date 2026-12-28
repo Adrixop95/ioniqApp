@@ -275,3 +275,7 @@ evpanel_hero_invalid=Invalid Split-Screen EV upper display mode.
 evpanel_hero_power=Split-Screen EV upper display set to Live Power.
 evpanel_hero_consumption=Split-Screen EV upper display set to Consumption.
 evpanel_hero_nextstop=Split-Screen EV upper display set to Next Stop & Preconditioning.
+faw_on=Forward Attention Warning auto-disable enabled (disables once per ignition start).
+faw_off=Forward Attention Warning auto-disable turned off (stock startup behavior).
+faw_invalid=Invalid Forward Attention Warning setting.
+faw_sent=Forward Attention Warning disable command sent.

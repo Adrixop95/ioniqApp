@@ -797,5 +797,16 @@ var strings = {
     "Next Stop": "Sonraki Durak",
     "Updating Split-Screen view...": "Bölünmüş ekran görünümü güncelleniyor...",
     "Upper display (Power / Consumption / Next Stop)": "Üst görünüm (Güç / Tüketim / Sonraki Durak)",
-    "Choose the top section of the Split-Screen EV Dashboard, including live Next Stop ETA from CarPlay / Android Auto and the Just-in-Time Battery Preconditioning advisor. You can also tap the top of the panel to cycle views anytime.": "Bölünmüş ekran EV panelinin üst bölümünü, CarPlay / Android Auto varış süresi ve tam zamanlı batarya ön ısıtma önerisi dahil seçer. Görünümü değiştirmek için panelin üstüne de dokunabilirsiniz."
+    "Choose the top section of the Split-Screen EV Dashboard, including live Next Stop ETA from CarPlay / Android Auto and the Just-in-Time Battery Preconditioning advisor. You can also tap the top of the panel to cycle views anytime.": "Bölünmüş ekran EV panelinin üst bölümünü, CarPlay / Android Auto varış süresi ve tam zamanlı batarya ön ısıtma önerisi dahil seçer. Görünümü değiştirmek için panelin üstüne de dokunabilirsiniz.",
+    "Forward Attention Warning (FAW)": "Ön Dikkat Uyarısı (FAW)",
+    "Auto-disabled on ignition (last: %1)": "Kontakta otomatik kapalı (son: %1)",
+    "Off — stock driver attention camera warning on startup": "Kapalı — açılışta fabrika dikkat kamerası uyarısı",
+    "Disabling Forward Attention Warning...": "Ön Dikkat Uyarısı kapatılıyor...",
+    "Updating Forward Attention Warning...": "Ön Dikkat Uyarısı güncelleniyor...",
+    "Attention warning": "Dikkat uyarısı",
+    "Auto-off": "Oto-kapalı",
+    "Automatically disables the steering-column camera Forward Attention Warning (driver gaze alert) once after each ignition start — without overriding manual re-enabling later in the drive.": "Direksiyon kolonundaki kamera tabanlı Ön Dikkat Uyarısını (sürücü bakış uyarısı) her kontak açılışından sonra bir kez otomatik kapatır — sürüş sırasında elle tekrar açmanıza müdahale etmez.",
+    "Uses the head unit's native AppSetup Driver Attention setting (and vehicle-matched CAN fallback before first reboot) once per ignition cycle. Safely skipped on cars without an attention camera.": "Ana ünitenin yerel AppSetup Sürücü Dikkati ayarını (ve ilk yeniden başlatma öncesi araca uygun CAN yedeğini) her kontak döngüsünde bir kez kullanır. Dikkat kamerası olmayan araçlarda güvenle atlanır.",
+    "Leaves factory Forward Attention Warning enabled on startup.": "Açılışta fabrika Ön Dikkat Uyarısını etkin bırakır.",
+    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Anında kapandığını doğrulamak için READY modunda Test'e dokunun (her soğuk açılışta yerel AppSetup otomatik kapatma için etkinleştirdikten sonra bir kez yeniden başlatın)."
 };
