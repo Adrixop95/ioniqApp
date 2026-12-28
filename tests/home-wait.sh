@@ -37,6 +37,19 @@ ask 102 >/dev/null; opens "open_cancel " "closed by the driver"
 i=0; while [ $i -lt 401 ]; do echo x; i=$((i + 1)); done > "$L"; ask 9 >/dev/null; opens "open_when_ready 110" "long log"
 [ "$(wc -l < "$L" | tr -d ' ')" = 200 ] || fail "size limit"
 
+# ---- the same press from the star or the status bar (carplay_front), while no phone is connected ----
+mkdir -p "$TMP/fake"; printf '#!/bin/sh\necho "   int32 0"\n' > "$TMP/fake/dbus-send"
+printf '#!/bin/sh\n[ -s "%s/dial" ] || exit 1\ncat "%s/dial"\n' "$TMP" "$TMP" > "$TMP/fake/wget"; chmod +x "$TMP/fake/"*
+front() { DBUS_SESSION_BUS_ADDRESS=x PATH="$TMP/fake:$PATH" IQ_ACTION=carplay_front IQ_EXTRA= /bin/sh "$BASE/bin/ioniqapp-ctl.sh" </dev/null; }
+kept() { case "$(front)" in *'"connecting":true'*) opens "open_when_ready " "$1" ;; *) fail "$1: the press is lost" ;; esac; }
+lost() { case "$(front)" in *'"connecting":true'*) fail "$1: nothing can connect" ;; esac; opens "" "$1"; }
+echo CONNECTING > "$TMP/dial"; kept "iap2bt dials"
+echo BUSY > "$TMP/dial"; kept "iap2bt has presses waiting"
+rm -f "$TMP/dial"; lost "no iap2bt"
+echo $$ > "$RUN/bootrun.pid"; kept "iap2bt is not up yet"
+sh -c 'echo $$' > "$RUN/bootrun.pid"; lost "the boot script has died"
+rm -f "$RUN/bootrun.pid"
+
 # ---- how far the phone is: link_stage() of ioniqappd.c ----
 if command -v cc >/dev/null 2>&1; then
     { printf '#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <sys/stat.h>\n#include <time.h>\n'

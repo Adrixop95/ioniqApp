@@ -1322,6 +1322,13 @@ cmd_carplay_wait() {
     printf '{"ok":true}\n'
 }
 
+# The addioCable boot script has started and is not done yet. Until iap2bt listens nobody can be asked to dial.
+bridge_starting() {
+    [ -r "$IAP2_RUN/bootrun.pid" ] || return 1
+    read_token "$IAP2_RUN/bootrun.pid" _bsp
+    [ -n "$_bsp" ] && kill -0 "$_bsp" 2>/dev/null
+}
+
 cmd_carplay_front() {
     _pop=$(helper_path ioniq-popup.sh)
     if [ -f /tmp/session_appmgr.env ]; then
@@ -1405,8 +1412,10 @@ cmd_carplay_front() {
         if [ -n "$_WGET" ]; then
             _dial_res=$($_WGET -qO- -T 2 "http://127.0.0.1:7099/connect" 2>/dev/null || echo "")
         fi
+        # iap2bt dials by itself when it is up: keep this press, as a tap on the Home tile is kept
+        [ -n "$_dial_res" ] || ! bridge_starting || _dial_res="CONNECTING (wireless is still starting)"
         case "$_dial_res" in
-            CONNECTING*)
+            CONNECTING*|BUSY*)      # BUSY: enough presses are waiting there already
                 log "carplay_front: no active session - triggered wireless connect via iap2bt :7099 ($_dial_res)"
                 rm -f "$RUNDIR/autoproj.cancel" 2>/dev/null
                 run_bg /bin/sh "$(helper_path ioniq-autoproj.sh)" open_when_ready
@@ -4296,11 +4305,7 @@ cmd_status() {
     cp_shim=false; shim_is_loaded && cp_shim=true
     cp_iap2bt=false; pidof iap2bt >/dev/null 2>&1 && cp_iap2bt=true
     cp_wiredboot=false; [ -f /rw_data/om/iap2/wiredboot ] && cp_wiredboot=true
-    cp_starting=false
-    if [ -r "$IAP2_RUN/bootrun.pid" ]; then
-        read_token "$IAP2_RUN/bootrun.pid" _brp
-        [ -n "$_brp" ] && kill -0 "$_brp" 2>/dev/null && cp_starting=true
-    fi
+    cp_starting=false; bridge_starting && cp_starting=true
     cp_hud_loaded=false; hudshim_is_loaded && cp_hud_loaded=true
     cp_hud_active=false; [ "$cp_hud_loaded" = "true" ] && [ ! -f "$IAP2_RUN/hudshim.off" ] && cp_hud_active=true
     cp_hud_enabled=true; [ -f /rw_data/om/iap2/nohudshim ] && cp_hud_enabled=false

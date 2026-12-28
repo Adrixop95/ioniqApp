@@ -367,13 +367,15 @@ open_when_ready() {
     _only=${1:-}
     if [ -s "$WAITF" ] && kill -0 "$(cat "$WAITF" 2>/dev/null)" 2>/dev/null; then return 0; fi
     load_session_bus || return 1
-    _from=$(front_app) || return 1
+    # The start screen (10) and the cameras (12, 25) go away by themselves: a press there is meant for what follows.
+    _from=$(front_app) || _from=""      # ApplicationManager may not answer yet right after a start
+    case "$_from" in 0|10|12|25) _from="" ;; esac
     # With an app number the press was on Home. The driver may already be in the radio when we get here.
     [ -z "$_only" ] || _from=11
     echo $$ > "$WAITF"
     trap '[ "$(cat "$WAITF" 2>/dev/null)" != $$ ] || rm -f "$WAITF"' EXIT
     trap 'exit 0' TERM INT
-    log_ap "[button] phone not connected yet -> waiting to open it (from app $_from)"
+    log_ap "[button] phone not connected yet -> waiting to open it (from app ${_from:-that comes next})"
     _step=0; _away=0
     while [ "$_step" -lt "$WAIT_STEPS" ]; do
         _step=$((_step + 1))
@@ -382,8 +384,9 @@ open_when_ready() {
         _fr=$(front_app) || continue
         case "$_fr" in
             110|111) log_ap "[button] projection is already open (app $_fr)"; return 0 ;;
-            12|25) continue ;;      # a camera gives the screen back by itself
+            0|10|12|25) continue ;;     # these give the screen back by themselves
         esac
+        [ -n "$_from" ] || _from=$_fr
         # The car's own Star function can go to Home at the same press
         [ "$_fr" = "11" ] && [ "$_step" -le 2 ] && _from=11
         # Never opened over another screen. It has to stay for 4 checks, in case our own pop-up counts as one
