@@ -198,6 +198,8 @@ Rectangle {
     property bool ahThreshUserPicked: false
     property bool ahThreshDirty: false
     property bool ahThreshSaving: false
+    property bool ahThreshKnown: false      // the car's values were read: before, the page only has defaults
+    property bool ahThreshFailed: false     // the last try to save them did not work
     property int ahThreshEditGen: 0
     property bool ahSeatsUniform: (ahDrvT1 === ahPasT1 && ahDrvT1 === ahRlT1 && ahDrvT1 === ahRrT1 &&
                                    ahDrvT2 === ahPasT2 &&
@@ -221,6 +223,9 @@ Rectangle {
     property var rcDurationSteps: [15, 30, 45, 60, 75, 90, 120, 150, 180, 210, 240, 270, 300, 360, 420, 480, 540, 600, 660, 720, 900, 1080, 1260, 1440]
     property bool rcDurDirty: false
     property bool rcDurSaving: false
+    property bool rcDurKnown: false
+    property bool rcDurFailed: false
+    property bool closeTried: false         // Home was tapped, and nothing was changed since
     property int rcDurEditGen: 0
     property string rcExtend: "0"
     property bool rcLogEnabled: false
@@ -389,6 +394,7 @@ Rectangle {
     }
 
     property bool isDestroyed: false
+    readonly property var page: ({ gone: false })      // for answers that come when nothing else here can be read any more
     property bool statusInFlight: false
     property int statusGen: 0
     property bool statusAgain: false    // something changed while a status was on its way: ask once more
@@ -404,6 +410,7 @@ Rectangle {
         if (isDestroyed) return;
         var xhr = new XMLHttpRequest();
         var settled = false;
+        var pg = page;
         var finish = function(err, data, xhrObj) {
             if (settled) return;
             settled = true;
@@ -436,7 +443,7 @@ Rectangle {
             xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
         }
         xhr.onreadystatechange = function() {
-            if (isDestroyed || settled) return;
+            if (pg.gone || settled) return;
             if (xhr.readyState === XMLHttpRequest.DONE) {
                 if (xhr.status >= 200 && xhr.status < 300) {
                     try {
@@ -680,6 +687,7 @@ Rectangle {
                 ahRl = d.autoheat.rl || "off";
                 ahRr = d.autoheat.rr || "off";
                 ahDriverOnly = d.autoheat.driver_only || "off";
+                if (typeof d.autoheat.drv_t1 === "number" || typeof d.autoheat.t_lvl1 === "number") ahThreshKnown = true;
                 if (!ahThreshDirty && !ahThreshSaving) {
                     ahVentIgn = d.autoheat.vent_ign || "off";
                     if (typeof d.autoheat.t_lvl1 === "number") ahTLvl1 = d.autoheat.t_lvl1;
@@ -712,6 +720,7 @@ Rectangle {
                 rcSeatsVent = d.rclimate.seats_vent || "off";
                 rcVentOnly = d.rclimate.vent_only || "off";
                 rcRecirc = d.rclimate.recirc || "stock";
+                if (typeof d.rclimate.min_min === "number") rcDurKnown = true;
                 if (!rcDurDirty && !rcDurSaving) {
                     if (typeof d.rclimate.min_min === "number" && d.rclimate.min_min >= 5) rcMinMin = d.rclimate.min_min;
                     if (typeof d.rclimate.max_min === "number" && d.rclimate.max_min >= 5) rcMaxMin = d.rclimate.max_min;
@@ -1300,19 +1309,13 @@ Rectangle {
     }
 
     function applyVentIgnMode(nextMode) {
-        var sendIt = function() {
-            appRoot.ahVentIgn = nextMode;
-            runAction(
-                tr("Updating auto-heat settings..."),
-                "/api/autoheat/set",
-                "extra=vent_ign=" + nextMode
-            );
-        };
-        if (appRoot.ahThreshDirty) {
-            appRoot.flushAhThresholds(sendIt);
-        } else {
-            sendIt();
-        }
+        flushAhThresholds(function() {
+            var old = ahVentIgn;
+            ahVentIgn = nextMode;
+            runAction(tr("Updating auto-heat settings..."), "/api/autoheat/set", "extra=vent_ign=" + nextMode, function(err, d) {
+                if (err || !d || !d.ok) ahVentIgn = old;
+            });
+        });
     }
 
     function formatRcMin(m) {
@@ -1343,7 +1346,19 @@ Rectangle {
         return steps[len - 1];
     }
 
+    // All values are saved together. Without the car's own ones the defaults of the page would replace them.
+    function mayEdit(p) {
+        if (!appRoot[p + "Known"]) {
+            showToast(tr("Service offline"), true);
+            refreshStatus();
+            return false;
+        }
+        closeTried = false;
+        return true;
+    }
+
     function adjustRcDuration(which, dir) {
+        if (!mayEdit("rcDur")) return;
         if (which === "min") {
             var nm = stepRcDuration(rcMinMin, dir);
             rcMinMin = nm;
@@ -1355,6 +1370,7 @@ Rectangle {
         }
         rcDurEditGen += 1;
         rcDurDirty = true;
+        rcDurFailed = false;
         rcDurSaveTimer.restart();
     }
 
@@ -1368,62 +1384,65 @@ Rectangle {
         xhr.send("extra=" + encodeURIComponent(values));
     }
 
-    function flushRcDuration(afterCb) {
-        rcDurSaveTimer.stop();
-        if (!rcDurDirty || isDestroyed) {
+    // Values that the driver changes in small steps and that are saved a moment later: "ahThresh", the temperatures of
+    // auto-heat, and "rcDur", the times of remote climate. One save at a time for each. What was not saved stays on the
+    // screen and is not replaced by a status; the next change, tab, preset or zone tries again.
+    readonly property var edited: ({
+        ahThresh: { path: "/api/autoheat/set", values: ahThreshValues, timer: ahSaveTimer, sent: -1, then: null },
+        rcDur:    { path: "/api/rclimate/set", values: rcDurValues, timer: rcDurSaveTimer, sent: -1, then: null }
+    })
+
+    // afterCb: what needs the values, only done once they are saved. Until then the page waits, as for any action.
+    function flushEdited(p, afterCb) {
+        if (isDestroyed || (afterCb && busy)) return;
+        edited[p].timer.stop();
+        if (!appRoot[p + "Dirty"]) {
             if (afterCb) afterCb();
             return;
         }
-        var sentGen = rcDurEditGen;
-        var extra = rcDurValues();
-        rcDurSaving = true;
-        var xhr = new XMLHttpRequest();
-        var done = false;
-        xhr.open("POST", apiBase + "/api/rclimate/set");
-        xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
-        xhr.onreadystatechange = function() {
-            if (done || xhr.readyState !== XMLHttpRequest.DONE) return;
-            done = true;
-            unwatchRequest(xhr);
-            rcDurSaving = false;
-            if (isDestroyed) return;
-            if (xhr.status >= 200 && xhr.status < 300) {
-                var ok = false;
-                var msg = "";
-                try {
-                    var d = JSON.parse(xhr.responseText);
-                    ok = !!(d && d.ok);
-                    msg = (d && d.message) ? d.message : "";
-                } catch (e) {}
-                if (ok) {
-                    if (rcDurEditGen === sentGen) {
-                        rcDurDirty = false;
-                        showToast(msg || tr("Done"), false);
-                        refreshStatus();
-                    } else {
-                        rcDurSaveTimer.restart();
-                    }
-                } else {
-                    rcDurDirty = false;
-                    showToast(msg || tr("Operation failed"), true);
-                    refreshStatus();
-                }
-            } else {
-                rcDurDirty = false;
-                showToast(tr("Backend unreachable (HTTP %1)", xhr.status), true);
-            }
-            if (afterCb) afterCb();
-        };
-        watchRequest(xhr, 35000, function() {
-            if (done) return;
-            done = true;
-            rcDurSaving = false;
-            if (isDestroyed) return;
-            rcDurDirty = false;
-            showToast(tr("Backend request timed out"), true);
-            if (afterCb) afterCb();
+        if (afterCb) {
+            edited[p].then = afterCb;
+            busy = true;
+            busyLabel = "";
+        }
+        if (!appRoot[p + "Saving"]) sendEdited(p);     // else its answer goes on from here
+    }
+
+    function sendEdited(p) {
+        var e = edited[p];
+        e.sent = appRoot[p + "EditGen"];
+        appRoot[p + "Saving"] = true;
+        apiRequest("POST", e.path, "extra=" + encodeURIComponent(e.values()), function(err, d) {
+            var ok = !err && !!d && d.ok === true;
+            var newer = appRoot[p + "EditGen"] !== e.sent;
+            var then = e.then;
+            appRoot[p + "Saving"] = false;
+            if (ok && newer && then) { sendEdited(p); return; }
+            if (newer) e.timer.restart();
+            appRoot[p + "Failed"] = !ok && !newer;
+            if (ok && newer) return;
+            if (ok) appRoot[p + "Dirty"] = false;
+            e.then = null;
+            if (then) busy = false;
+            showToast(err || (d && d.message) || (ok ? tr("Done") : tr("Operation failed")), !ok);
+            refreshStatus();
+            if (ok && then) then();
         });
-        xhr.send("extra=" + encodeURIComponent(extra));
+    }
+
+    // For the page that goes away: changed, and not on its way to the backend
+    function notSent(p) {
+        return appRoot[p + "Dirty"] && !(appRoot[p + "Saving"] && edited[p].sent === appRoot[p + "EditGen"]);
+    }
+
+    function flushRcDuration(afterCb) { flushEdited("rcDur", afterCb); }
+    function flushAhThresholds(afterCb) { flushEdited("ahThresh", afterCb); }
+
+    // Home: saves first, and stays open when that does not work. The next tap closes in any case.
+    function closeWhenSaved() {
+        if (closeTried) { closeRequested(); return; }
+        closeTried = true;
+        flushAhThresholds(function() { flushRcDuration(function() { closeRequested(); }); });
     }
 
     Timer {
@@ -1577,6 +1596,7 @@ Rectangle {
     }
 
     function adjustAhThreshold(key, newVal) {
+        if (!mayEdit("ahThresh")) return;
         var minVent = Math.max(10, Math.max(ahDrvT1, ahPasT1) + 2);
         if (key === "vent_t1") {
             ahVentT1 = Math.max(minVent, Math.min(40, newVal));
@@ -1646,6 +1666,7 @@ Rectangle {
         }
         ahThreshEditGen += 1;
         ahThreshDirty = true;
+        ahThreshFailed = false;
         ahSaveTimer.restart();
     }
 
@@ -1656,64 +1677,6 @@ Rectangle {
                   + ",rr_t1=" + ahRrT1 + ",rr_t2=" + ahRrT2 + ",rr_t3=" + ahRrT3
                   + ",t_wheel=" + ahTWheel
                   + ",vent_t1=" + ahVentT1 + ",vent_t2=" + ahVentT2 + ",vent_t3=" + ahVentT3;
-    }
-
-    function flushAhThresholds(afterCb) {
-        ahSaveTimer.stop();
-        if (!ahThreshDirty || isDestroyed) {
-            if (afterCb) afterCb();
-            return;
-        }
-        var sentGen = ahThreshEditGen;
-        var extra = ahThreshValues();
-        ahThreshSaving = true;
-        var xhr = new XMLHttpRequest();
-        var done = false;
-        xhr.open("POST", apiBase + "/api/autoheat/set");
-        xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
-        xhr.onreadystatechange = function() {
-            if (done || xhr.readyState !== XMLHttpRequest.DONE) return;
-            done = true;
-            unwatchRequest(xhr);
-            ahThreshSaving = false;
-            if (isDestroyed) return;
-            if (xhr.status >= 200 && xhr.status < 300) {
-                var ok = false;
-                var msg = "";
-                try {
-                    var d = JSON.parse(xhr.responseText);
-                    ok = !!(d && d.ok);
-                    msg = (d && d.message) ? d.message : "";
-                } catch (e) {}
-                if (ok) {
-                    if (ahThreshEditGen === sentGen) {
-                        ahThreshDirty = false;
-                        showToast(msg || tr("Done"), false);
-                        refreshStatus();
-                    } else {
-                        ahSaveTimer.restart();
-                    }
-                } else {
-                    ahThreshDirty = false;
-                    showToast(msg || tr("Operation failed"), true);
-                    refreshStatus();
-                }
-            } else {
-                ahThreshDirty = false;
-                showToast(tr("Backend unreachable (HTTP %1)", xhr.status), true);
-            }
-            if (afterCb) afterCb();
-        };
-        watchRequest(xhr, 35000, function() {
-            if (done) return;
-            done = true;
-            ahThreshSaving = false;
-            if (isDestroyed) return;
-            ahThreshDirty = false;
-            showToast(tr("Backend request timed out"), true);
-            if (afterCb) afterCb();
-        });
-        xhr.send("extra=" + encodeURIComponent(extra));
     }
 
     Timer {
@@ -2416,9 +2379,10 @@ Rectangle {
     Component.onDestruction: {
         ahSaveTimer.stop();
         rcDurSaveTimer.stop();
-        if (ahThreshDirty) saveAndForget("/api/autoheat/set", ahThreshValues());
-        if (rcDurDirty) saveAndForget("/api/rclimate/set", rcDurValues());
+        if (notSent("ahThresh")) saveAndForget("/api/autoheat/set", ahThreshValues());
+        if (notSent("rcDur")) saveAndForget("/api/rclimate/set", rcDurValues());
         isDestroyed = true;
+        page.gone = true;
         pollTimer.stop();
         fastRevalidateTimer.stop();
         statusWatchdog.stop();
@@ -2485,18 +2449,7 @@ Rectangle {
                     id: backMa; anchors.fill: parent
                     onClicked: {
                         playBeep();
-                        var finishClose = function() {
-                            if (appRoot.rcDurDirty) {
-                                appRoot.flushRcDuration(function() { appRoot.closeRequested(); });
-                            } else {
-                                appRoot.closeRequested();
-                            }
-                        };
-                        if (appRoot.ahThreshDirty) {
-                            appRoot.flushAhThresholds(finishClose);
-                        } else {
-                            finishClose();
-                        }
+                        appRoot.closeWhenSaved();
                     }
                 }
             }
@@ -4832,11 +4785,7 @@ Rectangle {
                                                 "/api/autoheat/trigger", ""
                                             );
                                         };
-                                        if (appRoot.ahThreshDirty) {
-                                            appRoot.flushAhThresholds(doTrigger);
-                                        } else {
-                                            doTrigger();
-                                        }
+                                        appRoot.flushAhThresholds(doTrigger);
                                     }
                                 }
                             }
@@ -5123,7 +5072,7 @@ Rectangle {
                                     property var tItem: modelData
                                     width: tStepCard.tItem.w; height: 58; radius: 11
                                     color: cCardBg
-                                    border.color: appRoot.ahThreshDirty ? cAccent : cDividerStrong
+                                    border.color: appRoot.ahThreshFailed ? cWarn : appRoot.ahThreshDirty ? cAccent : cDividerStrong
                                     border.width: 1
 
                                     Rectangle {
@@ -5638,7 +5587,7 @@ Rectangle {
                                 Rectangle {
                                     width: 192; height: 60; radius: 11
                                     color: cCardBg
-                                    border.color: appRoot.rcDurDirty ? cAccent : cDividerStrong; border.width: 1
+                                    border.color: appRoot.rcDurFailed ? cWarn : appRoot.rcDurDirty ? cAccent : cDividerStrong; border.width: 1
 
                                     Rectangle {
                                         anchors.left: parent.left; anchors.leftMargin: 6
@@ -5683,7 +5632,7 @@ Rectangle {
                                 Rectangle {
                                     width: 192; height: 60; radius: 11
                                     color: cCardBg
-                                    border.color: appRoot.rcDurDirty ? cAccent : cDividerStrong; border.width: 1
+                                    border.color: appRoot.rcDurFailed ? cWarn : appRoot.rcDurDirty ? cAccent : cDividerStrong; border.width: 1
 
                                     Rectangle {
                                         anchors.left: parent.left; anchors.leftMargin: 6
