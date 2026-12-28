@@ -139,6 +139,7 @@ helper_bin() {
 }
 
 bump_control_counter() {
+    _who=$1
     _cur=$(cat "$CNT" 2>/dev/null || echo "0 0")
     set -- $_cur
     _n=$((${1:-0} + 1))
@@ -146,7 +147,7 @@ bump_control_counter() {
     printf '%s %s\n' "$_n" "$_ts" > "$CNT.tmp" 2>/dev/null && mv -f "$CNT.tmp" "$CNT" 2>/dev/null || true
     chmod 644 "$CNT" 2>/dev/null || true
     chsmack -a '_' "$CNT" 2>/dev/null || true
-    log_sk "$1 star pressed (#$_n) -> open IONIQ Control"
+    log_sk "$_who pressed (#$_n) -> open IONIQ Control"
 }
 
 find_star_script() {
@@ -331,12 +332,33 @@ open_or_toggle_climate() {
         com.lge.avn.appmanager.screentransition.request int32:304 int32:"$CLIMATE_APP_ID" int32:"$CLIMATE_REASON" int32:1 int32:0 >/dev/null 2>&1 || true
 }
 
+# IONIQ Control is a page of the Home screen, and Home looks at the press counter only while it is in front. With
+# the car's own Star action it got there by itself; a key that libhudshim.so took away has no action of its own.
+# Returns 1 when the press must not count: a camera is in front, and Control would open later out of nowhere.
+home_for_control() {
+    [ "${_taken:-0}" = 1 ] && command -v "$DBUS_SEND" >/dev/null 2>&1 && session_bus || return 0
+    _fr=$("$DBUS_SEND" --session --print-reply --reply-timeout=1000 --dest=com.lge.hyundai.avn.appmanager /Information \
+        com.lge.avn.appmanager.info.ask_drawing_application int32:1 2>/dev/null | tail -n 1)
+    case "$_fr" in
+        *"int32 12"|*"int32 25") return 1 ;;
+        *"int32 11"|*"int32 10") return 0 ;;    # Home, or the start screen before it
+        *"int32 "*) ;;
+        *) return 0 ;;
+    esac
+    "$DBUS_SEND" --session --print-reply --reply-timeout=2500 --dest=com.lge.hyundai.avn.appmanager /transition \
+        com.lge.avn.appmanager.screentransition.request int32:304 int32:11 int32:30 int32:1 int32:0 >/dev/null 2>&1 || true
+}
+
 dispatch_action() {
     _which=$1
     _act=$2
     case "$_act" in
         control)
-            bump_control_counter "$_which"
+            if home_for_control; then
+                bump_control_counter "$_which"
+            else
+                log_sk "$_which pressed, a camera is in front -> nothing"
+            fi
             ;;
         carplay)
             if back_home; then
@@ -552,6 +574,7 @@ case "${1:-state}" in
         if [ -p "$HWKEY_FIFO" ]; then
             (
                 exec 3<>"$HWKEY_FIFO"
+                _taken=1        # the car does not know about these presses
                 while IFS= read -r _hk <&3; do
                     case "$_hk" in
                         panel) handle_press panel ;;

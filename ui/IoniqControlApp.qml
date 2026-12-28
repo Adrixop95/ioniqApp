@@ -1383,6 +1383,7 @@ Rectangle {
     }
 
     function starActionDesc(m) {
+        if (m === "control" && hudshimActive) return tr("Opens %1", brandAppName);
         if (m === "control") return tr("Opens %1 (set ★ to Home in car Settings)", brandAppName);
         if (m === "carplay") return tr("Jumps to Apple CarPlay or Android Auto");
         if (m === "carplay_home") return tr("Opens CarPlay directly to the Home / App Grid");

@@ -365,6 +365,7 @@ var strings = {
     "Off|ev": "Kapalı",
     "On Ignition": "Kontakta",
     "Open CarPlay": "CarPlay'i Aç",
+    "Opens %1": "%1'ü açar",
     "Opens %1 (set ★ to Home in car Settings)": "%1'ü açar (araç Ayarlarında ★ tuşunu Ana Ekran yapın)",
     "Opens IONIQ Control directly or jumps straight into Apple CarPlay / Android Auto.": "Doğrudan IONIQ Control'ü açar veya anında Apple CarPlay / Android Auto'ya geçer.",
     "Opens IONIQ Control or switches immediately to CarPlay / Android Auto.": "IONIQ Control'ü açar veya anında CarPlay / Android Auto'ya geçiş yapar.",

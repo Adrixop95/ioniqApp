@@ -163,6 +163,21 @@ rm -f "$TMP/run/starkey.front"
 press mode 13 "$HOME_REQ"
 sk toggle off
 
+# IONIQ Control from another screen: a key the car did not get has to go Home itself, or Control opens much later
+sed '/^case "${1:-state}" in/,$d' "$BASE/bin/ioniq-starkey.sh" > "$BASE/bin/fns.sh"
+echo control > "$BASE/starkey_mode"
+control() {  # taken by the shim, front app, expected call, does the press count?
+    printf '%s' "$2" > "$TMP/front"; : > "$TMP/calls"; echo '5 0' > "$TMP/run/starkey.n"
+    /bin/sh -c '_taken=$1; . "$0"; handle_press panel' "$BASE/bin/fns.sh" "$1"
+    [ "$(cat "$TMP/calls")" = "$3" ] || fail "control on app '$2' (taken=$1): expected '$3'"
+    [ "$(cut -d' ' -f1 "$TMP/run/starkey.n")" = "$4" ] || fail "control on app '$2' (taken=$1): counter"
+}
+control 1 110 "$HOME_REQ" 6; control 1 1 "$HOME_REQ" 6		# CarPlay, radio
+control 1 11 '' 6; control 1 10 '' 6; control 1 '' '' 6		# Home, start screen, no answer
+control 1 25 '' 5; control 1 12 '' 5				# a camera
+control 0 110 '' 6						# without the shim the car goes Home itself
+grep -q 'panel pressed (#6)' "$BASE/logs/starkey.log" || fail "the log does not name the button"
+
 # Live hwkey.fifo dispatch test when setsid + /proc are available
 if [ "$real" = 1 ]; then
     rm -f "$TMP/press"
@@ -192,6 +207,12 @@ if [ "$real" = 1 ]; then
     n=0; while [ ! -s "$TMP/calls" ] && [ "$n" -lt 20 ]; do sleep 0.2 2>/dev/null || sleep 1; n=$((n + 1)); done
     [ "$(cat "$TMP/calls")" = "ctl carplay_front" ] || fail "hwkey.fifo map dispatch: $(cat "$TMP/calls")"
     [ "$(cat "$TMP/iap2/cpaac.requi")" = "maps:" ] || fail "hwkey.fifo map requi"
+
+    echo control > "$BASE/navkey_mode"; printf 110 > "$TMP/front"; : > "$TMP/calls"
+    printf 'nav\n' > "$TMP/iap2/hwkey.fifo"
+    n=0; while [ ! -s "$TMP/calls" ] && [ "$n" -lt 20 ]; do sleep 0.2 2>/dev/null || sleep 1; n=$((n + 1)); done
+    [ "$(cat "$TMP/calls")" = "$HOME_REQ" ] || fail "hwkey.fifo control outside Home: $(cat "$TMP/calls")"
+    echo carplay_home > "$BASE/navkey_mode"; printf 11 > "$TMP/front"
 
     rm -f "$TMP/iap2/cpaac.requi"; : > "$TMP/calls"
     printf 'nav\n' > "$TMP/iap2/hwkey.fifo"
