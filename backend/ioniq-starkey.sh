@@ -602,6 +602,10 @@ case "${1:-state}" in
             trap '' TERM; kill -TERM "-$$" 2>/dev/null || true
             exit 0
         fi
+        # When dbus-monitor ends, only the car's own events are missing for a moment. The reader above goes on:
+        # without it the keys that addioCable keeps from the car would do nothing until the next start.
+        _again=5
+        while any_armed; do
         dbus-monitor --system \
             "type='signal',interface='com.lge.car.micom.can',member='NotifyKeyFrontPannelEvent'" \
             "type='signal',interface='com.lge.car.micom.can',member='NotifyKeySWRCEvent'" 2>>"$LOG" |
@@ -619,8 +623,12 @@ case "${1:-state}" in
                 fi
             done
         }
+        log_sk "dbus-monitor exited - again in $_again s"
+        sleep "$_again"
+        [ "$_again" -ge 60 ] || _again=$((_again * 2))
+        done
         rm -f "$PGF" 2>/dev/null || true
-        log_sk "watcher ended (dbus-monitor exited)"
+        log_sk "watcher ended (no button is set)"
         trap '' TERM; kill -TERM "-$$" 2>/dev/null || true   # child dbus-monitor + hwkey.fifo reader
         ;;
     *)

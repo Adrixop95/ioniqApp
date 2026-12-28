@@ -234,6 +234,20 @@ if [ "$real" = 1 ]; then
     if kill -0 "-$pg" 2>/dev/null; then fail "hwkey.fifo watcher left processes behind"; fi
 fi
 
+# dbus-monitor ends: the keys from addioCable still work, and it is started again
+if [ "$real" = 1 ]; then
+    printf '#!/bin/sh\necho x >> "%s/monitors"\nexit 1\n' "$TMP" > "$TMP/dbus-monitor"; rm -f "$TMP/monitors"
+    echo carplay > "$BASE/starkey_mode"; printf 11 > "$TMP/front"; : > "$TMP/calls"
+    sk restart; sleep 2
+    printf 'panel\n' 1<>"$TMP/iap2/hwkey.fifo"
+    n=0; while [ ! -s "$TMP/calls" ] && [ "$n" -lt 10 ]; do sleep 1; n=$((n + 1)); done
+    [ "$(cat "$TMP/calls")" = "ctl carplay_front" ] || fail "no key works after dbus-monitor has ended"
+    n=0; while [ "$(grep -c x "$TMP/monitors")" -lt 2 ] && [ "$n" -lt 10 ]; do sleep 1; n=$((n + 1)); done
+    [ "$(grep -c x "$TMP/monitors")" -ge 2 ] || fail "dbus-monitor is not started again"
+    pg=$(cat "$TMP/run/starkey.pgid"); sk off; sleep 1
+    if kill -0 "-$pg" 2>/dev/null; then fail "watcher left processes behind (dbus-monitor ended)"; fi
+fi
+
 # ---- #80: swrc_swap flag ----
 [ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" swrc_swap state)" = "off" ] || fail "swrc_swap initial state"
 sk swrc_swap on
