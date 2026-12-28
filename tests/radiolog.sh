@@ -47,14 +47,19 @@ f=$(cat "$tmp/run/radiolog.cur"); case "$f" in "$tmp/base/logs/can/radio-"*) ;; 
 for w in 'member=SetRadioBandFreqChange' '10 00 23 32 03 10 01' '=== radio app on system: :1.7' 'method name="PlayDab"' '# stopped '; do
     grep -q -- "$w" "$f" || fail "not in the recording: $w"
 done
-n=$(grep -c '^   list ' "$f"); [ "$n" -gt 600 ] && [ "$n" -lt 900 ] || fail "station list: $n of 4000"
+n=$(grep -c '^   list ' "$f"); [ "$n" -gt 900 ] && [ "$n" -lt 1100 ] || fail "station list: $n of 4000"
+# no message is cut by the other bus
+! grep -v '^#\|^===\|^---\|^ \|^system \|^session ' "$f" || fail "cut messages"
+! grep -q '.=== \|. list .*[a-z]\|.signal .*signal ' "$f" || fail "two messages in one line"
 grep -q "sender=':1.7'" "$tmp/monitors" && [ "$(wc -l < "$tmp/monitors")" -eq 2 ] || fail "monitors: $(cat "$tmp/monitors")"
 [ "$(cat "$tmp/canstate")" = off ] || fail "the CAN logger goes on"
 [ ! -e "$tmp/run/radiolog.pid" ] && [ ! -e "$tmp/run/radiolog.stop" ] || fail "left behind"
 
 # a CAN logger that was on already stays on; the recording ends by itself
 echo on > "$tmp/canstate"; sleep 1
-IONIQAPP_RADIOLOG_SECS=2 rl on > /dev/null; known; sleep 6
+# exported: ash 1.23.2 does not pass on a variable in front of a function
+export IONIQAPP_RADIOLOG_SECS=2; rl on > /dev/null; unset IONIQAPP_RADIOLOG_SECS; known
+n=0; while [ "$(rl state)" = on ] && [ "$n" -lt 30 ]; do sleep 1; n=$((n + 1)); done
 [ "$(rl state)" = off ] && grep -q '^# stopped' "$(cat "$tmp/run/radiolog.cur")" || fail "does not end by itself"
 [ "$(cat "$tmp/canstate")" = on ] || fail "stopped the driver's CAN logger"
 

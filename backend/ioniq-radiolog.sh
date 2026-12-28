@@ -23,6 +23,7 @@ PIDF="$RUNDIR/radiolog.pid"
 CUR="$RUNDIR/radiolog.cur"
 STOP="$RUNDIR/radiolog.stop"
 MONS="$RUNDIR/radiolog.mon"
+DESC="$RUNDIR/radiolog.desc"
 OWNCAN="$RUNDIR/radiolog.can"
 CANLOG="${0%/*}/ioniq-canlog.sh"
 mkdir -p "$CANDIR" "$RUNDIR" 2>/dev/null || true
@@ -102,16 +103,21 @@ logos() {
     tr -c 'A-Za-z0-9_./%:-' '\n' < /app/bin/AppEURadio 2>/dev/null | grep -i 'logo' | sort -u | head -n 120
 }
 
-# The tuner repeats its station list every 3 s (100 messages): after the first ones, one round of ten is enough
-thin() {
-    awk '/^(system|session) / {
-        drop = 0
-        if ($2 == "signal" && match($0, /member=[A-Za-z]*List[A-Za-z]*/)) {
+# One bus: its name in front of each message. A message is written at once, so that the other bus cannot cut it.
+# The tuner repeats its station list every 3 s (100 messages): after the first ones, one round of ten is enough.
+messages() {
+    RL_BUS=$1 awk '
+    function out() { if (msg != "" && !drop) { printf "%s", msg; fflush() } msg = "" }
+    /^[a-z]/ {
+        out(); drop = 0
+        if ($1 == "signal" && match($0, /member=[A-Za-z]*List[A-Za-z]*/)) {
             m = substr($0, RSTART, RLENGTH); n[m]++
             drop = (n[m] > 400 && int(n[m] / 100) % 10 != 0)
         }
+        $0 = ENVIRON["RL_BUS"] " " $0
     }
-    !drop'
+    { msg = msg $0 "\n" }
+    END { out() }'
 }
 
 capture() {
@@ -128,10 +134,10 @@ capture() {
     done
     : > "$MONS"
     for _b in $_buses; do
-        sh -c 'echo $$ >> "$1"; shift; exec dbus-monitor "$@"' - "$MONS" "$_b" "$@" 2>&1 | sed "s/^[a-z]/${_b#--} &/" &
+        sh -c 'echo $$ >> "$1"; shift; exec dbus-monitor "$@"' - "$MONS" "$_b" "$@" 2>&1 | messages "${_b#--}" &
     done
     # what they offer: read while the recording runs already, so that no tap is missed
-    interfaces $_buses
+    interfaces $_buses > "$DESC"
     _i=0
     while [ "$_i" -lt "$SECS" ] && [ ! -e "$STOP" ]; do
         sleep 1
@@ -140,6 +146,7 @@ capture() {
     # the monitors end first, then everything behind them writes what it still has
     for _m in $(cat "$MONS" 2>/dev/null); do kill "$_m" 2>/dev/null; done
     wait
+    cat "$DESC"
 }
 
 finish() {
@@ -147,7 +154,7 @@ finish() {
         rm -f "$OWNCAN"
         [ -f "$CANLOG" ] && /bin/sh "$CANLOG" off >/dev/null 2>&1
     fi
-    rm -f "$PIDF" "$STOP" "$MONS"
+    rm -f "$PIDF" "$STOP" "$MONS" "$DESC"
     sync 2>/dev/null || true
 }
 
@@ -155,7 +162,7 @@ run_keeper() {
     CAP=$(cat "$CUR" 2>/dev/null || echo "")
     [ -n "$CAP" ] || exit 1
     trap 'finish; exit 0' TERM INT
-    capture | thin | head -c "$CAP_BYTES" >> "$CAP"
+    capture | head -c "$CAP_BYTES" >> "$CAP"
     echo "# stopped $(date '+%Y-%m-%d %H:%M:%S')" >> "$CAP"
     finish
 }
