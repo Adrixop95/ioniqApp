@@ -246,6 +246,8 @@ swrc_swap_on=Przełącznik utworów na kierownicy odwrócony (Góra = Następny,
 swrc_swap_off=Przywrócono fabryczny kierunek przełącznika utworów na kierownicy.
 dual_nav_on=Podwójna nawigacja włączona (fabryczna + CarPlay / AA razem).
 dual_nav_off=Podwójna nawigacja wyłączona (zachowanie fabryczne).
+mute_pause_on=Wyciszenie pauzuje teraz CarPlay. Rozłącz raz CarPlay i połącz ponownie.
+mute_pause_off=Wyciszenie nie pauzuje już CarPlay.
 tbt_source_onboard=Wskazówki na zegarach / HUD ustawione na Nawigację wbudowaną.
 tbt_source_phone=Wskazówki na zegarach / HUD ustawione na Telefon (CarPlay / AA).
 star_carplay_home=Przycisk Gwiazdki -> otwórz Ekran główny / Aplikacje CarPlay.

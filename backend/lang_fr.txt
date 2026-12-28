@@ -246,6 +246,8 @@ swrc_swap_on=Commandes de piste au volant inversées (Haut = Suivant, Bas = Pré
 swrc_swap_off=Commandes de piste au volant restaurées d’origine.
 dual_nav_on=Double navigation activée (GPS intégré + CarPlay / AA ensemble).
 dual_nav_off=Double navigation désactivée (comportement d’origine).
+mute_pause_on=Couper le son met désormais CarPlay en pause. Déconnectez CarPlay une fois puis reconnectez-le.
+mute_pause_off=Couper le son ne met plus CarPlay en pause.
 tbt_source_onboard=Flèches compteur / HUD réglées sur la Navigation intégrée.
 tbt_source_phone=Flèches compteur / HUD réglées sur Téléphone (CarPlay / AA).
 star_carplay_home=Touche Étoile -> ouvrir Accueil / Apps CarPlay.

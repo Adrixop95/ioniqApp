@@ -246,6 +246,8 @@ swrc_swap_on=Prepínač skladieb na volante obrátený (Hore = Ďalšia, Dole = 
 swrc_swap_off=Prepínač skladieb na volante obnovený na pôvodný smer.
 dual_nav_on=Dvojitá navigácia zapnutá (vstavaná + CarPlay / AA súčasne).
 dual_nav_off=Dvojitá navigácia vypnutá (pôvodné správanie).
+mute_pause_on=Stlmenie teraz pozastaví CarPlay. CarPlay raz odpojte a znova pripojte.
+mute_pause_off=Stlmenie už nepozastaví CarPlay.
 tbt_source_onboard=Pokyny na prístrojovke / HUD nastavené na Vstavanú navigáciu.
 tbt_source_phone=Pokyny na prístrojovke / HUD nastavené na Telefón (CarPlay / AA).
 star_carplay_home=Tlačidlo Hviezdička -> otvoriť Domov / Aplikácie CarPlay.

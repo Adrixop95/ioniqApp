@@ -161,6 +161,7 @@ Rectangle {
     property bool swrcSwap: false
     property bool hudshimActive: false
     property bool dualNavEnabled: false
+    property bool mutePause: false
     property bool tbtOnboard: false
     property int aaDpi: 0
     property string sliMode: "off"
@@ -664,6 +665,7 @@ Rectangle {
             if (typeof d.hudshim_active === "boolean") hudshimActive = d.hudshim_active;
             if (typeof d.swrc_swap === "boolean") swrcSwap = d.swrc_swap;
             if (typeof d.dual_nav === "boolean") dualNavEnabled = d.dual_nav;
+            if (typeof d.mute_pause === "boolean") mutePause = d.mute_pause;
             if (typeof d.tbt_onboard === "boolean") tbtOnboard = d.tbt_onboard;
             if (typeof d.aa_dpi === "number") aaDpi = d.aa_dpi;
             if (d.starkey) {
@@ -1871,6 +1873,17 @@ Rectangle {
                     { name: tr("Disabled"), desc: tr("Keeps projection connected in the background on the Home screen until you tap CarPlay / Android Auto.") }
                 ],
                 note: ""
+            };
+        }
+        if (key === "mute_pause") {
+            return {
+                title: tr("Pause music while muted (CarPlay)"),
+                summary: tr("Pauses the music, podcast or audiobook on the iPhone when you mute the car with the steering wheel button, and goes on when you unmute."),
+                options: [
+                    { name: tr("Enabled"), desc: tr("Unmuting only takes back the pause of the mute button. What you paused, started or chose yourself since then stays as it is, and so does everything during a call.") },
+                    { name: tr("Disabled"), desc: tr("Factory behavior: muting only turns off the sound.") }
+                ],
+                note: tr("Wireless CarPlay only, and needs an addioCable version with this feature. After switching it on, disconnect CarPlay once and connect it again.")
             };
         }
         if (key === "dual_nav") {
@@ -4179,6 +4192,83 @@ Rectangle {
                         onClicked: {
                             playBeep();
                             runAction(tr("Updating navigation setting..."), "/api/dual_nav", "extra=" + (dualNavEnabled ? "off" : "on"));
+                        }
+                    }
+                }
+
+                // Row 3a4: Pause the phone while the car is muted (#58)
+                Rectangle {
+                    width: parent.width; height: 96
+                    color: appRoot.helpTopic === "mute_pause" ? cRailActiveBg : ((rowMutePauseHelpMa.pressed || rowMutePauseMa.pressed) ? cRowPressed : "transparent")
+                    Rectangle { visible: appRoot.helpTopic === "mute_pause"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        anchors.right: mutePauseSwitch.left; anchors.rightMargin: 24
+                        spacing: 0
+
+                        Text {
+                            text: tr("Pause music while muted (CarPlay)")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: 29
+                            height: 40; verticalAlignment: Text.AlignVCenter
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 22
+                            width: parent.width
+                        }
+                        Text {
+                            text: mutePause
+                                  ? tr("Enabled — the mute button pauses the phone, unmuting goes on")
+                                  : tr("Disabled — the phone plays on without sound")
+                            color: mutePause ? cAccent : cTextSub
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: fs(20)
+                            height: 32; verticalAlignment: Text.AlignVCenter
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 17
+                            elide: Text.ElideRight
+                            width: parent.width
+                        }
+                    }
+
+                    Rectangle {
+                        id: mutePauseSwitch
+                        anchors.right: parent.right; anchors.rightMargin: 36
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 104; height: 50; radius: 25
+                        color: mutePause ? cAccent : cSwitchOff
+
+                        Rectangle {
+                            width: 40; height: 40; radius: 20
+                            y: 5
+                            x: mutePause ? 59 : 5
+                            color: "#FFFFFF"
+                            Behavior on x { NumberAnimation { duration: 150 } }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        height: 1; color: cDivider
+                    }
+
+                    MouseArea {
+                        id: rowMutePauseHelpMa
+                        anchors.left: parent.left; anchors.right: rowMutePauseMa.left
+                        anchors.top: parent.top; anchors.bottom: parent.bottom
+                        onClicked: appRoot.selectHelp("mute_pause")
+                    }
+
+                    MouseArea {
+                        id: rowMutePauseMa
+                        width: 168
+                        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        onClicked: {
+                            playBeep();
+                            runAction(tr("Updating mute setting..."), "/api/mute_pause", "extra=" + (mutePause ? "off" : "on"));
                         }
                     }
                 }

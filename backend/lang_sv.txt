@@ -246,6 +246,8 @@ swrc_swap_on=Spårreglaget på ratten omvänt (Upp = Nästa, Ner = Föregående)
 swrc_swap_off=Spårreglaget på ratten återställt till fabriksriktning.
 dual_nav_on=Dubbel navigering aktiverad (inbyggd + CarPlay / AA samtidigt).
 dual_nav_off=Dubbel navigering avaktiverad (standardbeteende).
+mute_pause_on=Ljud av pausar nu CarPlay. Koppla från CarPlay en gång och anslut igen.
+mute_pause_off=Ljud av pausar inte längre CarPlay.
 tbt_source_onboard=Köranvisningar i kluster / HUD inställda på Inbyggd navigering.
 tbt_source_phone=Köranvisningar i kluster / HUD inställda på Telefon (CarPlay / AA).
 star_carplay_home=Stjärnknapp -> öppna CarPlay Hem / Appar.

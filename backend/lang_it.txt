@@ -246,6 +246,8 @@ swrc_swap_on=Tasti traccia al volante invertiti (Su = Avanti, Giù = Indietro).
 swrc_swap_off=Tasti traccia al volante ripristinati alla direzione originale.
 dual_nav_on=Doppia navigazione attivata (navigatore auto + CarPlay / AA insieme).
 dual_nav_off=Doppia navigazione disattivata (comportamento originale).
+mute_pause_on=Il tasto muto ora mette in pausa CarPlay. Scollega CarPlay una volta e ricollegalo.
+mute_pause_off=Il tasto muto non mette più in pausa CarPlay.
 tbt_source_onboard=Indicazioni quadro / HUD impostate sul Navigatore integrato.
 tbt_source_phone=Indicazioni quadro / HUD impostate su Telefono (CarPlay / AA).
 star_carplay_home=Tasto Stella -> apri Home / App di CarPlay.

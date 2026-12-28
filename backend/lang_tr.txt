@@ -246,6 +246,8 @@ swrc_swap_on=Direksiyon parça tuşları ters çevrildi (Yukarı = Sonraki, Aşa
 swrc_swap_off=Direksiyon parça tuşları fabrika yönüne döndürüldü.
 dual_nav_on=Çift Navigasyon etkinleştirildi (dahili + CarPlay / AA birlikte).
 dual_nav_off=Çift Navigasyon devre dışı (fabrika tek navigasyon davranışı).
+mute_pause_on=Sessiz tuşu artık CarPlay’i duraklatıyor. CarPlay bağlantısını bir kez kesip yeniden bağlayın.
+mute_pause_off=Sessiz tuşu artık CarPlay’i duraklatmıyor.
 tbt_source_onboard=Gösterge / HUD yönlendirmeleri Dahili Navigasyon olarak ayarlandı.
 tbt_source_phone=Gösterge / HUD yönlendirmeleri Telefon (CarPlay / AA) olarak ayarlandı.
 star_carplay_home=Yıldız tuşu -> CarPlay Ana Ekran / Uygulamalar aç.

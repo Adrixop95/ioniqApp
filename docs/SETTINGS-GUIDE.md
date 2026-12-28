@@ -95,6 +95,9 @@ Everything related to wireless phone projection, screen layout, startup speed, a
   - *Applies live in ~2 seconds (wireless Android Auto automatically reconnects at the new scale without rebooting).*
 - **Dual Navigation (`ON` / `OFF`):**
   - **What it does:** Normally, starting a route in Waze / Google Maps / Apple Maps cancels any active route in Hyundai/Kia's built-in navigation (and vice versa). Turning **Dual Navigation ON** lets **both run at the same time** (for example: Waze on the main screen + built-in Hyundai navigation running for speed-camera alerts or OEM battery preconditioning).
+- **Pause music while muted (`ON` / `OFF`, off by default):**
+  - **What it does:** Muting the car with the steering wheel button pauses the music, podcast or audiobook on the iPhone, and unmuting goes on. Unmuting only takes back the pause of the mute button: what you paused, started or chose yourself since then stays as it is, and so does everything during a call.
+  - *Wireless CarPlay only, and needs an addioCable version with this feature. After switching it on, disconnect CarPlay once and connect it again. Turning the volume down to 0 is not muting.*
 - **Cluster / HUD Directions Source (`Phone` / `Built-in Navigation`):**
   - **`Phone (CarPlay / AA)`:** Draws Apple Maps / Google Maps / Android Auto Waze turn-by-turn arrows directly in your digital instrument cluster and windshield Head-Up Display (HUD). *(Note: Waze on iPhone does not send turn-by-turn data over CarPlay; Apple Maps and Google Maps on iPhone do, and Waze + Google Maps on Android Auto both do!)*
   - **`Built-in Navigation`:** Keeps the car's factory navigation arrows on the cluster/HUD even while phone navigation is running on the center screen.
