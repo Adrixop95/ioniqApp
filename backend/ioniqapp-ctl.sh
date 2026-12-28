@@ -4141,6 +4141,10 @@ sta_wpa_pids() {
 ap_is_actually_running() {
     [ -n "$(ap_wpa_pids)" ]
 }
+# On air, or on its way: addioCable is starting it, or bringing it back after the last failed connection (10-20 s).
+ap_is_up_or_coming() {
+    ap_is_actually_running || pgrep -f 'iap2_bridge\.sh ap-restore' >/dev/null 2>&1 || pgrep -f 'iap2_bridge\.sh bootrun' >/dev/null 2>&1
+}
 
 # Switch bcmdhd wlan0 cleanly from stale AP mode back to managed (station) mode so scan & connect work!
 ensure_managed_mode() {
@@ -4172,6 +4176,7 @@ stop_carplay_ap_live() {
     done
     pkill -f 'iap2_bridge\.sh apkeeper' 2>/dev/null || true
     pkill -f 'iap2_bridge\.sh bootrun' 2>/dev/null || true
+    pkill -f 'iap2_bridge\.sh ap-restore' 2>/dev/null || true      # it would take the radio back in the middle of the next attempt
     pkill -f 'iap2_bridge\.sh chanmon' 2>/dev/null || true
     pkill -f 'iap2_bridge\.sh dltkeeper' 2>/dev/null || true
     pkill -f 'flight_watch\.sh' 2>/dev/null || true
@@ -5160,7 +5165,7 @@ cmd_wifi_connect() {
     trap 'release_wifi_lock' EXIT INT TERM
 
     ap_was_running=false
-    ap_is_actually_running && ap_was_running=true
+    ap_is_up_or_coming && ap_was_running=true
     log "wifi_connect: ssid=[$ssid] psk_len=${#psk} ap_was_running=$ap_was_running"
 
     # Free wlan0 cleanly from CarPlay AP, ap_keeper, owner-access, and OEM supplicantmanager (zero reboot!)
