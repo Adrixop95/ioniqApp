@@ -309,3 +309,4 @@ hud_cluster=HUD auto-brightness set to Follow Cluster.
 hud_daynight=HUD auto-brightness set to Day / Night.
 hud_sent=HUD brightness update sent.
 hud_invalid=Invalid HUD auto-brightness setting.
+precond_max_min_set=Manual battery preconditioning max duration set to %s min.

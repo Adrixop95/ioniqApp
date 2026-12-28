@@ -590,7 +590,6 @@ var strings = {
     "Selects the standard usable pack size for your detected model (77.4 kWh E-GMP or 49.0 kWh Inster).": "Wybiera standardową pojemność użytkową dla wykrytego modelu (77,4 kWh E-GMP lub 49,0 kWh Inster).",
     "Sending SLI pulse...": "Wysyłanie impulsu SLI...",
     "Sending pop-up...": "Wysyłanie powiadomienia...",
-    "Sends CAN 0x4ED / 0x0C7 pre-conditioning requests for up to 30 minutes when battery temperature is below ~21 °C.": "Wysyła żądania przygotowania baterii CAN 0x4ED / 0x0C7 przez maks. 30 minut, gdy bateria ma poniżej ok. 21 °C.",
     "Sends Speed Limit Info (ISLA mute) pulse + pop-up": "Wysyła wyciszenie ostrzeżeń (ISLA) + powiadomienie",
     "Sends direct CAN + OEM ISLA mode frames automatically on ignition.": "Po zapłonie automatycznie wysyła bezpośrednie ramki CAN i polecenie OEM trybu ISLA.",
     "Service": "Przegląd",
@@ -886,5 +885,11 @@ var strings = {
     "Leaves HUD brightness fully manual in the factory Vehicle -> Head-Up Display menu.": "Pozostawia całkowicie ręczną regulację jasności HUD w fabrycznym menu Pojazd -> Wyświetlacz Head-Up.",
     "Mirrors the instrument cluster illumination level (1-20) plus your chosen offset (-5 to +5).": "Odwzorowuje poziom podświetlenia zegarów (1-20) z uwzględnieniem wybranej korekty (-5 do +5).",
     "Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.": "Automatycznie przełącza między wybranymi poziomami Dzień (1-20) i Noc (1-20), gdy światła lub tunel włączą tryb nocny.",
-    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Bezpiecznie pomijane w pojazdach bez wyświetlacza Head-Up. Uruchom ponownie raz po pierwszym włączeniu, aby natywny mostek AppSetup załadował się przy starcie."
+    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Bezpiecznie pomijane w pojazdach bez wyświetlacza Head-Up. Uruchom ponownie raz po pierwszym włączeniu, aby natywny mostek AppSetup załadował się przy starcie.",
+    "30 min": "30 min",
+    "45 min": "45 min",
+    "60 min": "60 min",
+    "Max duration": "Maks. czas",
+    "Updating preconditioning duration...": "Aktualizacja czasu podgrzewania baterii...",
+    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Wysyła żądania CAN podgrzewania baterii przez wybrany maksymalny czas (30, 45 lub 60 min; automatycznie ponawia po 30 min), gdy temperatura baterii wynosi poniżej ~21 °C."
 };

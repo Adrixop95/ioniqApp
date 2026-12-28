@@ -148,8 +148,9 @@ Smart comfort automations that use the car's real cabin/outside temperature sens
 Battery preconditioning, physical button customization, split-screen dashboards, and speed-limit chime muting.
 
 ### EV Battery Preconditioning *(Electric cars with Battery Conditioning BMS firmware)*
-- **Manual Battery Pre-conditioning (`Start` / `Stop`):**
-  - Warms your high-voltage EV battery **on demand** (up to 30 minutes, when battery `< 21 °C`) before arriving at a DC fast charger — without having to enter the charger into Hyundai/Kia's built-in navigation!
+- **Manual Battery Pre-conditioning (`Start` / `Stop`) + `Max duration` (`30` / `45` / `60 min`):**
+  - Warms your high-voltage EV battery **on demand** (when battery `< 21 °C`) before arriving at a DC fast charger, without having to enter the charger into Hyundai/Kia's built-in navigation.
+  - **`Max duration`:** Choose **`30 min`** (default), **`45 min`**, or **`60 min`** for manual runs (automatically re-arms at the 30-minute boundary for 45/60-minute sessions; automatic Maps preconditioning keeps its 30-minute cycle contract).
 - **Auto Preconditioning — Google / Apple Maps (`ON` / `OFF`) + `Min SoC` (`17%` / `20%`):**
   - When **ON**, navigating to any **`≥ 50 kW` DC fast charger** in **Google Maps (Android Auto)** or **Apple Maps EV Routing (CarPlay)** automatically starts warming your battery at the ideal lead time (`10–45 min` before arrival when battery `< 20 °C`) and **stops automatically** when the pack reaches `21 °C` or if you cancel the route!
   - **`Min SoC`:** Pick **`20%`** (default / older E-GMP BMS cutoff) or **`17%`** (newer E-GMP BMS firmware cutoff) so automatic preheating matches your car's battery limit.

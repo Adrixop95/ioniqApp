@@ -94,4 +94,45 @@ IONIQAPP_BASE="$TMP/ins3/base" IONIQAPP_RUNDIR="$TMP/ins3/run" \
 GOT_INS3=$(hex_dump "$TMP/ins3/tty.bin")
 [ "$GOT_INS3" = "$WANT_INS2" ] || fail "Inster (AX_E) frames mismatch:\ngot : $GOT_INS3\nwant: $WANT_INS2"
 
+# 5. Manual max duration 45 min (#109): E-GMP re-arms once at 30 min boundary; Maps session stays at 30 min
+printf '45\n' > "$TMP/egmp/base/precond_max_min"
+: > "$TMP/egmp/tty.bin"
+IONIQAPP_BASE="$TMP/egmp/base" IONIQAPP_RUNDIR="$TMP/egmp/run" \
+    IONIQAPP_PRECOND_OWN="$TMP/egmp/own" IONIQAPP_TTY_FILE="$TMP/egmp/tty.bin" \
+    IONIQ_VBT_JSON="$TMP/egmp/vbt.json" IONIQAPP_ETC_VER="$TMP/egmp/ver.txt" \
+    IONIQAPP_PRECOND_TICKS=3 IONIQAPP_PRECOND_SLEEP=0 IONIQAPP_PRECOND_STOP_DELAY=0 \
+    IONIQAPP_PRECOND_REARM_TICK=2 \
+    sh "$PC" session
+GOT_REARM=$(hex_dump "$TMP/egmp/tty.bin")
+WANT_REARM="$EGMP_ON $EGMP_EVT_START $EGMP_EVT_INVAL $EGMP_ON $EGMP_ON $EGMP_EVT_START $EGMP_EVT_INVAL $EGMP_ON $EGMP_OFF $EGMP_EVT_CANCEL $EGMP_EVT_INVAL"
+[ "$GOT_REARM" = "$WANT_REARM" ] || fail "E-GMP 45m re-arm frames mismatch:\ngot : $GOT_REARM\nwant: $WANT_REARM"
+grep -q '30 min cycle boundary - re-arming preconditioning up to 45 min' "$TMP/egmp/base/logs/precond.log" || fail "missing 30m re-arm log"
+grep -q '45 min limit reached - auto-cancelling' "$TMP/egmp/base/logs/precond.log" || fail "missing 45m limit log"
+
+# 5b. Maps session ignores 45 min manual setting -> stays at 30 min (zero re-arm pulse!)
+: > "$TMP/egmp/tty.bin"
+PRECOND_SOURCE=maps IONIQAPP_BASE="$TMP/egmp/base" IONIQAPP_RUNDIR="$TMP/egmp/run" \
+    IONIQAPP_PRECOND_OWN="$TMP/egmp/own" IONIQAPP_TTY_FILE="$TMP/egmp/tty.bin" \
+    IONIQ_VBT_JSON="$TMP/egmp/vbt.json" IONIQAPP_ETC_VER="$TMP/egmp/ver.txt" \
+    IONIQAPP_PRECOND_TICKS=3 IONIQAPP_PRECOND_SLEEP=0 IONIQAPP_PRECOND_STOP_DELAY=0 \
+    IONIQAPP_PRECOND_REARM_TICK=2 \
+    sh "$PC" session
+GOT_MAPS=$(hex_dump "$TMP/egmp/tty.bin")
+WANT_MAPS="$EGMP_ON $EGMP_EVT_START $EGMP_EVT_INVAL $EGMP_ON $EGMP_ON $EGMP_ON $EGMP_OFF $EGMP_EVT_CANCEL $EGMP_EVT_INVAL"
+[ "$GOT_MAPS" = "$WANT_MAPS" ] || fail "Maps 30m session should not re-arm:\ngot : $GOT_MAPS\nwant: $WANT_MAPS"
+grep -q '30 min limit reached - auto-cancelling' "$TMP/egmp/base/logs/precond.log" || fail "Maps session did not log 30 min limit"
+
+# 5c. Inster 60 min manual session re-arms once at 30 min boundary
+printf '60\n' > "$TMP/ins1/base/precond_max_min"
+: > "$TMP/ins1/tty.bin"
+IONIQAPP_BASE="$TMP/ins1/base" IONIQAPP_RUNDIR="$TMP/ins1/run" \
+    IONIQAPP_PRECOND_OWN="$TMP/ins1/own" IONIQAPP_TTY_FILE="$TMP/ins1/tty.bin" \
+    IONIQ_VBT_JSON="$TMP/ins1/vbt.json" IONIQAPP_ETC_VER="$TMP/ins1/ver.txt" \
+    IONIQAPP_PRECOND_TICKS=3 IONIQAPP_PRECOND_SLEEP=0 IONIQAPP_PRECOND_STOP_DELAY=0 \
+    IONIQAPP_PRECOND_REARM_TICK=2 \
+    sh "$PC" session
+GOT_INS_REARM=$(hex_dump "$TMP/ins1/tty.bin")
+WANT_INS_REARM="$INSTER_558_ON $INSTER_227_ON $INSTER_558_ON $INSTER_558_ON $INSTER_227_ON $INSTER_558_ON $INSTER_558_OFF $INSTER_227_OFF"
+[ "$GOT_INS_REARM" = "$WANT_INS_REARM" ] || fail "Inster 60m re-arm frames mismatch:\ngot : $GOT_INS_REARM\nwant: $WANT_INS_REARM"
+
 echo "precond-inster.sh: ALL PASS"

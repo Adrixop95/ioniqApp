@@ -309,3 +309,4 @@ hud_cluster=Luminosité auto du HUD réglée sur Suivre le compteur.
 hud_daynight=Luminosité auto du HUD réglée sur Jour / Nuit.
 hud_sent=Mise à jour de la luminosité du HUD envoyée.
 hud_invalid=Réglage de luminosité auto du HUD invalide.
+precond_max_min_set=Durée maximale du préconditionnement manuel réglée sur %s min.

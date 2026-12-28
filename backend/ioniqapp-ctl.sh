@@ -1058,11 +1058,22 @@ read_precond_min_soc() {
     echo 20
 }
 
+read_precond_max_min() {
+    if [ -r "$BASE/precond_max_min" ]; then
+        read_token "$BASE/precond_max_min" _pmm
+        case "$_pmm" in
+            30|45|60) echo "$_pmm"; return ;;
+        esac
+    fi
+    echo 30
+}
+
 build_tier12_status_json() {
     [ "${PROC_MOUNTS_LOADED:-0}" = "1" ] || load_proc_mounts
     fast_read_settings_and_vehicle
 
     pc_run=false; pc_el=0; pc_auto=false; pc_min_soc=$(read_precond_min_soc)
+    pc_max_min=$(read_precond_max_min); pc_max_s=$((pc_max_min * 60))
     if [ "$VEHICLE_EV" = "true" ]; then
         if [ -f "$OM_DIR/aa-precond" ]; then
             pc_auto=true
@@ -1073,6 +1084,10 @@ build_tier12_status_json() {
     fi
     if pidfile_running "$RUN_IQ/precond.pid" "ioniq-precond"; then
         pc_run=true
+        if [ -r "$RUN_IQ/precond.max_s" ]; then
+            read_token "$RUN_IQ/precond.max_s" _pms
+            case "$_pms" in 1800|2700|3600) pc_max_s="$_pms" ;; esac
+        fi
         read_token "$RUN_IQ/precond.ts" _pc_t0
         case "$_pc_t0" in
             ''|*[!0-9]*) pc_el=0 ;;
@@ -1080,7 +1095,7 @@ build_tier12_status_json() {
                 _pc_now=$(date +%s 2>/dev/null || echo 0)
                 pc_el=$((_pc_now - _pc_t0))
                 [ "$pc_el" -lt 0 ] && pc_el=0
-                [ "$pc_el" -gt 1800 ] && pc_el=1800
+                [ "$pc_el" -gt "$pc_max_s" ] && pc_el=$pc_max_s
                 ;;
         esac
     fi
@@ -1348,9 +1363,9 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
-        "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_el" \
+        "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_max_min" "$pc_el" "$pc_max_s" \
         "$fb_en" "$fb_act" \
         "$ap_en" "$ap_w" \
         "$ota_en" "$ota_w" "$ota_cl" "$ota_last" \
@@ -2646,6 +2661,23 @@ cmd_precond_min_soc() {
         mv -f "$OM_DIR/aa-precond-min-soc.tmp" "$OM_DIR/aa-precond-min-soc" 2>/dev/null || true
     sync 2>/dev/null || true
     printf '{"ok":true,"min_soc":%d,"message":"%s"}\n' "$_v" "$(msg precond_min_soc_set "$_v")"
+}
+
+cmd_precond_max_min() {
+    require_ev || return
+    _v=$(printf '%s' "${IQ_EXTRA:-}" | tr -d '\r\n ')
+    case "$_v" in
+        30|45|60) ;;
+        *)
+            printf '{"ok":false,"error":"invalid_max_min"}\n'
+            return
+            ;;
+    esac
+    keep "$BASE/precond_max_min" "$_v" || { save_failed; return; }
+    chmod 644 "$BASE/precond_max_min" 2>/dev/null || true
+    chsmack -a '_' "$BASE/precond_max_min" 2>/dev/null || true
+    sync 2>/dev/null || true
+    printf '{"ok":true,"max_min":%d,"max_s":%d,"message":"%s"}\n' "$_v" "$((_v * 60))" "$(msg precond_max_min_set "$_v")"
 }
 
 cmd_ota_enable() {
@@ -4485,6 +4517,7 @@ run_mock() {
         precond_toggle)    cmd_precond_toggle ;;
         precond_auto)      cmd_precond_auto ;;
         precond_min_soc)   cmd_precond_min_soc ;;
+        precond_max_min)   cmd_precond_max_min ;;
         ota_enable)        cmd_ota_enable ;;
         ota_disable)       cmd_ota_disable ;;
         starkey_mode)      cmd_starkey_mode ;;
@@ -6044,7 +6077,7 @@ cmd_system_reboot() {
 # Off switches that only remove a file still work on a full disk, and so does starting CarPlay now.
 case "$ACTION" in
     carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_radio|carplay_dock|carplay_corners|carplay_theme|carplay_hotspot|\
-    confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
+    confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|precond_max_min|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
     modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|ota_enable|avatar_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero)
         can_save || { log "$ACTION: cannot write to $BASE"; save_failed; exit 0; } ;;
 esac
@@ -6095,6 +6128,7 @@ case "$ACTION" in
     precond_toggle)        cmd_precond_toggle ;;
     precond_auto)          cmd_precond_auto ;;
     precond_min_soc)       cmd_precond_min_soc ;;
+    precond_max_min)       cmd_precond_max_min ;;
     ota_enable)            cmd_ota_enable ;;
     ota_disable)           cmd_ota_disable ;;
     starkey_mode)          cmd_starkey_mode ;;

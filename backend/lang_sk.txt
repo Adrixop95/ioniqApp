@@ -309,3 +309,4 @@ hud_cluster=Automatický jas HUD nastavený na Sledovať prístrojovku.
 hud_daynight=Automatický jas HUD nastavený na Deň / Noc.
 hud_sent=Aktualizácia jasu HUD odoslaná.
 hud_invalid=Neplatné nastavenie automatického jasu HUD.
+precond_max_min_set=Maximálne trvanie manuálneho predhrievania batérie nastavené na %s min.

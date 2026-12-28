@@ -115,6 +115,8 @@ r=$(ctl precond_auto on)
 case "$r" in *'"ok":false'*) ;; *) fail "non-EV toggle accepted: $r" ;; esac
 r=$(ctl precond_min_soc 17)
 case "$r" in *'"ok":false'*) ;; *) fail "non-EV min_soc accepted: $r" ;; esac
+r=$(ctl precond_max_min 45)
+case "$r" in *'"ok":false'*) ;; *) fail "non-EV max_min accepted: $r" ;; esac
 rm -f "$OM/aa-precond" "$OM/aa-precond-min-soc"
 (
     BASE="$BASE"
@@ -127,5 +129,24 @@ rm -f "$OM/aa-precond" "$OM/aa-precond-min-soc"
     sync_nav_flags
 )
 [ ! -e "$OM/aa-precond" ] && [ ! -e "$OM/aa-precond-min-soc" ] || fail "non-EV boot sync created OM/aa-precond*"
+
+# 9. Manual preconditioning max duration (#109): 30 / 45 / 60 min + invalid rejection
+printf 'VEHICLE=ev\n' > "$BASE/settings.conf"
+st=$(ctl status)
+case "$st" in *'"max_min":30,"elapsed_s":0,"max_s":1800}'*) ;; *) fail "default max_min status: $st" ;; esac
+r=$(ctl precond_max_min 45)
+case "$r" in *'"ok":true,"max_min":45,"max_s":2700,'*) ;; *) fail "precond_max_min 45: $r" ;; esac
+[ "$(cat "$BASE/precond_max_min")" = "45" ] || fail "BASE/precond_max_min != 45"
+st=$(ctl status)
+case "$st" in *'"max_min":45,"elapsed_s":0,"max_s":2700}'*) ;; *) fail "status after max_min 45: $st" ;; esac
+r=$(ctl precond_max_min 60)
+case "$r" in *'"ok":true,"max_min":60,"max_s":3600,'*) ;; *) fail "precond_max_min 60: $r" ;; esac
+for bad in 15 20 90 abc ''; do
+    r=$(ctl precond_max_min "$bad")
+    case "$r" in *'"ok":false,"error":"invalid_max_min"'*) ;; *) fail "bad max_min '$bad' accepted: $r" ;; esac
+done
+[ "$(cat "$BASE/precond_max_min")" = "60" ] || fail "bad max_min overwrote saved value"
+r=$(ctl precond_max_min 30)
+case "$r" in *'"ok":true,"max_min":30,"max_s":1800,'*) ;; *) fail "precond_max_min 30: $r" ;; esac
 
 echo "precond-auto.sh: ALL PASS"

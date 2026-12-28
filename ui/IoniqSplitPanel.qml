@@ -120,7 +120,8 @@ Item {
 
         if (active) {
             var el = (o.pcon === 1 && o.pcel !== undefined && !isNaN(o.pcel)) ? o.pcel : 0
-            var rem = Math.max(1, Math.ceil((1800 - el) / 60))
+            var maxS = (o.pcmax !== undefined && !isNaN(o.pcmax) && o.pcmax >= 1800) ? o.pcmax : 1800
+            var rem = Math.max(1, Math.ceil((maxS - el) / 60))
             return {
                 state: "active",
                 accent: true,

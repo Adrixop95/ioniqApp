@@ -590,7 +590,6 @@ var strings = {
     "Selects the standard usable pack size for your detected model (77.4 kWh E-GMP or 49.0 kWh Inster).": "Vyberie štandardnú využiteľnú kapacitu pre zistený model (77,4 kWh E-GMP alebo 49,0 kWh Inster).",
     "Sending SLI pulse...": "Odosiela sa impulz SLI...",
     "Sending pop-up...": "Odosiela sa oznámenie...",
-    "Sends CAN 0x4ED / 0x0C7 pre-conditioning requests for up to 30 minutes when battery temperature is below ~21 °C.": "Až 30 minút odosiela požiadavky na prípravu batérie CAN 0x4ED / 0x0C7, keď má batéria menej ako asi 21 °C.",
     "Sends Speed Limit Info (ISLA mute) pulse + pop-up": "Odošle stíšenie upozornení (ISLA) + oznámenie",
     "Sends direct CAN + OEM ISLA mode frames automatically on ignition.": "Po zapnutí zapaľovania automaticky odošle priame rámce CAN a príkaz OEM pre režim ISLA.",
     "Service": "Servis",
@@ -886,5 +885,11 @@ var strings = {
     "Leaves HUD brightness fully manual in the factory Vehicle -> Head-Up Display menu.": "Ponechá jas HUD úplne manuálny v pôvodnej ponuke Vozidlo -> Head-Up displej.",
     "Mirrors the instrument cluster illumination level (1-20) plus your chosen offset (-5 to +5).": "Kopíruje úroveň podsvietenia prístrojového štítu (1-20) plus zvolený posun (-5 až +5).",
     "Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.": "Automaticky prepína medzi zvolenými úrovňami Deň (1-20) a Noc (1-20), keď svetlá alebo tunel aktivujú nočný režim.",
-    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Bezpečne sa preskočí vo vozidlách bez Head-Up displeja. Po prvom zapnutí raz reštartujte, aby sa natívny mostík AppSetup načítal pri štarte."
+    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Bezpečne sa preskočí vo vozidlách bez Head-Up displeja. Po prvom zapnutí raz reštartujte, aby sa natívny mostík AppSetup načítal pri štarte.",
+    "30 min": "30 min",
+    "45 min": "45 min",
+    "60 min": "60 min",
+    "Max duration": "Max. trvanie",
+    "Updating preconditioning duration...": "Aktualizuje sa trvanie predhrievania...",
+    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Odosiela CAN požiadavky na predhrievanie batérie až do zvoleného maximálneho času (30, 45 alebo 60 min; po 30 min sa automaticky znova aktivuje), keď je batéria pod ~21 °C."
 };

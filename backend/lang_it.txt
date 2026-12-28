@@ -309,3 +309,4 @@ hud_cluster=Luminosità automatica HUD impostata su Segui quadro.
 hud_daynight=Luminosità automatica HUD impostata su Giorno / Notte.
 hud_sent=Aggiornamento luminosità HUD inviato.
 hud_invalid=Impostazione luminosità automatica HUD non valida.
+precond_max_min_set=Durata massima del precondizionamento manuale impostata a %s min.

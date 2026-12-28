@@ -590,7 +590,6 @@ var strings = {
     "Selects the standard usable pack size for your detected model (77.4 kWh E-GMP or 49.0 kWh Inster).": "Sélectionne la capacité utile standard du modèle détecté (77,4 kWh E-GMP ou 49,0 kWh Inster).",
     "Sending SLI pulse...": "Envoi de la commande SLI...",
     "Sending pop-up...": "Envoi de la notification...",
-    "Sends CAN 0x4ED / 0x0C7 pre-conditioning requests for up to 30 minutes when battery temperature is below ~21 °C.": "Envoie les trames CAN 0x4ED / 0x0C7 de préchauffage pendant 30 minutes max lorsque la batterie est sous ~21 °C.",
     "Sends Speed Limit Info (ISLA mute) pulse + pop-up": "Envoie la commande Limite de vitesse (SLI/ISLA) + notif.",
     "Sends direct CAN + OEM ISLA mode frames automatically on ignition.": "Envoie automatiquement les trames directes CAN + mode ISLA OEM à la mise du contact.",
     "Service": "Révision",
@@ -886,5 +885,11 @@ var strings = {
     "Leaves HUD brightness fully manual in the factory Vehicle -> Head-Up Display menu.": "Laisse la luminosité du HUD entièrement manuelle dans le menu d'origine Véhicule -> Affichage tête haute.",
     "Mirrors the instrument cluster illumination level (1-20) plus your chosen offset (-5 to +5).": "Suit le niveau d'éclairage du tableau de bord (1-20) plus votre décalage choisi (-5 à +5).",
     "Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.": "Bascule automatiquement entre vos niveaux Jour (1-20) et Nuit (1-20) lorsque les phares ou les tunnels activent le mode nuit.",
-    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Ignoré en toute sécurité sur les véhicules sans affichage tête haute. Redémarrez une fois après la première activation pour charger le pont natif AppSetup au démarrage."
+    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Ignoré en toute sécurité sur les véhicules sans affichage tête haute. Redémarrez une fois après la première activation pour charger le pont natif AppSetup au démarrage.",
+    "30 min": "30 min",
+    "45 min": "45 min",
+    "60 min": "60 min",
+    "Max duration": "Durée max",
+    "Updating preconditioning duration...": "Mise à jour de la durée de préconditionnement...",
+    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Envoie des requêtes CAN de préconditionnement jusqu'à la durée maximale choisie (30, 45 ou 60 min ; se réarme automatiquement à 30 min) lorsque la batterie est sous ~21 °C."
 };

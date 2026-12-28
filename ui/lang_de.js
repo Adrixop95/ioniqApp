@@ -590,7 +590,6 @@ var strings = {
     "Selects the standard usable pack size for your detected model (77.4 kWh E-GMP or 49.0 kWh Inster).": "Wählt automatisch die nutzbare Serien-Akkukapazität deines Modells (77,4 kWh E-GMP bzw. 49,0 kWh Inster).",
     "Sending SLI pulse...": "SLI-Befehl wird gesendet...",
     "Sending pop-up...": "Benachrichtigung wird gesendet...",
-    "Sends CAN 0x4ED / 0x0C7 pre-conditioning requests for up to 30 minutes when battery temperature is below ~21 °C.": "Sendet bis zu 30 Minuten lang CAN-0x4ED/0x0C7-Heizanforderungen, sofern die Akkutemperatur unter ca. 21 °C liegt.",
     "Sends Speed Limit Info (ISLA mute) pulse + pop-up": "Sendet Tempolimit-Stummschaltung (SLI/ISLA) + Meldung",
     "Sends direct CAN + OEM ISLA mode frames automatically on ignition.": "Sendet beim Zündungsstart automatisch direkte CAN- und OEM-ISLA-Befehle.",
     "Service": "Service",
@@ -886,5 +885,11 @@ var strings = {
     "Leaves HUD brightness fully manual in the factory Vehicle -> Head-Up Display menu.": "Belässt die HUD-Helligkeit vollständig manuell im Werksmenü Fahrzeug -> Head-Up-Display.",
     "Mirrors the instrument cluster illumination level (1-20) plus your chosen offset (-5 to +5).": "Übernimmt die Helligkeitsstufe der Instrumentenbeleuchtung (1-20) plus den gewählten Versatz (-5 bis +5).",
     "Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.": "Wechselt automatisch zwischen gewählter Tag- (1-20) und Nacht-Helligkeit (1-20), sobald Scheinwerfer oder Tunnel den Nachtmodus auslösen.",
-    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Wird bei Fahrzeugen ohne Head-Up-Display sicher übersprungen. Nach dem ersten Aktivieren einmal neu starten, damit die native AppSetup-Brücke beim Start geladen wird."
+    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Wird bei Fahrzeugen ohne Head-Up-Display sicher übersprungen. Nach dem ersten Aktivieren einmal neu starten, damit die native AppSetup-Brücke beim Start geladen wird.",
+    "30 min": "30 Min.",
+    "45 min": "45 Min.",
+    "60 min": "60 Min.",
+    "Max duration": "Max. Dauer",
+    "Updating preconditioning duration...": "Vorkonditionierungsdauer wird aktualisiert...",
+    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Sendet CAN-Vorkonditionierungsanfragen bis zur gewählten Maximaldauer (30, 45 oder 60 Min.; startet nach 30 Min. automatisch neu), wenn die Akkutemperatur unter ~21 °C liegt."
 };

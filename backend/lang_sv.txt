@@ -309,3 +309,4 @@ hud_cluster=Automatisk HUD-ljusstyrka inställd på Följ instrumentpanel.
 hud_daynight=Automatisk HUD-ljusstyrka inställd på Dag / Natt.
 hud_sent=Uppdatering av HUD-ljusstyrka skickad.
 hud_invalid=Ogiltig inställning för automatisk HUD-ljusstyrka.
+precond_max_min_set=Maximal tid för manuell batteriförvärmning inställd på %s min.

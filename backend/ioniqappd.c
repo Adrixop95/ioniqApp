@@ -933,6 +933,8 @@ static void handle_client(int cfd) {
         action = "precond_auto";
     } else if (strcmp(path, "/api/precond/min-soc") == 0) {
         action = "precond_min_soc";
+    } else if (strcmp(path, "/api/precond/max-min") == 0) {
+        action = "precond_max_min";
     } else if (strcmp(path, "/api/ota/enable") == 0) {
         action = "ota_enable";
     } else if (strcmp(path, "/api/ota/disable") == 0) {

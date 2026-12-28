@@ -4,8 +4,10 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## v2.8.61 (2026-12-28)
 
-- Added **HUD Auto-Brightness** (`Off`, `Follow Cluster` with `-5..+5` offset, and `Day / Night` presets `1..20`) in `Vehicle & Controls` via the native `AppSetup` TopBar bridge and `0x0067` / `0x04AA` CAN fallback (safely skipped on HUD-less vehicles such as Inster) (#104).
+- Added **HUD Auto-Brightness** (`Off`, `Follow Cluster` with `-5..+5` offset, and `Day / Night` presets `1..20`) in `Vehicle & Controls` via the native `AppSetup` TopBar bridge and `0x0067` / `0x04AA` CAN fallback (safely skipped on HUD-less vehicles such as Inster), and hardened `ioniq-sli.sh` watcher start/stop PID-file handling on Linux (#104).
+- Added selectable **Manual Battery Preconditioning Max Duration** (`30` / `45` / `60 min`) in `Vehicle & Controls` with an automatic 30-minute VCU re-arm pulse for 45/60-minute runs while preserving the 30-minute contract for automatic Maps preconditioning (#109).
 - Added **Car Hotspot Wi-Fi** channel selector (`Automatic`, `5 GHz narrow`, `2.4 GHz`) in `CarPlay & SSH` and included redacted phone Wi-Fi RSSI and radio diagnostics in exported bug reports (#105, addioCable#34).
+- Added **Pause music while muted** toggle in `CarPlay & SSH` so muting the car pauses wireless CarPlay media and unmuting resumes playback (#108, #58).
 - Preserved the driver's selected split-screen card by `pluginName` when projection or media cards appear and disappear, including real-car swipe ordering where `onCurrentIndexChanged` updates `AWModel.awListCurrentIndex` mid-swipe (#106, #26).
 
 ## v2.8.60 (2026-12-28)

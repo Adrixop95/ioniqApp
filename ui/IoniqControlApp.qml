@@ -144,6 +144,7 @@ Rectangle {
     property bool precondRunning: false
     property bool precondAuto: false
     property int precondMinSoc: 20
+    property int precondMaxMin: 30
     property int precondElapsed: 0
     property int precondMax: 1800
     property bool otaEnabled: false
@@ -652,6 +653,9 @@ Rectangle {
                 precondAuto = !!d.precond.auto;
                 if (typeof d.precond.min_soc === "number" && d.precond.min_soc >= 10 && d.precond.min_soc <= 50) {
                     precondMinSoc = d.precond.min_soc;
+                }
+                if (typeof d.precond.max_min === "number" && (d.precond.max_min === 30 || d.precond.max_min === 45 || d.precond.max_min === 60)) {
+                    precondMaxMin = d.precond.max_min;
                 }
                 precondElapsed = d.precond.elapsed_s || 0;
                 precondMax = d.precond.max_s || 1800;
@@ -2052,7 +2056,7 @@ Rectangle {
                 title: tr("Manual Battery Pre-conditioning"),
                 summary: tr("Triggers high-voltage battery pack heating on demand before DC fast charging without entering a charger in stock Hyundai Navigation."),
                 options: [
-                    { name: tr("ON"), desc: tr("Sends CAN 0x4ED / 0x0C7 pre-conditioning requests for up to 30 minutes when battery temperature is below ~21 °C.") },
+                    { name: tr("ON"), desc: tr("Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.") },
                     { name: tr("Off"), desc: tr("Stops manual battery heating immediately.") }
                 ],
                 note: tr("Requires Battery Conditioning Mode enabled in the car's EV Settings and sufficient HV battery SoC.")
@@ -6198,15 +6202,21 @@ Rectangle {
                     id: tab1Col
                     width: 950
 
-                    // Row 1: Manual Battery Pre-conditioning
+                    // Row 1: Manual Battery Pre-conditioning + Max Duration (30 / 45 / 60 min) (#109)
                     Rectangle {
                         visible: evFeatures
-                        width: parent.width; height: 112
+                        width: parent.width; height: 174
                         color: appRoot.helpTopic === "precond" ? cRailActiveBg : ((rowPcHelpMa.pressed || rowPcMa.pressed) ? cRowPressed : "transparent")
                         Rectangle { visible: appRoot.helpTopic === "precond"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
 
+                        MouseArea {
+                            id: rowPcHelpMa
+                            anchors.fill: parent
+                            onClicked: appRoot.selectHelp("precond")
+                        }
+
                         Column {
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.top: parent.top; anchors.topMargin: 16
                             anchors.left: parent.left; anchors.leftMargin: 36
                             anchors.right: pcSwitch.left; anchors.rightMargin: 24
                             spacing: 4
@@ -6236,7 +6246,7 @@ Rectangle {
                         Rectangle {
                             id: pcSwitch
                             anchors.right: parent.right; anchors.rightMargin: 36
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.top: parent.top; anchors.topMargin: 30
                             width: 104; height: 50; radius: 25
                             color: precondRunning ? cWarn : cSwitchOff
 
@@ -6249,23 +6259,10 @@ Rectangle {
                             }
                         }
 
-                        Rectangle {
-                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                            anchors.leftMargin: 32; anchors.rightMargin: 32
-                            height: 1; color: cDivider
-                        }
-
-                        MouseArea {
-                            id: rowPcHelpMa
-                            anchors.left: parent.left; anchors.right: rowPcMa.left
-                            anchors.top: parent.top; anchors.bottom: parent.bottom
-                            onClicked: appRoot.selectHelp("precond")
-                        }
-
                         MouseArea {
                             id: rowPcMa
-                            width: 168
-                            anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            width: 168; height: 104
+                            anchors.right: parent.right; anchors.top: parent.top
                             onClicked: {
                                 playBeep();
                                 if (precondRunning) {
@@ -6282,6 +6279,62 @@ Rectangle {
                                     );
                                 }
                             }
+                        }
+
+                        Row {
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 16
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            spacing: 12
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: tr("Max duration")
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                            }
+
+                            Repeater {
+                                model: [
+                                    { val: 30, label: tr("30 min") },
+                                    { val: 45, label: tr("45 min") },
+                                    { val: 60, label: tr("60 min") }
+                                ]
+                                delegate: Rectangle {
+                                    width: 118; height: 46; radius: 10
+                                    property bool sel: appRoot.precondMaxMin === modelData.val
+                                    color: sel ? cAccent : (pcDurMa.pressed ? cBtnPressed : cBtnBg)
+                                    border.color: sel ? cAccent : cBtnBorder
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: parent.sel ? "#FFFFFF" : cText
+                                        font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                        font.pixelSize: fs(20)
+                                        width: parent.width - 12; height: parent.height
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                    }
+                                    MouseArea {
+                                        id: pcDurMa; anchors.fill: parent
+                                        onClicked: {
+                                            playBeep();
+                                            appRoot.selectHelp("precond");
+                                            runAction(
+                                                tr("Updating preconditioning duration..."),
+                                                "/api/precond/max-min", "extra=" + modelData.val
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
                         }
                     }
 

@@ -309,3 +309,4 @@ hud_cluster=Brillo automático del HUD ajustado a Seguir cuadro.
 hud_daynight=Brillo automático del HUD ajustado a Día / Noche.
 hud_sent=Actualización de brillo del HUD enviada.
 hud_invalid=Ajuste de brillo automático del HUD no válido.
+precond_max_min_set=Duración máxima del preacondicionamiento manual ajustada a %s min.

@@ -590,7 +590,6 @@ var strings = {
     "Selects the standard usable pack size for your detected model (77.4 kWh E-GMP or 49.0 kWh Inster).": "Algılanan modeliniz için standart kullanılabilir batarya kapasitesini seçer (77,4 kWh E-GMP veya 49,0 kWh Inster).",
     "Sending SLI pulse...": "SLI komutu gönderiliyor...",
     "Sending pop-up...": "Bildirim gönderiliyor...",
-    "Sends CAN 0x4ED / 0x0C7 pre-conditioning requests for up to 30 minutes when battery temperature is below ~21 °C.": "Batarya sıcaklığı ~21 °C altındayken 30 dakikaya kadar CAN 0x4ED / 0x0C7 ön ısıtma istekleri gönderir.",
     "Sends Speed Limit Info (ISLA mute) pulse + pop-up": "Hız Sınırı Bilgisi (ISLA sessiz) komutu ve bildirim gönderir",
     "Sends direct CAN + OEM ISLA mode frames automatically on ignition.": "Kontak açıldığında doğrudan CAN + OEM ISLA modu karelerini otomatik gönderir.",
     "Service": "Bakım",
@@ -886,5 +885,11 @@ var strings = {
     "Leaves HUD brightness fully manual in the factory Vehicle -> Head-Up Display menu.": "HUD parlaklığını fabrika Araç -> Head-Up Display menüsünde tamamen manuel bırakır.",
     "Mirrors the instrument cluster illumination level (1-20) plus your chosen offset (-5 to +5).": "Gösterge paneli aydınlatma seviyesini (1-20) ve seçtiğiniz sapmayı (-5 ila +5) uygular.",
     "Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.": "Farlar veya tüneller gece modunu tetiklediğinde seçtiğiniz Gündüz (1-20) ve Gece (1-20) parlaklık seviyeleri arasında otomatik geçiş yapar.",
-    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Head-Up Display olmayan araçlarda güvenle atlanır. İlk etkinleştirmeden sonra yerel AppSetup köprüsünün açılışta yüklenmesi için bir kez yeniden başlatın."
+    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Head-Up Display olmayan araçlarda güvenle atlanır. İlk etkinleştirmeden sonra yerel AppSetup köprüsünün açılışta yüklenmesi için bir kez yeniden başlatın.",
+    "30 min": "30 dk",
+    "45 min": "45 dk",
+    "60 min": "60 dk",
+    "Max duration": "Azami süre",
+    "Updating preconditioning duration...": "Ön ısıtma süresi güncelleniyor...",
+    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Batarya sıcaklığı ~21 °C altındayken seçilen azami süreye kadar (30, 45 veya 60 dk; 30. dakikada otomatik yenilenir) CAN ön ısıtma istekleri gönderir."
 };

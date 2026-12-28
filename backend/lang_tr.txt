@@ -309,3 +309,4 @@ hud_cluster=Otomatik HUD parlaklığı Göstergeyi Takip Et olarak ayarlandı.
 hud_daynight=Otomatik HUD parlaklığı Gündüz / Gece olarak ayarlandı.
 hud_sent=HUD parlaklık güncellemesi gönderildi.
 hud_invalid=Geçersiz otomatik HUD parlaklık ayarı.
+precond_max_min_set=Manuel batarya ön ısıtma azami süresi %s dk olarak ayarlandı.

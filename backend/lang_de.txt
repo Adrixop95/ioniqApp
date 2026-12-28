@@ -309,3 +309,4 @@ hud_cluster=Automatische HUD-Helligkeit auf Tacho folgen gestellt.
 hud_daynight=Automatische HUD-Helligkeit auf Tag / Nacht gestellt.
 hud_sent=HUD-Helligkeitsbefehl gesendet.
 hud_invalid=Ungültige Einstellung für HUD-Helligkeit.
+precond_max_min_set=Maximale Dauer der manuellen Akkuvorkonditionierung auf %s Min. gesetzt.

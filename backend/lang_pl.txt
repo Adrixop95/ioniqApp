@@ -309,3 +309,4 @@ hud_cluster=Automatyczna jasność HUD ustawiona na Podążaj za zegarami.
 hud_daynight=Automatyczna jasność HUD ustawiona na Dzień / Noc.
 hud_sent=Wysłano aktualizację jasności HUD.
 hud_invalid=Nieprawidłowe ustawienie automatycznej jasności HUD.
+precond_max_min_set=Maksymalny czas ręcznego podgrzewania baterii ustawiono na %s min.

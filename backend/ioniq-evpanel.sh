@@ -208,9 +208,14 @@ precond_vals() {
                             case "$_now" in
                                 ''|*[!0-9]*) ;;
                                 *)
+                                    _pcmax=1800
+                                    if [ -s "$RUNDIR/precond.max_s" ]; then
+                                        _pmv=$(tr -d '\r\n ' < "$RUNDIR/precond.max_s" 2>/dev/null || echo "")
+                                        case "$_pmv" in 1800|2700|3600) _pcmax="$_pmv" ;; esac
+                                    fi
                                     _pcel=$((_now - _pts))
                                     [ "$_pcel" -lt 0 ] && _pcel=0
-                                    [ "$_pcel" -gt 1800 ] && _pcel=1800
+                                    [ "$_pcel" -gt "$_pcmax" ] && _pcel=$_pcmax
                                     ;;
                             esac
                             ;;
@@ -233,6 +238,9 @@ precond_vals() {
         esac
     done
     printf ' pcon=%s pcel=%s msoc=%s' "$_pcon" "$_pcel" "$_msoc"
+    if [ "$_pcon" = "1" ] && [ "${_pcmax:-1800}" -gt 1800 ]; then
+        printf ' pcmax=%s' "$_pcmax"
+    fi
 }
 
 keeper_running() {

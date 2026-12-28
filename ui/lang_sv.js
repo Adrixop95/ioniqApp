@@ -590,7 +590,6 @@ var strings = {
     "Selects the standard usable pack size for your detected model (77.4 kWh E-GMP or 49.0 kWh Inster).": "Väljer standardbatteristorlek för identifierad bilmodell (77,4 kWh E-GMP eller 49,0 kWh Inster).",
     "Sending SLI pulse...": "Skickar SLI-puls...",
     "Sending pop-up...": "Skickar popup...",
-    "Sends CAN 0x4ED / 0x0C7 pre-conditioning requests for up to 30 minutes when battery temperature is below ~21 °C.": "Skickar CAN 0x4ED / 0x0C7-förvärmningskommandon i upp till 30 minuter när batteritemperaturen är under ca 21 °C.",
     "Sends Speed Limit Info (ISLA mute) pulse + pop-up": "Skickar puls för hastighetsgränsinfo (tysta ISLA) + popup",
     "Sends direct CAN + OEM ISLA mode frames automatically on ignition.": "Skickar direkta CAN- och OEM ISLA-ramar automatiskt vid tändningsstart.",
     "Service": "Service",
@@ -886,5 +885,11 @@ var strings = {
     "Leaves HUD brightness fully manual in the factory Vehicle -> Head-Up Display menu.": "Lämnar HUD-ljusstyrkan helt manuell i originalmenyn Fordon -> Head-Up Display.",
     "Mirrors the instrument cluster illumination level (1-20) plus your chosen offset (-5 to +5).": "Följer instrumentpanelens belysningsnivå (1-20) plus vald justering (-5 till +5).",
     "Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.": "Växlar automatiskt mellan valda Dag- (1-20) och Natt-nivåer (1-20) när strålkastare eller tunnlar aktiverar nattläge.",
-    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Hoppas säkert över i fordon utan Head-Up Display. Starta om en gång efter första aktiveringen så att AppSetups brygga laddas vid uppstart."
+    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Hoppas säkert över i fordon utan Head-Up Display. Starta om en gång efter första aktiveringen så att AppSetups brygga laddas vid uppstart.",
+    "30 min": "30 min",
+    "45 min": "45 min",
+    "60 min": "60 min",
+    "Max duration": "Max tid",
+    "Updating preconditioning duration...": "Uppdaterar förvärmningstid...",
+    "Sends CAN pre-conditioning requests for up to your chosen max duration (30, 45, or 60 min; re-arms automatically at 30 min) when battery temperature is below ~21 °C.": "Skickar CAN-begäran om batteriförvärmning upp till vald maxtid (30, 45 eller 60 min; återaktiveras automatiskt vid 30 min) när batteriet är under ~21 °C."
 };

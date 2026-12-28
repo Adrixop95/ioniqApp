@@ -186,7 +186,7 @@ is_running() {
     case "$_p" in ''|*[!0-9]*) return 1 ;; esac
     kill -0 "$_p" 2>/dev/null || return 1
     if [ -r "/proc/$_p/cmdline" ]; then
-        grep -q 'ioniq-sli' "/proc/$_p/cmdline" 2>/dev/null || return 1
+        tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null | grep -q 'ioniq-sli' || return 1
     fi
     return 0
 }
@@ -1244,6 +1244,8 @@ pause_ms() {
         usleep "${_ms}000" 2>/dev/null && return 0
     fi
     case "$_ms" in
+        50)  sleep 0.05 2>/dev/null || sleep 1 ;;
+        100) sleep 0.1 2>/dev/null || sleep 1 ;;
         120) sleep 0.12 2>/dev/null || sleep 1 ;;
         150) sleep 0.15 2>/dev/null || sleep 1 ;;
         450) sleep 0.45 2>/dev/null || sleep 1 ;;
@@ -1730,12 +1732,26 @@ start_watcher() {
     else
         nohup /bin/sh "$0" watch </dev/null >/dev/null 2>&1 &
     fi
+    _sw=0
+    while [ "$_sw" -lt 10 ]; do
+        is_running && return 0
+        pause_ms 50
+        _sw=$((_sw + 1))
+    done
+    return 0
 }
 
 stop_watcher() {
     if [ -f "$PGF" ]; then
         _p=$(cat "$PGF" 2>/dev/null || echo "")
-        [ -n "$_p" ] && is_running && { kill -TERM "-$_p" 2>/dev/null || kill "$_p" 2>/dev/null || true; }
+        if [ -n "$_p" ] && is_running; then
+            kill -TERM "-$_p" 2>/dev/null || kill "$_p" 2>/dev/null || true
+            _st=0
+            while [ "$_st" -lt 6 ] && kill -0 "$_p" 2>/dev/null; do
+                pause_ms 50
+                _st=$((_st + 1))
+            done
+        fi
         rm -f "$PGF" 2>/dev/null || true
     fi
 }
@@ -1963,7 +1979,7 @@ case "${1:-state}" in
         is_running && exit 0
         echo $$ > "$PGF"
         smack_open "$PGF"
-        trap 'rm -f "$PGF"; kill 0 2>/dev/null || true; exit 0' TERM INT
+        trap '[ "$(cat "$PGF" 2>/dev/null || true)" = "$$" ] && rm -f "$PGF" 2>/dev/null || true; kill 0 2>/dev/null || true; exit 0' TERM INT
         log_sli "==== SLI/FAW/HUD ignition watcher started (sli=$(get_mode), faw=$(get_faw_state), hud=$(get_hud_mode), topbar_live=$(sli_topbar_is_live && echo 1 || echo 0), can_family=$(detect_usm_can_family), faw_family=$(detect_faw_can_family), hud_family=$(detect_hud_can_family)) ===="
 
         if [ "${IONIQAPP_MOCK:-0}" = "1" ]; then
@@ -1971,7 +1987,7 @@ case "${1:-state}" in
             faw_enabled && apply_faw "mock_boot" >/dev/null 2>&1 || true
             hud_enabled && apply_hud "mock_boot" >/dev/null 2>&1 || true
             while watcher_needed; do sleep 10; done
-            rm -f "$PGF" 2>/dev/null || true
+            [ "$(cat "$PGF" 2>/dev/null || true)" = "$$" ] && rm -f "$PGF" 2>/dev/null || true
             exit 0
         fi
 
@@ -2032,7 +2048,7 @@ case "${1:-state}" in
                 fi
                 sleep 5
             done
-            rm -f "$PGF" 2>/dev/null || true
+            [ "$(cat "$PGF" 2>/dev/null || true)" = "$$" ] && rm -f "$PGF" 2>/dev/null || true
             exit 0
         fi
 
@@ -2084,7 +2100,7 @@ case "${1:-state}" in
             watcher_needed && sleep 3
         done
 
-        rm -f "$PGF" 2>/dev/null || true
+        [ "$(cat "$PGF" 2>/dev/null || true)" = "$$" ] && rm -f "$PGF" 2>/dev/null || true
         log_sli "watcher ended"
         ;;
     *)
