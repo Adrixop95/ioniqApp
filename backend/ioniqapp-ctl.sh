@@ -1168,7 +1168,7 @@ build_tier12_status_json() {
     sk_tg=false; [ -f "$BASE/star_toggle" ] && sk_tg=true
     sk_w=false; pidfile_running "$RUN_IQ/starkey.pgid" "ioniq-starkey" && sk_w=true
     sk_swap=false; [ -f "$BASE/swrc_swap" ] && sk_swap=true
-    dual_nav=false; [ -f "$BASE/dual_nav" ] && dual_nav=true
+    dual_nav=false; if [ -f "$BASE/dual_nav" ] || [ -f "$ADDIO_DUAL_NAV" ]; then dual_nav=true; fi
     tbt_onboard=false; [ -f "$BASE/tbt_onboard" ] && tbt_onboard=true
     mute_pause=false; [ -f "$(mute_pause_file)" ] && mute_pause=true
     aa_dpi=$(read_aa_dpi)
@@ -1440,7 +1440,7 @@ cmd_carplay_wait() {
         101)
             log "carplay_wait: CarPlay broke off, opening it again when the phone is back"
             rm -f "$RUNDIR/autoproj.cancel" 2>/dev/null
-            [ "${IONIQAPP_MOCK:-0}" = "1" ] || run_bg /bin/sh "$(helper_path ioniq-autoproj.sh)" open_when_ready 110
+            [ "${IONIQAPP_MOCK:-0}" = "1" ] || run_bg /bin/sh "$(helper_path ioniq-autoproj.sh)" open_when_ready 110 lost
             printf '{"ok":true}\n'
             return
             ;;
@@ -1496,6 +1496,17 @@ cmd_carplay_front() {
         com.lge.avn.appmanager.info.ask_carplay_play_enable_status 2>&1 | tail -n 1 | tr -s ' ')
     case "$_en" in
         *"int32 1"*)
+            # Not over the reversing camera (12, 25): it opens once the camera has given the screen back
+            case "$(dbus-send --session --print-reply --reply-timeout=1000 --dest=com.lge.hyundai.avn.appmanager /Information \
+                com.lge.avn.appmanager.info.ask_drawing_application int32:1 2>/dev/null | tail -n 1)" in
+                *"int32 12"|*"int32 25")
+                    log "carplay_front: a camera is in front - CarPlay opens after it"
+                    rm -f "$RUNDIR/autoproj.cancel" 2>/dev/null
+                    run_bg /bin/sh "$(helper_path ioniq-autoproj.sh)" open_when_ready
+                    printf '{"ok":true,"connected":true,"message":"%s"}\n' "$(msg carplay_switching)"
+                    return
+                    ;;
+            esac
             # Reason 41 (0x29 = eUSER_INPUT_TOUCH_HOME_CARPLAY) matches AppHomeScreen's OEM
             # Home Screen Apple CarPlay icon (0x7ebb8d): enters CCarPlayCtrl::showWindowFG's
             # screen-only UI_BASE path (handleEventModes(0xd) + RequestUI("")) without invoking
@@ -1603,11 +1614,13 @@ reset_trial_if_untripped() {
     [ -f "$_tf" ] || return 0
     _tv=$(tr -d '\r\n ' < "$_tf" 2>/dev/null || echo 0)
     case "$_tv" in ''|*[!0-9]*) _tv=0 ;; esac
-    if [ "$_tv" -lt 3 ]; then
+    _tm=3
+    case "$_tf" in */boot.trial) _tm=4; [ ! -f "$_tf.failed" ] || _tm=2 ;; esac     # as trial_limit in iap2_bridge.sh
+    if [ "$_tv" -lt "$_tm" ]; then
         printf '0\n' > "$_tf" 2>/dev/null || true
         chsmack -a '_' "$_tf" 2>/dev/null || true
     else
-        log "fuse tripped ($_tf=$_tv >= 3): preserving trip state (use iap2_bridge.sh reset-fuse to clear)"
+        log "fuse tripped ($_tf=$_tv >= $_tm): preserving trip state (use iap2_bridge.sh reset-fuse to clear)"
     fi
 }
 
@@ -2956,12 +2969,13 @@ cmd_swrc_swap() {
     esac
 }
 
+ADDIO_DUAL_NAV=${IONIQAPP_ADDIO_DUAL_NAV:-/rw_data/om/iap2/dual_nav}
 sync_nav_flags() {
     _ir=${IONIQAPP_IAP2_RUN:-/run/iap2bt}
     mkdir -p "$_ir" 2>/dev/null || true
     chmod 777 "$_ir" 2>/dev/null || true
     chsmack -a '*' "$_ir" 2>/dev/null || true
-    if [ -f "$BASE/dual_nav" ]; then
+    if [ -f "$BASE/dual_nav" ] || [ -f "$ADDIO_DUAL_NAV" ]; then
         if printf '1\n' > "$_ir/cpaac.dual_nav.tmp" 2>/dev/null; then
             chmod 644 "$_ir/cpaac.dual_nav.tmp" 2>/dev/null || true
             chsmack -a '*' "$_ir/cpaac.dual_nav.tmp" 2>/dev/null || true
@@ -2994,7 +3008,8 @@ cmd_dual_nav() {
             printf '{"ok":true,"dual_nav":true,"message":"%s"}\n' "$(msg dual_nav_on)"
             ;;
         off)
-            gone "$BASE/dual_nav" || { save_failed; return; }
+            # addioCable has a switch of its own (dual-nav-on on the stick), and either one is enough
+            gone "$BASE/dual_nav" && gone "$ADDIO_DUAL_NAV" || { save_failed; return; }
             sync_nav_flags
             sync 2>/dev/null || true
             printf '{"ok":true,"dual_nav":false,"message":"%s"}\n' "$(msg dual_nav_off)"

@@ -30,4 +30,8 @@ for n in 2 3 4 9; do
     [ "$(cat "$D/boot.trial") $(cat "$D/hudshim.trial")" = "0 0" ] || fail "switched on after $n starts: $(cat "$D/boot.trial")"
     ! start_is_stopped || fail "still stopped after $n"
 done
+# an update gives a bridge that still starts all its tries back, and leaves a stopped one stopped
+left() { state "$1" "${2:-}" > /dev/null; reset_trial_if_untripped "$D/boot.trial"; cat "$D/boot.trial"; }
+[ "$(left 1) $(left 3) $(left 4)" = "0 0 4" ] || fail "starts cut short, after an update: $(left 1) $(left 3) $(left 4)"
+[ "$(left 1 f) $(left 2 f)" = "0 2" ] || fail "failed starts, after an update: $(left 1 f) $(left 2 f)"
 echo "start fuse: ok"

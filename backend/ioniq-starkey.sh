@@ -252,6 +252,7 @@ track_front() {
 # The car has its own action for the button, at the same moment. When the screen changed less than a second ago,
 # that was this press: then $_fr becomes the app from before it.
 front_before_press() {
+    [ "${_taken:-0}" != 1 ] || return 0     # the car did not see this press, so the change was not its doing
     [ -s "$FRONT" ] && read -r _f_now _f_old _f_at < "$FRONT" || return 0
     case "$_f_now$_f_old$_f_at" in *[!0-9]*) return 0 ;; esac
     [ -n "$_f_at" ] && [ "$_f_old" != 0 ] && _t=$(now_cs) || return 0
@@ -314,7 +315,7 @@ open_carplay_subpage() {
     _ctl=$(helper_bin ioniqapp-ctl.sh)
     log_sk "$_which pressed -> $_desc (cpaac.requi=$_url)"
     if [ -x "$_ctl" ] || [ -f "$_ctl" ]; then
-        /bin/sh "$_ctl" carplay_front </dev/null >/dev/null 2>&1 &
+        IONIQ_CP_PAGE=$_url /bin/sh "$_ctl" carplay_front </dev/null >/dev/null 2>&1 &
     fi
 }
 
@@ -573,6 +574,10 @@ case "${1:-state}" in
     simulate)
         handle_press "${2:-panel}"
         echo "simulated"
+        ;;
+    ensure)     # from ioniqapp-boot.sh: only when it should run and does not
+        any_armed && ! is_running && { log_sk "the button watcher is gone - starting it again"; start_watcher; }
+        exit 0
         ;;
     restart)
         stop_watcher

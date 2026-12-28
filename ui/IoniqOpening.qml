@@ -28,7 +28,7 @@ Item {
     }
     function hintLabel() {
         if (phase === 3 && seconds < 20) return say("lost", "The connection broke off. CarPlay comes back by itself.")
-        if (phase === 2 || (stage === 3 && seconds >= 12)) return say("no_answer", "The phone is not answering. Unlock it, the car keeps trying.")
+        if (phase === 2 || (stage === 3 && seconds >= 12)) return say("no_answer", "No picture from the phone yet. If it is locked, unlock it.")
         if (stage === 0 && seconds >= 8) return say("no_phone", "No phone yet. Is Bluetooth on, and is the phone in the car?")
         if (stage > 0 && stage < 3 && seconds >= 20) return say("slow", "This takes longer than usual. Is Wi-Fi on in the phone?")
         return ""
@@ -121,7 +121,7 @@ Item {
     }
     Timer {
         interval: 1000; repeat: true; running: page.shown
-        onTriggered: { page.seconds = page.seconds + 1; if (page.seconds >= page.limit) page.closeByDriver() }
+        onTriggered: { page.seconds = page.seconds + 1; if (page.seconds >= page.limit) page.close() }   // no decision of the driver: what waits in the backend goes on
     }
 
     // Compact non-blocking translucent pill anchored near bottom center of Home

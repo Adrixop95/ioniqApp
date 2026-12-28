@@ -14,7 +14,7 @@ IAP2="$TMP/iap2"
 mkdir -p "$BASE/bin" "$RUN" "$IAP2"
 cp "$ROOT"/backend/*.sh "$ROOT"/backend/lang_*.txt "$BASE/bin/"
 
-export IONIQAPP_BASE="$BASE" IONIQAPP_RUNDIR="$RUN" IONIQAPP_IAP2_RUN="$IAP2" IONIQAPP_MOCK=1
+export IONIQAPP_BASE="$BASE" IONIQAPP_RUNDIR="$RUN" IONIQAPP_IAP2_RUN="$IAP2" IONIQAPP_MOCK=1 IONIQAPP_ADDIO_DUAL_NAV="$TMP/addio_dual_nav"
 
 ctl() {
     IQ_ACTION=$1 IQ_EXTRA=${2:-} /bin/sh "$BASE/bin/ioniqapp-ctl.sh" </dev/null
@@ -64,6 +64,13 @@ case "$r" in *'"ok":true,"tbt_onboard":false'*) ;; *) fail "tbt_source phone: $r
 [ ! -e "$BASE/tbt_onboard" ] && [ ! -e "$IAP2/tbt_onboard" ] || fail "tbt_onboard not cleaned"
 st=$(ctl status)
 case "$st" in *'"dual_nav":false'*'"tbt_onboard":false'*) ;; *) fail "disabled status: $st" ;; esac
+
+# 5b. addioCable's own switch (dual-nav-on on the stick) counts as well: shown, and switched off with ours
+: > "$TMP/addio_dual_nav"
+case "$(ctl status)" in *'"dual_nav":true'*) ;; *) fail "addioCable has it on, the page says off" ;; esac
+r=$(ctl dual_nav off)
+case "$r" in *'"ok":true,"dual_nav":false'*) ;; *) fail "dual_nav off with addioCable's flag: $r" ;; esac
+[ ! -e "$TMP/addio_dual_nav" ] && [ ! -e "$IAP2/cpaac.dual_nav" ] || fail "addioCable still has it on"
 
 # 6. Invalid args rejected cleanly
 r=$(ctl dual_nav bogus)

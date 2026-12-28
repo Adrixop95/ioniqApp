@@ -22,7 +22,7 @@ for l in de en es fr it pl sk sv tr; do
 done
 
 # ---- a tap that still shows Home ----
-printf '#!/bin/sh\necho "$1 ${2:-}" >> "%s/opened"\n' "$TMP" > "$BASE/bin/ioniq-autoproj.sh"; chmod +x "$BASE/bin/ioniq-autoproj.sh"
+printf '#!/bin/sh\necho "$1 ${2:-}${3:+ $3}" >> "%s/opened"\n' "$TMP" > "$BASE/bin/ioniq-autoproj.sh"; chmod +x "$BASE/bin/ioniq-autoproj.sh"
 opens() { sleep 0.4 2>/dev/null || sleep 1; [ "$(cat "$TMP/opened" 2>/dev/null || true)" = "$1" ] || fail "$2: got '$(cat "$TMP/opened" 2>/dev/null)'"; rm -f "$TMP/opened"; }
 L="$BASE/logs/carplay-taps.log"
 for odd in 7 '7";x' '' 1; do [ "$(ask "$odd")" = '{"ok":true}' ] || fail "odd item $odd"; done
@@ -31,7 +31,7 @@ ask 9 >/dev/null; opens "open_when_ready 110" "CarPlay"
 ask 8 >/dev/null; opens "open_when_ready 111" "Android Auto"
 grep -qE '^\(20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]\)[0-9][0-9]:[0-9][0-9]:[0-9][0-9] tap 9$' "$L" || fail "format of the tap"
 [ "$(wc -l < "$L" | tr -d ' ')" = 2 ] || fail "not 2 taps"
-ask 101 >/dev/null; opens "open_when_ready 110" "CarPlay broke off"
+ask 101 >/dev/null; opens "open_when_ready 110 lost" "CarPlay broke off"
 ask 102 >/dev/null; opens "open_cancel " "closed by the driver"
 [ "$(wc -l < "$L" | tr -d ' ')" = 2 ] || fail "these are no taps"
 i=0; while [ $i -lt 401 ]; do echo x; i=$((i + 1)); done > "$L"; ask 9 >/dev/null; opens "open_when_ready 110" "long log"
@@ -51,6 +51,28 @@ rm -f "$TMP/dial"; lost "no iap2bt"
 echo $$ > "$RUN/bootrun.pid"; kept "iap2bt is not up yet"
 sh -c 'echo $$' > "$RUN/bootrun.pid"; lost "the boot script has died"
 rm -f "$RUN/bootrun.pid"
+
+# ---- a press with the phone connected: over a camera nothing is opened, it waits for the camera to go ----
+cat > "$TMP/fake/dbus-send" <<EOF
+#!/bin/sh
+case "\$*" in
+    *ask_drawing_application*) echo "   int32 \$(cat "$TMP/screen")" ;;
+    *ask_carplay_play_enable_status*) echo "   int32 1" ;;
+    *screentransition.request*) echo x >> "$TMP/requests" ;;
+    *) echo "   int32 0" ;;
+esac
+EOF
+: > "$RUN/autoproj.cancel"
+for cam in 12 25; do
+    echo $cam > "$TMP/screen"; front > /dev/null
+    [ ! -e "$TMP/requests" ] || fail "CarPlay was opened over camera $cam"
+    opens "open_when_ready " "a press while camera $cam is on"
+done
+for app in 11 1 110; do
+    echo $app > "$TMP/screen"; front > /dev/null
+    [ -s "$TMP/requests" ] || fail "no CarPlay from app $app"; rm -f "$TMP/requests"
+done
+opens "" "the phone is connected, nothing to wait for"
 
 # ---- how far the phone is: link_stage() of ioniqappd.c ----
 if command -v cc >/dev/null 2>&1; then
