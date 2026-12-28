@@ -819,5 +819,16 @@ var strings = {
     "Automatically disables the steering-column camera Forward Attention Warning (driver gaze alert) once after each ignition start — without overriding manual re-enabling later in the drive.": "Désactive automatiquement l'alerte d'attention frontale par caméra (colonne de direction) une fois après chaque démarrage — sans jamais contredire une réactivation manuelle en cours de trajet.",
     "Uses the head unit's native AppSetup Driver Attention setting (and vehicle-matched CAN fallback before first reboot) once per ignition cycle. Safely skipped on cars without an attention camera.": "Utilise le réglage natif AppSetup de l'écran (et un secours CAN adapté au véhicule avant le premier redémarrage) une fois par cycle de contact. Ignoré sans risque sur les véhicules sans caméra.",
     "Leaves factory Forward Attention Warning enabled on startup.": "Laisse l'alerte d'attention frontale d'origine active au démarrage.",
-    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Touchez Tester en mode READY pour vérifier la désactivation immédiate (redémarrez une fois après activation pour la coupure native à chaque démarrage à froid)."
+    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Touchez Tester en mode READY pour vérifier la désactivation immédiate (redémarrez une fois après activation pour la coupure native à chaque démarrage à froid).",
+    "400V booster limited": "Limité par le booster 400V",
+    "BMS est. max ~%1 kW": "BMS max est. ~%1 kW",
+    "Car limited (SoC taper)": "Limité par la voiture (courbe SoC)",
+    "Car limited (cold battery)": "Limité par la voiture (batterie froide)",
+    "Charger derating": "Réduction de puissance borne",
+    "Charger limited": "Limité par la borne",
+    "Charger max %1 kW (%2V) · BMS ~%3 kW": "Borne max %1 kW (%2V) · BMS ~%3 kW",
+    "Charger max %1 kW · BMS ~%2 kW": "Borne max %1 kW · BMS ~%2 kW",
+    "DC fast charging": "Charge rapide CC",
+    "Pack %1 kW": "Batterie %1 kW",
+    "Pack %1 kW · Aux %2 kW": "Batterie %1 kW · Aux %2 kW"
 };

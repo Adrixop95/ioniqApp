@@ -807,6 +807,16 @@ if [ -d "$RW_IQ/logs" ]; then
     else
         _radio=""
     fi
+    # Include a recent (< 3 days) full CAN Logger capture + its matching can1 file in the archive
+    # when not already packaged as radio-can.txt, so users only need to attach ioniqApp-logs.tar.gz.
+    if [ -z "$_radio" ] && [ -n "$_newest_can" ] && [ -f "$_newest_can" ]; then
+        _can_age=$((_now - $(date -r "$_newest_can" +%s 2>/dev/null || echo "$_now")))
+        if [ "$_can_age" -lt 259200 ]; then
+            redact_bg "$_newest_can" "$STAGE/logs/latest-can-capture.txt" 12000000
+            _newest_can1="${_newest_can%.txt}-can1.txt"
+            [ -f "$_newest_can1" ] && redact_bg "$_newest_can1" "$STAGE/logs/latest-can-capture-can1.txt" 12000000
+        fi
+    fi
     if [ -n "$_radio" ] || [ -e "$RW_OM/iap2/vs_radio" ]; then
         sh "${0%/*}/ioniq-radiolog.sh" describe > "$STAGE/radio-describe.tmp" 2>/dev/null || true
         redact_bg "$STAGE/radio-describe.tmp" "$STAGE/logs/radio-interfaces.txt" 1000000

@@ -3095,6 +3095,159 @@ static int cmd_canrec(long max_bytes) {
 }
 
 /* ============================================================================
+ * Passive E-GMP DC / HPC Fast-Charging Snapshot on can1 (`evchg [ms]`)
+ * ============================================================================
+ * Decodes TmsRemoteApp-verified 29-bit CAN-FD & 11-bit E-GMP BMS/VCMS/CCM
+ * frames passively (zero TX) for Split-Screen EV Dashboard (#62):
+ *   0x0C030A04 / 0x30E (VCMS_02_4): VCMS_EvsePwrDis  = ((d[7]&1)<<8)|d[6] (1 kW)
+ *   0x0CC33A02 / 0x33C (CCM_01_2):  ev = u16le(d[0..1])*0.1 V, ea = u16le(d[2..3])*0.1 A
+ *   0x0CC33A03 / 0x33D (CCM_01_3):  CCM_EvseMainsPwr = (d[6]<<1)|(d[5]>>7) (1 kW),
+ *                                   evse_pwr_x100    = u16le(d[3..4])*0.01 kW
+ *   0x0C030A02 / 0x30C (VCMS_02_2): VCMS_ChgPwrDerating = d[0]&3, emv = u16le(d[6..7])*0.1 V
+ *   0x08C23502 / 0x237 (BMS_01_2):  pv = u16le(d[5..6])*0.1 V, soc = d[2]*0.5%
+ *   0x0EC3BA01 / 0x3BB (BMS):       pa = s16le(d[4..5])*0.1 A (negative = charging)
+ *   0x09425A02 / 0x25C (BMS_04_2):  EV_FstChrgSta = (d[0]>>4)&3
+ *   0x07C1F502 / 0x1F7 (BMS_08_2):  VCRM_QckChrgRmnTimeVal = u16le(d[0..1]) (min)
+ *   0x0CC33004 / 0x334 (BMS_05_4):  CHRG_QcChgTargetSOCSync = d[0]*0.5%
+ */
+typedef struct {
+    int has_ckw;    int ckw;
+    int has_ev;     int ev_x10;
+    int has_ea;     int ea_x10;
+    int has_emax;   int emax_x100;
+    int has_emains; int emains_kw;
+    int has_emv;    int emv_x10;
+    int has_cdrt;   int cdrt;
+    int has_pv;     int pv_x10;
+    int has_pa;     int pa_x10;
+    int has_soc;    int soc_x2;
+    int has_dc;     int dc;
+    int has_qmin;   int qmin;
+    int has_tsoc;   int tsoc_x2;
+} EvChgSnap;
+
+static void evchg_parse_frame(uint32_t raw_id, uint8_t dlc, const uint8_t *d, EvChgSnap *s) {
+    if ((raw_id & 0x60000000u) || dlc < 8) return;
+    uint32_t id = raw_id & 0x1FFFFFFFu;
+    if (id == 0x0C030A04u || id == 0x30Eu) {
+        int kw = ((int)(d[7] & 0x01u) << 8) | (int)d[6];
+        if (kw <= 450) { s->has_ckw = 1; s->ckw = kw; }
+    } else if (id == 0x0CC33A02u || id == 0x33Cu) {
+        int v = (int)d[0] | ((int)d[1] << 8);
+        int a = (int)d[2] | ((int)d[3] << 8);
+        if (v <= 10500) { s->has_ev = 1; s->ev_x10 = v; }
+        if (a <= 6000)  { s->has_ea = 1; s->ea_x10 = a; }
+    } else if (id == 0x0CC33A03u || id == 0x33Du) {
+        int mains = ((int)d[6] << 1) | ((int)d[5] >> 7);
+        int p100 = (int)d[3] | ((int)d[4] << 8);
+        if (mains <= 450) { s->has_emains = 1; s->emains_kw = mains; }
+        if (p100 > 0 && p100 <= 45000 && (!s->has_emax || p100 > s->emax_x100)) {
+            s->has_emax = 1;
+            s->emax_x100 = p100;
+        }
+    } else if (id == 0x0C030A02u || id == 0x30Cu) {
+        int emv = (int)d[6] | ((int)d[7] << 8);
+        s->has_cdrt = 1;
+        s->cdrt = (int)(d[0] & 0x03u);
+        if (emv >= 1500 && emv <= 10500) { s->has_emv = 1; s->emv_x10 = emv; }
+    } else if (id == 0x08C23502u || id == 0x237u) {
+        int pv = (int)d[5] | ((int)d[6] << 8);
+        if (pv >= 2000 && pv <= 9500) { s->has_pv = 1; s->pv_x10 = pv; }
+        if (d[2] > 0 && d[2] <= 200)  { s->has_soc = 1; s->soc_x2 = (int)d[2]; }
+    } else if (id == 0x0EC3BA01u || id == 0x3BBu) {
+        int16_t pa = (int16_t)((uint16_t)d[4] | ((uint16_t)d[5] << 8));
+        if (pa > -6000 && pa < 6000) { s->has_pa = 1; s->pa_x10 = (int)pa; }
+    } else if (id == 0x09425A02u || id == 0x25Cu) {
+        s->has_dc = 1;
+        s->dc = (((d[0] >> 4) & 0x03u) == 1u) ? 1 : 0;
+    } else if (id == 0x07C1F502u || id == 0x1F7u) {
+        int qm = (int)d[0] | ((int)d[1] << 8);
+        if (qm > 0 && qm < 6000) { s->has_qmin = 1; s->qmin = qm; }
+    } else if (id == 0x0CC33004u || id == 0x334u) {
+        if (d[0] > 0 && d[0] <= 200) { s->has_tsoc = 1; s->tsoc_x2 = (int)d[0]; }
+    }
+}
+
+static void evchg_format(const EvChgSnap *s, char *out, size_t cap) {
+    size_t pos = 0;
+    out[0] = '\0';
+#define EVCHG_APPEND(...) do { \
+        if (pos < cap) { \
+            int _w = snprintf(out + pos, cap - pos, __VA_ARGS__); \
+            if (_w > 0) pos += ((size_t)_w < cap - pos) ? (size_t)_w : (cap - pos - 1); \
+        } \
+    } while (0)
+    if (s->has_ckw) EVCHG_APPEND("%sckw=%d", pos ? " " : "", s->ckw);
+    if (s->has_ev && s->ev_x10 > 0) EVCHG_APPEND("%sev=%.1f", pos ? " " : "", s->ev_x10 / 10.0);
+    if (s->has_ea && s->ea_x10 > 0) EVCHG_APPEND("%sea=%.1f", pos ? " " : "", s->ea_x10 / 10.0);
+    if (s->has_emax) EVCHG_APPEND("%semax=%.1f", pos ? " " : "", s->emax_x100 / 100.0);
+    else if (s->has_emains && s->emains_kw > 0) EVCHG_APPEND("%semax=%d", pos ? " " : "", s->emains_kw);
+    if (s->has_emv) EVCHG_APPEND("%semv=%.0f", pos ? " " : "", s->emv_x10 / 10.0);
+    if (s->has_cdrt) EVCHG_APPEND("%scdrt=%d", pos ? " " : "", s->cdrt);
+    if (s->has_pv) EVCHG_APPEND("%spv=%.1f", pos ? " " : "", s->pv_x10 / 10.0);
+    if (s->has_pa) EVCHG_APPEND("%spa=%.1f", pos ? " " : "", s->pa_x10 / 10.0);
+    if (s->has_pv && s->has_pa && s->pa_x10 < 0) {
+        double pkw = (s->pv_x10 / 10.0) * (-s->pa_x10 / 10.0) / 1000.0;
+        EVCHG_APPEND("%spnet=%.1f", pos ? " " : "", pkw);
+    }
+    if (s->has_qmin) EVCHG_APPEND("%sqmin=%d", pos ? " " : "", s->qmin);
+    if (s->has_tsoc) EVCHG_APPEND("%stsoc_c=%d", pos ? " " : "", s->tsoc_x2 / 2);
+    if (s->has_dc) EVCHG_APPEND("%sdc1=%d", pos ? " " : "", s->dc);
+#undef EVCHG_APPEND
+}
+
+static int cmd_evchg(int window_ms) {
+#ifdef __linux__
+    if (window_ms < 100) window_ms = 100;
+    if (window_ms > 2000) window_ms = 2000;
+    unsigned int ifidx = if_nametoindex("can1");
+    if (!ifidx) return 1;
+    int s = socket(PF_CAN, SOCK_RAW | SOCK_CLOEXEC, CAN_RAW);
+    if (s < 0) return 1;
+    static const uint32_t kIds[] = {
+        0x0C030A04u, 0x30Eu, 0x0CC33A02u, 0x33Cu, 0x0CC33A03u, 0x33Du,
+        0x0C030A02u, 0x30Cu, 0x08C23502u, 0x237u, 0x0EC3BA01u, 0x3BBu,
+        0x09425A02u, 0x25Cu, 0x07C1F502u, 0x1F7u, 0x0CC33004u, 0x334u
+    };
+    struct can_filter flt[sizeof(kIds) / sizeof(kIds[0])];
+    for (size_t i = 0; i < sizeof(kIds) / sizeof(kIds[0]); i++) {
+        flt[i].can_id = kIds[i];
+        flt[i].can_mask = CAN_EFF_MASK;
+    }
+    (void)setsockopt(s, SOL_CAN_RAW, CAN_RAW_FILTER, flt, (socklen_t)sizeof(flt));
+    struct sockaddr_can addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.can_family = AF_CAN;
+    addr.can_ifindex = (int)ifidx;
+    if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        close(s);
+        return 1;
+    }
+    EvChgSnap snap;
+    memset(&snap, 0, sizeof(snap));
+    int64_t end_ms = monotonic_ms() + (int64_t)window_ms;
+    for (;;) {
+        int64_t rem = end_ms - monotonic_ms();
+        if (rem <= 0) break;
+        struct pollfd pfd = {.fd = s, .events = POLLIN};
+        if (poll(&pfd, 1, (int)rem) <= 0) break;
+        struct can_frame f;
+        while (recv(s, &f, sizeof(f), MSG_DONTWAIT) == (ssize_t)sizeof(f)) {
+            evchg_parse_frame(f.can_id, f.can_dlc, f.data, &snap);
+        }
+    }
+    close(s);
+    char line[256];
+    evchg_format(&snap, line, sizeof(line));
+    if (line[0]) printf("%s\n", line);
+    return 0;
+#else
+    (void)window_ms;
+    return 1;
+#endif
+}
+
+/* ============================================================================
  * Built-In Deterministic Self-Test (`--selftest`)
  * ============================================================================ */
 
@@ -3477,6 +3630,37 @@ static int run_selftest(void) {
         unsetenv("IONIQAPP_MOCK_DOORS");
         unsetenv("IONIQAPP_MOCK");
 
+        /* #62 real-car E-GMP DC fast-charging can1 decode (IONIQ 6 2023 @ 400V 50 kW DC stall) */
+        EvChgSnap es;
+        memset(&es, 0, sizeof(es));
+        static const uint8_t f_30e[8] = {0x00, 0x00, 0x20, 0x06, 0x21, 0x00, 0x31, 0x0a};
+        static const uint8_t f_33c[8] = {0x03, 0x11, 0x6f, 0x04, 0x30, 0x01, 0x00, 0x00};
+        static const uint8_t f_33d[8] = {0x00, 0x00, 0x00, 0x88, 0x13, 0x01, 0x18, 0x48};
+        static const uint8_t f_30c[8] = {0x00, 0x19, 0x76, 0x00, 0x25, 0x01, 0xf2, 0x12};
+        static const uint8_t f_237[8] = {0x00, 0x35, 0x5f, 0x00, 0x00, 0x19, 0x1c, 0x00};
+        static const uint8_t f_3bb[8] = {0xef, 0x00, 0xb7, 0x01, 0x76, 0xfd, 0x00, 0x00};
+        static const uint8_t f_25c[8] = {0x50, 0x00, 0x42, 0x00, 0x75, 0x3b, 0x13, 0x00};
+        static const uint8_t f_1f7[8] = {0x42, 0x00, 0xc0, 0x08, 0xc9, 0x03, 0x00, 0x00};
+        static const uint8_t f_334[8] = {0xc8, 0x10, 0x00, 0x00, 0xab, 0x87, 0xab, 0x87};
+        evchg_parse_frame(0x8C030A04u, 8, f_30e, &es);
+        evchg_parse_frame(0x8CC33A02u, 8, f_33c, &es);
+        evchg_parse_frame(0x8CC33A03u, 8, f_33d, &es);
+        evchg_parse_frame(0x8C030A02u, 8, f_30c, &es);
+        evchg_parse_frame(0x88C23502u, 8, f_237, &es);
+        evchg_parse_frame(0x8EC3BA01u, 8, f_3bb, &es);
+        evchg_parse_frame(0x89425A02u, 8, f_25c, &es);
+        evchg_parse_frame(0x87C1F502u, 8, f_1f7, &es);
+        evchg_parse_frame(0x8CC33004u, 8, f_334, &es);
+        CHECK(es.has_ckw && es.ckw == 49, "evchg VCMS_EvsePwrDis 49 kW");
+        CHECK(es.has_ev && es.ev_x10 == 4355 && es.has_ea && es.ea_x10 == 1135, "evchg CCM_01_2 435.5V 113.5A");
+        CHECK(es.has_emax && es.emax_x100 == 5000 && es.has_emv && es.emv_x10 == 4850, "evchg EVSE max 50.0 kW / 485V");
+        CHECK(es.has_pv && es.pv_x10 == 7193 && es.has_pa && es.pa_x10 == -650, "evchg BMS pack 719.3V -65.0A");
+        CHECK(es.has_dc && es.dc == 1 && es.has_qmin && es.qmin == 66 && es.has_tsoc && es.tsoc_x2 == 200, "evchg dc=1 qmin=66 tsoc=100%");
+        char eline[256];
+        evchg_format(&es, eline, sizeof(eline));
+        CHECK(strstr(eline, "ckw=49") && strstr(eline, "emax=50.0") && strstr(eline, "emv=485") && strstr(eline, "pnet=46.8"),
+              "evchg formatted line matches real IONIQ 6 HPC trace");
+
         char dp[PATH_MAX];
         snprintf(dp, sizeof(dp), "%s/autoheat.doors", test_rd);
         unlink(dp);
@@ -3507,12 +3691,16 @@ int main(int argc, char **argv) {
         long cap = (argc > 2) ? atol(argv[2]) : 0;
         return cmd_canrec(cap > 0 ? cap : 20971520L);
     }
+    if (strcmp(cmd, "evchg") == 0) {
+        int ms = (argc > 2) ? atoi(argv[2]) : 450;
+        return cmd_evchg(ms);
+    }
     if (strcmp(cmd, "trigger") == 0) {
         return cmd_trigger((argc > 2) ? argv[2] : "manual_test");
     }
     if (strcmp(cmd, "watch") == 0) {
         return cmd_watch();
     }
-    fprintf(stderr, "Usage: %s {watch|trigger [reason]|probe|candump [secs]|canrec [max_bytes]|--selftest}\n", argv[0]);
+    fprintf(stderr, "Usage: %s {watch|trigger [reason]|probe|candump [secs]|canrec [max_bytes]|evchg [ms]|--selftest}\n", argv[0]);
     return 2;
 }

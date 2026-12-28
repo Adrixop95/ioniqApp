@@ -399,6 +399,7 @@ run_late() {
     renice -15 -p $$ >/dev/null 2>&1 || true
     : > "$MON" 2>/dev/null || true
     _boosted_home=0
+    _restored_home=0
     _boosted_trans=0
     _restored_later=0
     _told_navi=0
@@ -409,7 +410,11 @@ run_late() {
         _now=$(upn)
         case "$_now" in ''|*[!0-9]*) _now=0 ;; esac
 
-        if [ "$_boosted_home" = "0" ] && [ "$_told_navi" = "0" ]; then
+        # Never hold AppHomeScreen boosted at -5 once AppProjection or AppSetup spawns (or up >= 20s):
+        # AppLauncher enforces a strict 10.0s startup watchdog (SIGTERM on miss) on AppProjection/AppSetup.
+        _crit_pids=$(pidof AppProjection AppSetup 2>/dev/null || echo "")
+
+        if [ "$_boosted_home" = "0" ] && [ "$_restored_home" = "0" ] && [ "$_told_navi" = "0" ] && [ "$_now" -lt 20 ] && [ -z "$_crit_pids" ]; then
             _hp=$(pidof "$HOME_APP" 2>/dev/null || echo "")
             if [ -n "$_hp" ] && any_navi_bound; then
                 for _p in $_hp; do setprio "$_p" 0 "$HOMEPRIO"; done
@@ -418,7 +423,19 @@ run_late() {
             fi
         fi
 
-        if [ "$_told_navi" = "0" ] && [ "$_now" -lt 22 ]; then
+        if [ "$_boosted_home" = "1" ] && [ "$_restored_home" = "0" ]; then
+            if [ -n "$_crit_pids" ] || [ "$_now" -ge 20 ]; then
+                restore_home_prio
+                _restored_home=1
+                if [ -n "$_crit_pids" ]; then
+                    log_fb "AppProjection/AppSetup spawned (pid $_crit_pids, up=${_now}s) -> restored $HOME_APP priority to 0 early"
+                else
+                    log_fb "up=${_now}s >= 20s -> restored $HOME_APP priority to 0 early"
+                fi
+            fi
+        fi
+
+        if [ "$_told_navi" = "0" ] && [ "$_now" -lt 20 ] && [ -z "$_crit_pids" ]; then
             for _entry in $LATER; do
                 _cname=${_entry%%:*}
                 for _lp in $(pidof "$_cname" 2>/dev/null); do
@@ -445,6 +462,7 @@ run_late() {
             fi
             if home_painted_3 || [ "$_now" -ge "$_cap" ]; then
                 restore_home_prio
+                _restored_home=1
                 restore_later_prios
                 _restored_later=1
                 if session_bus; then

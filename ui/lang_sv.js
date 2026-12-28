@@ -819,5 +819,16 @@ var strings = {
     "Automatically disables the steering-column camera Forward Attention Warning (driver gaze alert) once after each ignition start — without overriding manual re-enabling later in the drive.": "Stänger automatiskt av kamerabaserad uppmärksamhetsvarning (blickövervakning på rattstången) en gång efter varje tändningsstart — utan att ändra om du slår på den manuellt under körningen.",
     "Uses the head unit's native AppSetup Driver Attention setting (and vehicle-matched CAN fallback before first reboot) once per ignition cycle. Safely skipped on cars without an attention camera.": "Använder huvudenhetens inbyggda AppSetup-inställning (och modellanpassad CAN-reserv före första omstarten) en gång per tändningscykel. Hoppas säkert över på bilar utan kamera.",
     "Leaves factory Forward Attention Warning enabled on startup.": "Lämnar fabriksinställd uppmärksamhetsvarning aktiverad vid start.",
-    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Tryck på Test i READY-läge för att kontrollera att den stängs av direkt (starta om en gång efter aktivering för inbyggd AppSetup-avstängning vid varje kallstart)."
+    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Tryck på Test i READY-läge för att kontrollera att den stängs av direkt (starta om en gång efter aktivering för inbyggd AppSetup-avstängning vid varje kallstart).",
+    "400V booster limited": "Begränsad av 400V-omvandlare",
+    "BMS est. max ~%1 kW": "BMS uppsk. max ~%1 kW",
+    "Car limited (SoC taper)": "Begränsad av bilen (SoC-kurva)",
+    "Car limited (cold battery)": "Begränsad av bilen (kallt batteri)",
+    "Charger derating": "Laddaren sänker effekten",
+    "Charger limited": "Begränsad av laddaren",
+    "Charger max %1 kW (%2V) · BMS ~%3 kW": "Laddare max %1 kW (%2V) · BMS ~%3 kW",
+    "Charger max %1 kW · BMS ~%2 kW": "Laddare max %1 kW · BMS ~%2 kW",
+    "DC fast charging": "DC-snabbladdning",
+    "Pack %1 kW": "Batteri %1 kW",
+    "Pack %1 kW · Aux %2 kW": "Batteri %1 kW · Förbr. %2 kW"
 };

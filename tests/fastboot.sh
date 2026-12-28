@@ -72,19 +72,26 @@ grep -qF "com.lge.avn.applauncher.request.launch int32:30 string:AppNavi string:
 }
 [ ! -e "$TMP/held" ] || { echo "FAIL 4: HELD marker not cleaned up" >&2; exit 1; }
 
-# 5. Regression test for Issue #30: AppHomeScreen nice -5 boost MUST be restored to 0 immediately at Home ready
-#    (NOT left at -5 until release_navi_and_launch), and AppProjection / AppSetup must never be deprioritized.
+# 5. Regression test for Issue #30 & #59: AppHomeScreen nice -5 boost MUST be restored to 0 immediately
+#    as soon as AppProjection / AppSetup spawns (or up >= 20s), BEFORE Home ready, so AppProjection never
+#    starves past AppLauncher's 10.0s startup watchdog!
 mkdir -p "$TMP/run5" "$TMP/bin5"
-cat > "$TMP/bin5/pidof" <<'EOF'
+cat > "$TMP/bin5/pidof" <<EOF
 #!/bin/sh
-case "$1" in
-    AppHomeScreen) echo 101 ;;
-    AppProjection) echo 102 ;;
-    AppSetup)      echo 103 ;;
-    TmsGuiApp)     echo 104 ;;
-    weston)        echo 105 ;;
-    *)             exit 1 ;;
-esac
+_t=\$(cat "$TMP/tick5" 2>/dev/null || echo 0)
+_out=""
+for _a in "\$@"; do
+    case "\$_a" in
+        AppHomeScreen) _out="\$_out 101" ;;
+        AppProjection) [ "\$_t" -ge 2 ] && _out="\$_out 102" ;;
+        AppSetup)      [ "\$_t" -ge 2 ] && _out="\$_out 103" ;;
+        TmsGuiApp)     _out="\$_out 104" ;;
+        weston)        _out="\$_out 105" ;;
+    esac
+done
+_out=\$(printf '%s' "\$_out" | sed 's/^ //')
+[ -n "\$_out" ] && { echo "\$_out"; exit 0; }
+exit 1
 EOF
 cat > "$TMP/bin5/renice" <<EOF
 #!/bin/sh
@@ -132,9 +139,10 @@ DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake" \
             _t=$((_t + 1))
             echo "$_t" > "'"$TMP/tick5"'"
             case "$_t" in
-                1) echo 19 ;;
-                2) printf "3 29\n" > "$HOMEUP"; echo 29 ;;
-                3) echo 45 ;;
+                1) echo 14 ;;
+                2) echo 18 ;;
+                3) printf "3 29\n" > "$HOMEUP"; echo 29 ;;
+                4) echo 45 ;;
                 *) echo 68 ;;
             esac
         }
@@ -145,21 +153,26 @@ DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake" \
         run_late
     '
 
-# Before Home ready: AppHomeScreen (101) was boosted to -5, TmsGuiApp (104) mildly lowered to +3
+# Tick 1 (up=14s, before AppProjection spawns): AppHomeScreen (101) boosted to -5, TmsGuiApp (104) lowered to +3
 grep -q '^setprio 101 0 -5$' "$TMP/at_home_ready_prio5.log" || {
-    echo "FAIL 5a: AppHomeScreen was not boosted to -5 before Home ready" >&2
+    echo "FAIL 5a: AppHomeScreen was not boosted to -5 before AppProjection spawned" >&2
     cat "$TMP/at_home_ready_prio5.log" >&2
     exit 1
 }
-# Immediately at Home ready (BEFORE launcher_call / release_navi_and_launch): AppHomeScreen restored to 0!
+# Tick 2 (up=18s, AppProjection spawns) / before Home ready: AppHomeScreen restored to 0 early!
 grep -q '^setprio 101 -5 0$' "$TMP/at_home_ready_prio5.log" || {
-    echo "FAIL 5b: AppHomeScreen nice -5 was NOT restored to 0 immediately at Home ready!" >&2
+    echo "FAIL 5b: AppHomeScreen nice -5 was NOT restored to 0 when AppProjection spawned!" >&2
     cat "$TMP/at_home_ready_prio5.log" >&2
     exit 1
 }
-# run_late shell itself restored from -15 to 0 at Home ready
+grep -q 'AppProjection/AppSetup spawned' "$TMP/base/logs/fast-boot.log" || {
+    echo "FAIL 5b2: expected early AppProjection/AppSetup restore log entry!" >&2
+    cat "$TMP/base/logs/fast-boot.log" >&2
+    exit 1
+}
+# run_late shell itself restored from -15 to 0
 grep -q '^renice 0 -p ' "$TMP/at_home_ready_renice5.log" || {
-    echo "FAIL 5c: run_late shell was NOT restored to nice 0 at Home ready!" >&2
+    echo "FAIL 5c: run_late shell was NOT restored to nice 0!" >&2
     cat "$TMP/at_home_ready_renice5.log" >&2
     exit 1
 }
@@ -169,7 +182,7 @@ if grep -qE '^setprio (102|103) ' "$TMP/prio5.log"; then
     cat "$TMP/prio5.log" >&2
     exit 1
 fi
-# AppHomeScreen must NOT be re-boosted after Home ready
+# AppHomeScreen must NOT be re-boosted after early restore
 BOOST_CNT=$(grep -c '^setprio 101 0 -5$' "$TMP/prio5.log" || echo 0)
 [ "$BOOST_CNT" = "1" ] || {
     echo "FAIL 5e: AppHomeScreen was boosted $BOOST_CNT times (expected 1)" >&2
@@ -178,8 +191,63 @@ BOOST_CNT=$(grep -c '^setprio 101 0 -5$' "$TMP/prio5.log" || echo 0)
 }
 # Sanity: release_navi_and_launch ran after Home ready
 grep -q '^RELEASE_CALLED$' "$TMP/prio5.log" || {
-    echo "FAIL 5f: release_navi_and_launch was not reached" >&2
-    cat "$TMP/prio5.log" >&2
+    echo "FAIL 5f: release_navi_and_launch did not run" >&2
+    exit 1
+}
+
+# 6. Regression test for 20s uptime cap: even if AppProjection/AppSetup never appear, restore AppHomeScreen at up=20s
+: > "$TMP/prio6.log"
+echo 0 > "$TMP/tick6"
+cat > "$TMP/bin5/pidof" <<'EOF'
+#!/bin/sh
+_out=""
+for _a in "$@"; do
+    case "$_a" in
+        AppHomeScreen) _out="$_out 101" ;;
+        TmsGuiApp)     _out="$_out 104" ;;
+    esac
+done
+_out=$(printf '%s' "$_out" | sed 's/^ //')
+[ -n "$_out" ] && { echo "$_out"; exit 0; }
+exit 1
+EOF
+chmod 755 "$TMP/bin5/pidof"
+DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake" \
+    IONIQAPP_BASE="$TMP/base" IONIQAPP_ACTIVE_NAVI_FILE="$TMP/update/activeNaviPath" \
+    IONIQAPP_NAVI_SLOTS="$TMP/navi/Bin/AppNavi $TMP/navi2/Bin/AppNavi" \
+    sh -c '
+        . "'"$TMP/fb_funcs.sh"'"
+        PATH="'"$TMP/bin5"':$PATH"; export PATH
+        RUNDIR="'"$TMP/run5"'"
+        MON="$RUNDIR/fastboot6.mon"
+        PIDF="$RUNDIR/fastboot6.pid"
+        HOMEUP="$RUNDIR/homeup6"
+        ALT_HOMEUP="$RUNDIR/alt_homeup6"
+        HELD="$RUNDIR/held6"
+        LOG="'"$TMP/base/logs/fast-boot6.log"'"
+        active_sign_bound() { return 0; }
+        any_navi_bound() { return 0; }
+        navi_pid() { echo ""; }
+        unmount_navi_binds() { :; }
+        setprio() { echo "setprio $1 $2 $3" >> "'"$TMP/prio6.log"'"; }
+        launcher_call() { echo "method return"; }
+        upn() {
+            _t=$(cat "'"$TMP/tick6"'")
+            _t=$((_t + 1))
+            echo "$_t" > "'"$TMP/tick6"'"
+            case "$_t" in
+                1) echo 12 ;;
+                2) echo 20 ;;
+                3) printf "3 30\n" > "$HOMEUP"; echo 30 ;;
+                *) echo 68 ;;
+            esac
+        }
+        release_navi_and_launch() { restore_all_prios; }
+        run_late
+    '
+grep -q 'up=20s >= 20s -> restored AppHomeScreen priority to 0 early' "$TMP/base/logs/fast-boot6.log" || {
+    echo "FAIL 6: AppHomeScreen was not restored at up=20s cap!" >&2
+    cat "$TMP/base/logs/fast-boot6.log" >&2
     exit 1
 }
 

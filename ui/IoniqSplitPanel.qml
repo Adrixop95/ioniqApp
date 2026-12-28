@@ -53,7 +53,11 @@ Item {
     property var now: null                  // kW out of battery (negative = charging/regen)
     property var clim: null
     property var elec: null
-    property bool chg: b.chg === 1 && (b.eage === undefined || b.eage < 180)
+    property bool chg: (b.chg === 1 && (b.eage === undefined || b.eage < 180)) || b.dc1 === 1
+    property bool dcChg: root.chg && (b.dc === 1 || b.dc1 === 1)
+    property bool dcManualOverride: false
+    property bool showDcView: root.dcChg && !root.dcManualOverride
+    onDcChgChanged: root.dcManualOverride = false
     property bool down: false               // ioniq-evpanel box service not answering
     property bool noTrace: false            // waiting for first DLT CAN trace frames
     property double held: 0                 // recent tap timestamp so an older line does not revert it
@@ -248,6 +252,105 @@ Item {
 
     property var advice: root.precondAdvice(root.b, root.pcActive)
 
+    // E-GMP BMS max DC charge power estimate (kW) from min cell temperature and SoC
+    function bmsEstMaxKw(tempC, soc) {
+        var tCap = 235
+        if (tempC !== undefined && tempC !== null && !isNaN(tempC)) {
+            if (tempC <= 0) tCap = 55
+            else if (tempC < 5) tCap = 55 + (80 - 55) * (tempC / 5)
+            else if (tempC < 10) tCap = 80 + (110 - 80) * ((tempC - 5) / 5)
+            else if (tempC < 15) tCap = 110 + (150 - 110) * ((tempC - 10) / 5)
+            else if (tempC < 18) tCap = 150 + (190 - 150) * ((tempC - 15) / 3)
+            else if (tempC < 20) tCap = 190 + (235 - 190) * ((tempC - 18) / 2)
+        }
+        var sCap = 235
+        if (soc !== undefined && soc !== null && !isNaN(soc)) {
+            if (soc <= 55) sCap = 235
+            else if (soc < 65) sCap = 235 + (195 - 235) * ((soc - 55) / 10)
+            else if (soc < 75) sCap = 195 + (150 - 195) * ((soc - 65) / 10)
+            else if (soc < 80) sCap = 150 + (130 - 150) * ((soc - 75) / 5)
+            else if (soc < 85) sCap = 130 + (75 - 130) * ((soc - 80) / 5)
+            else if (soc < 90) sCap = 75 + (45 - 75) * ((soc - 85) / 5)
+            else if (soc < 95) sCap = 45 + (25 - 45) * ((soc - 90) / 5)
+            else sCap = 25
+        }
+        return Math.round(Math.min(tCap, sCap))
+    }
+
+    // Live DC / HPC charging diagnostics & bottleneck classifier (#62)
+    function dcInfo(o) {
+        var evsePwr = (o.ev > 0 && o.ea > 0) ? (o.ev * o.ea / 1000) : null
+        var actualKw = (o.ckw !== undefined && !isNaN(o.ckw) && o.ckw > 0) ? o.ckw
+                     : (evsePwr !== null ? evsePwr
+                     : (o.pnet !== undefined && !isNaN(o.pnet) && o.pnet > 0) ? o.pnet
+                     : (o.pkw !== undefined && !isNaN(o.pkw) && o.pkw > 0) ? o.pkw : null)
+        var packKw = (o.pnet !== undefined && !isNaN(o.pnet) && o.pnet > 0) ? o.pnet : null
+        var auxKw = (actualKw !== null && packKw !== null && actualKw > packKw + 0.3) ? (actualKw - packKw) : 0
+        var evseMaxKw = (o.emax !== undefined && !isNaN(o.emax) && o.emax > 0) ? o.emax : 0
+        var evseMaxV = (o.emv !== undefined && !isNaN(o.emv) && o.emv > 0) ? Math.round(o.emv) : 0
+        var bmsKw = root.bmsEstMaxKw(o.temp, o.soc)
+        var hasTemp = (o.temp !== undefined && !isNaN(o.temp))
+        var hasSoc = (o.soc !== undefined && !isNaN(o.soc))
+        var remMin = (o.qmin !== undefined && !isNaN(o.qmin) && o.qmin > 0) ? Math.round(o.qmin)
+                   : (o.left !== undefined && !isNaN(o.left) && o.left > 0) ? Math.round(o.left) : 0
+        var tgtSoc = (o.tsoc_c !== undefined && !isNaN(o.tsoc_c) && o.tsoc_c > 0) ? Math.round(o.tsoc_c)
+                   : (o.tsoc !== undefined && !isNaN(o.tsoc) && o.tsoc > 0) ? Math.round(o.tsoc) : 80
+
+        var limitTitle = tr("DC fast charging")
+        var accent = true
+        if (actualKw !== null && actualKw > 2) {
+            if (evseMaxV > 0 && evseMaxV < 550 && actualKw >= 95) {
+                limitTitle = tr("400V booster limited")
+                accent = false
+            } else if (evseMaxKw > 0 && (actualKw >= evseMaxKw - 6 || evseMaxKw < bmsKw - 15)) {
+                limitTitle = tr("Charger limited")
+                accent = false
+            } else if (o.cdrt > 0) {
+                limitTitle = tr("Charger derating")
+                accent = false
+            } else if (hasTemp && o.temp < 20 && (evseMaxKw <= 0 || actualKw < evseMaxKw - 12)) {
+                limitTitle = tr("Car limited (cold battery)")
+                accent = false
+            } else if (hasSoc && o.soc >= 55 && (evseMaxKw <= 0 || actualKw < evseMaxKw - 12)) {
+                limitTitle = tr("Car limited (SoC taper)")
+                accent = false
+            }
+        }
+
+        var limitSub = ""
+        if (evseMaxKw > 0 && evseMaxV > 0) {
+            limitSub = tr("Charger max %1 kW (%2V) · BMS ~%3 kW", Math.round(evseMaxKw), evseMaxV, bmsKw)
+        } else if (evseMaxKw > 0) {
+            limitSub = tr("Charger max %1 kW · BMS ~%2 kW", Math.round(evseMaxKw), bmsKw)
+        } else {
+            limitSub = tr("BMS est. max ~%1 kW", bmsKw)
+        }
+
+        var detailLine = ""
+        if (packKw !== null && auxKw >= 0.4) {
+            detailLine = tr("Pack %1 kW · Aux %2 kW", root.num(packKw, 1), root.num(auxKw, 1))
+        } else if (o.ev > 0 && o.ea > 0) {
+            detailLine = Math.round(o.ev) + "V · " + Math.round(o.ea) + "A"
+        } else if (packKw !== null) {
+            detailLine = tr("Pack %1 kW", root.num(packKw, 1))
+        }
+
+        var socStr = hasSoc ? (Math.round(o.soc) + "% → " + tgtSoc + "%") : ""
+        return {
+            actualKw: actualKw,
+            limitTitle: limitTitle,
+            limitSub: limitSub,
+            detailLine: detailLine,
+            socStr: socStr,
+            remMin: remMin,
+            soc: hasSoc ? o.soc : 0,
+            tgtSoc: tgtSoc,
+            accent: accent
+        }
+    }
+
+    property var dc: root.dcInfo(root.b)
+
     function num(v, d) {
         return (v === null || v === undefined || isNaN(v))
                ? "--"
@@ -416,7 +519,7 @@ Item {
         root.clim = root.kw(m ? m.consumptionPwr : -1, o.clw)
         root.elec = root.kw(m ? m.electricPwrInstant : -1, o.elw)
         root.now = root.chg
-                   ? (root.b.pkw === undefined ? null : -root.b.pkw)
+                   ? (root.dc.actualKw !== null ? -root.dc.actualKw : (root.b.pkw === undefined ? null : -root.b.pkw))
                    : (d === undefined || isNaN(d) ? null : d + (root.clim || 0) + (root.elec || 0) + h)
     }
 
@@ -429,6 +532,9 @@ Item {
             var l = root.tl.slice(0), n = l[i]
             do n = (n + 1) % root.tiles; while (l.indexOf(n) >= 0)
             l[i] = n; root.tl = l; root.hit = i; hitOff.restart(); root.keep("tl", l.join("."))
+        } else if (root.showDcView) {
+            root.dcManualOverride = true
+            root.hd = 1; root.keep("hd", 1)
         } else if (root.hd === 1 && y < 160 && x < 330) {
             root.eu = (root.eu + 1) % 4; root.keep("eu", root.eu)
         } else if (root.hd === 1 && y < 160) {
@@ -438,7 +544,11 @@ Item {
         } else if (root.hd === 2 && y >= 232 && y <= 302 && x >= 40 && x <= 580) {
             root.togglePrecond()
         } else {
-            root.hd = (root.hd + 1) % 3; root.keep("hd", root.hd)
+            var nxt = (root.hd + 1) % 3
+            if (root.dcChg && nxt === 0) {
+                root.dcManualOverride = false
+            }
+            root.hd = nxt; root.keep("hd", root.hd)
         }
     }
 
@@ -448,7 +558,8 @@ Item {
 
         Text {
             x: 40; y: 30; font.family: root.fontR; font.pixelSize: 26; color: root.soft
-            text: root.hd === 2
+            text: root.showDcView ? tr("DC fast charging")
+                : root.hd === 2
                   ? (root.b.nchg === 1
                      ? (root.b.nkw > 0 ? tr("Next charger · %1 kW", Math.round(root.b.nkw)) : tr("Next charger"))
                      : tr("Next stop"))
@@ -457,34 +568,38 @@ Item {
         }
         Text {
             id: big; x: 40; y: 58; font.family: root.fontR
-            font.pixelSize: (root.hd === 2 && root.b.ns >= 3600) ? 68 : 82
-            color: root.hd === 0 && root.now < 0 ? root.into : root.ink
-            text: root.hd === 2 ? root.etaText(root.b.ns)
+            font.pixelSize: (!root.showDcView && root.hd === 2 && root.b.ns >= 3600) ? 68 : 82
+            color: (root.showDcView || (root.hd === 0 && root.now < 0)) ? root.into : root.ink
+            text: root.showDcView ? root.num(root.dc.actualKw, 1)
+                : root.hd === 2 ? root.etaText(root.b.ns)
                 : root.hd === 1 ? root.eff(root.per(root.epn))
                 : root.num(root.now === null ? null : Math.abs(root.now), 1)
         }
         Rectangle {
-            visible: root.hd === 1
+            visible: !root.showDcView && root.hd === 1
             x: unit.x - 12; y: unit.y - 6; width: unit.width + 24; height: unit.height + 12
             radius: 10; color: root.plate
         }
         Text {
             id: unit
-            anchors.left: big.right; anchors.leftMargin: root.hd === 1 ? 24 : 12
+            anchors.left: big.right; anchors.leftMargin: (!root.showDcView && root.hd === 1) ? 24 : 12
             anchors.baseline: big.baseline
             font.family: root.fontR; font.pixelSize: 28; color: root.soft
-            text: root.hd === 2 ? tr("min") : root.hd === 1 ? root.units[root.eu] : "kW"
+            text: root.showDcView ? "kW"
+                : root.hd === 2 ? tr("min") : root.hd === 1 ? root.units[root.eu] : "kW"
         }
         Rectangle {
-            visible: root.hd === 1
+            visible: !root.showDcView && root.hd === 1
             x: side.x - 12; y: side.y - 6; width: side.width + 24; height: side.height + 12
             radius: 10; color: root.plate
         }
         Text {
             id: side
-            anchors.right: parent.right; anchors.rightMargin: root.hd === 1 ? 72 : 60
+            anchors.right: parent.right; anchors.rightMargin: (!root.showDcView && root.hd === 1) ? 72 : 60
             y: 34; font.family: root.fontR; font.pixelSize: 24; color: root.soft
-            text: root.hd === 2
+            text: root.showDcView
+                ? (root.dc.remMin > 0 ? tr("%1 min left", root.dc.remMin) : root.dc.socStr)
+                : root.hd === 2
                 ? ((root.b.nd !== undefined && !isNaN(root.b.nd) && root.b.nd > 0)
                    ? (root.num(root.b.nd / 1000, root.b.nd >= 10000 ? 0 : 1) + " km") : "")
                 : root.hd === 1 ? root.perName(root.epn)
@@ -497,7 +612,7 @@ Item {
         // Single Canvas bar chart: upward = drawn/used, downward (cyan) = regenerated/charging
         Canvas {
             id: graph
-            visible: root.hd !== 2
+            visible: !root.showDcView && root.hd !== 2
             x: 40; y: 168; width: 540; height: 126
             property var v: root.hd === 1 ? root.kh : root.ph
             property bool day: root.day
@@ -532,10 +647,66 @@ Item {
             }
         }
 
+        // Live DC / HPC Fast-Charging Diagnostic View (#62)
+        Rectangle {
+            id: dcLimitCard
+            visible: root.showDcView
+            x: 40; y: 162; width: 540; height: 64; radius: 12
+            color: root.plate
+            Rectangle {
+                x: 12; y: 11; width: 5; height: 42; radius: 3
+                color: root.dc.accent ? root.into : root.mark
+            }
+            Text {
+                x: 28; y: 8; width: 496
+                wrapMode: Text.NoWrap; elide: Text.ElideRight
+                font.family: root.fontR; font.pixelSize: 23; color: root.ink
+                text: root.dc.limitTitle
+            }
+            Text {
+                x: 28; y: 36; width: 496
+                wrapMode: Text.NoWrap; elide: Text.ElideRight
+                font.family: root.fontR; font.pixelSize: 19; color: root.soft
+                text: root.dc.limitSub
+            }
+        }
+        Rectangle {
+            id: dcDetailCard
+            visible: root.showDcView
+            x: 40; y: 234; width: 540; height: 64; radius: 12
+            color: root.plate
+            Text {
+                x: 16; y: 8; width: 320
+                wrapMode: Text.NoWrap; elide: Text.ElideRight
+                font.family: root.fontR; font.pixelSize: 21; color: root.ink
+                text: root.dc.detailLine ? root.dc.detailLine : root.dc.socStr
+            }
+            Text {
+                visible: !!root.dc.detailLine && !!root.dc.socStr
+                anchors.right: parent.right; anchors.rightMargin: 16; y: 8
+                font.family: root.fontR; font.pixelSize: 21; color: root.soft
+                text: root.dc.socStr
+            }
+            Rectangle {
+                x: 16; y: 42; width: 508; height: 10; radius: 5
+                color: root.line
+                Rectangle {
+                    height: parent.height; radius: 5
+                    width: Math.max(8, Math.min(parent.width, parent.width * (root.dc.soc / 100)))
+                    color: root.into
+                }
+            }
+        }
+        Text {
+            visible: root.showDcView
+            x: 40; y: 304; font.family: root.fontR; font.pixelSize: 19; color: root.soft
+            text: root.down ? tr("Telemetry service offline") : tr("Tap header to switch view")
+        }
+
         // Just-in-Time Battery Preconditioning Advisor Card + 1-Tap Toggle Button (hd === 2)
         Rectangle {
             id: advCard
-            visible: root.hd === 2
+            visible: !root.showDcView && root.hd === 2
             x: 40; y: 162; width: 540; height: 64; radius: 12
             color: root.plate
             Rectangle {
@@ -560,7 +731,7 @@ Item {
         }
         Rectangle {
             id: pcBtn
-            visible: root.hd === 2
+            visible: !root.showDcView && root.hd === 2
             x: 40; y: 234; width: 540; height: 64; radius: 12
             color: root.pcActive ? root.into : root.plate
             border.color: root.pcActive ? root.into : root.line
@@ -576,13 +747,13 @@ Item {
             }
         }
         Text {
-            visible: root.hd === 2
+            visible: !root.showDcView && root.hd === 2
             x: 40; y: 304; font.family: root.fontR; font.pixelSize: 19; color: root.soft
             text: root.down ? tr("Telemetry service offline") : tr("Tap header to switch view")
         }
 
         Text {
-            visible: root.hd !== 2
+            visible: !root.showDcView && root.hd !== 2
             x: 40; y: 300; font.family: root.fontR; font.pixelSize: 20; color: root.soft
             text: root.down ? tr("Telemetry service offline")
                 : root.noTrace ? tr("Waiting for CAN data")
@@ -593,7 +764,7 @@ Item {
                 : tr("Last 5 minutes")
         }
         Text {
-            visible: root.hd !== 2
+            visible: !root.showDcView && root.hd !== 2
             anchors.right: graph.right; y: 300; font.family: root.fontR; font.pixelSize: 20; color: root.soft
             text: {
                 if (root.hd === 1) return graph.mean > 0 ? tr("avg %1", root.eff(graph.mean)) : ""

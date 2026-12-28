@@ -6103,10 +6103,10 @@ Rectangle {
                             }
 
                             Repeater {
-                                model: [15, 17, 20, 25, 30]
+                                model: [17, 20]
                                 delegate: Rectangle {
                                     property bool sel: appRoot.precondMinSoc === modelData
-                                    width: Math.floor((parent.width - pcMinSocLbl.width - 12 * 5) / 5)
+                                    width: Math.floor((parent.width - pcMinSocLbl.width - 12 * 2) / 2)
                                     height: 52; radius: 10
                                     color: sel ? cAccent : (pcSocMa.pressed ? cBtnPressed : cBtnBg)
                                     border.width: sel ? 0 : 1

@@ -819,5 +819,16 @@ var strings = {
     "Automatically disables the steering-column camera Forward Attention Warning (driver gaze alert) once after each ignition start — without overriding manual re-enabling later in the drive.": "Automaticky vypne upozornenie kamery na stĺpiku riadenia (sledovanie pohľadu vodiča) raz po každom zapnutí zapaľovania — bez prepisovania ručného zapnutia počas jazdy.",
     "Uses the head unit's native AppSetup Driver Attention setting (and vehicle-matched CAN fallback before first reboot) once per ignition cycle. Safely skipped on cars without an attention camera.": "Používa natívne nastavenie AppSetup (a modelovo prispôsobený CAN záložný príkaz pred prvým reštartom) raz za cyklus zapaľovania. Bezpečne preskočené v autách bez kamery.",
     "Leaves factory Forward Attention Warning enabled on startup.": "Ponechá továrenské upozornenie na pozornosť zapnuté po štarte.",
-    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Ťuknite na Test v režime READY na overenie okamžitého vypnutia (po zapnutí raz reštartujte pre natívne AppSetup auto-vypnutie pri každom studenom štarte)."
+    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Ťuknite na Test v režime READY na overenie okamžitého vypnutia (po zapnutí raz reštartujte pre natívne AppSetup auto-vypnutie pri každom studenom štarte).",
+    "400V booster limited": "Obmedzené 400V meničom",
+    "BMS est. max ~%1 kW": "Odhad max. BMS ~%1 kW",
+    "Car limited (SoC taper)": "Obmedzené autom (krivka SoC)",
+    "Car limited (cold battery)": "Obmedzené autom (studená batéria)",
+    "Charger derating": "Nabíjačka znižuje výkon",
+    "Charger limited": "Obmedzené nabíjačkou",
+    "Charger max %1 kW (%2V) · BMS ~%3 kW": "Nabíjačka max %1 kW (%2V) · BMS ~%3 kW",
+    "Charger max %1 kW · BMS ~%2 kW": "Nabíjačka max %1 kW · BMS ~%2 kW",
+    "DC fast charging": "Rýchle DC nabíjanie",
+    "Pack %1 kW": "Batéria %1 kW",
+    "Pack %1 kW · Aux %2 kW": "Batéria %1 kW · Spotreba %2 kW"
 };

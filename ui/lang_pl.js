@@ -819,5 +819,16 @@ var strings = {
     "Automatically disables the steering-column camera Forward Attention Warning (driver gaze alert) once after each ignition start — without overriding manual re-enabling later in the drive.": "Automatycznie wyłącza ostrzeżenie uwagi kierowcy z kamery na kolumnie kierownicy raz po każdym włączeniu zapłonu — bez nadpisywania ręcznego włączenia podczas jazdy.",
     "Uses the head unit's native AppSetup Driver Attention setting (and vehicle-matched CAN fallback before first reboot) once per ignition cycle. Safely skipped on cars without an attention camera.": "Używa natywnego ustawienia AppSetup (oraz dopasowanego CAN przed pierwszym restartem) raz na cykl zapłonu. Bezpiecznie pomijane w autach bez kamery uwagi.",
     "Leaves factory Forward Attention Warning enabled on startup.": "Pozostawia fabryczne ostrzeżenie uwagi kierowcy włączone po starcie.",
-    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Dotknij Test w trybie READY, aby sprawdzić natychmiastowe wyłączenie (zrestartuj raz po włączeniu dla natywnego auto-wyłączania przy każdym zimnym starcie)."
+    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Dotknij Test w trybie READY, aby sprawdzić natychmiastowe wyłączenie (zrestartuj raz po włączeniu dla natywnego auto-wyłączania przy każdym zimnym starcie).",
+    "400V booster limited": "Ograniczenie przetwornicy 400V",
+    "BMS est. max ~%1 kW": "Szac. maks. BMS ~%1 kW",
+    "Car limited (SoC taper)": "Ograniczenie auta (krzywa SoC)",
+    "Car limited (cold battery)": "Ograniczenie auta (zimna bateria)",
+    "Charger derating": "Ładowarka ogranicza moc",
+    "Charger limited": "Ograniczenie ładowarki",
+    "Charger max %1 kW (%2V) · BMS ~%3 kW": "Ładowarka maks. %1 kW (%2V) · BMS ~%3 kW",
+    "Charger max %1 kW · BMS ~%2 kW": "Ładowarka maks. %1 kW · BMS ~%2 kW",
+    "DC fast charging": "Szybkie ładowanie DC",
+    "Pack %1 kW": "Bateria %1 kW",
+    "Pack %1 kW · Aux %2 kW": "Bateria %1 kW · Pobór %2 kW"
 };

@@ -1,7 +1,9 @@
 #!/bin/sh
-# ioniq-precond.sh - On-demand manual battery pre-conditioning for Gen5W_L (E-GMP).
+# ioniq-precond.sh - On-demand manual battery pre-conditioning for Gen5W_L (E-GMP & Hyundai Inster).
 # Emulates stock navigation-to-charger CAN frames via micom UART (/dev/ttyS1):
-#   0x4ED (9 km, 18 min to charger), 10ms, 0x0C7=(2,3), 130ms, 0x0C7=(7,7), refresh 0x4ED every 2s.
+#   - E-GMP (IONIQ 5/6, EV6, etc.): 0x4ED (9 km, 18 min), 10ms, 0x0C7=(2,3), 130ms, 0x0C7=(7,7), refresh 0x4ED every 2s.
+#   - Hyundai Inster (car_type=85 / SWN05LGH / AX_E): 0x558 active (ff 00 00 00 00 00 60 60), 10ms,
+#     0x227 active (ff 00 00 02 60 00 00 00), refresh 0x558 every 5s; stop sends 0x558 idle + 0x227 zero.
 # Auto-cancels after 30 minutes (car limit).
 # Usage: ioniq-precond.sh {start|stop|toggle [bar|star|ui]|state|elapsed|session}
 set -u
@@ -12,25 +14,41 @@ export PATH
 BASE=${IONIQAPP_BASE:-/rw_data/ioniqapp}
 BIN="$BASE/bin"
 LOGDIR="$BASE/logs"
-RUNDIR=/run/ioniqapp
+RUNDIR=${IONIQAPP_RUNDIR:-/run/ioniqapp}
 mkdir -p "$LOGDIR" "$RUNDIR" 2>/dev/null || { LOGDIR=/tmp; RUNDIR=/tmp; }
 
 TTY=${IONIQAPP_TTY:-/dev/ttyS1}
+TTY_FILE=${IONIQAPP_TTY_FILE:-}
 LOG="$LOGDIR/precond.log"
 PIDF="$RUNDIR/precond.pid"
 TSF="$RUNDIR/precond.ts"
-PRECOND_OWN="/run/om_precond_own"
+PRECOND_OWN="${IONIQAPP_PRECOND_OWN:-/run/om_precond_own}"
 SETTINGS_FILE="$BASE/settings.conf"
 . "${0%/*}/ioniq-lang.sh"
 . "${0%/*}/ioniq-vehicle.sh"
 MAX_S=1800
 
-# Micommanager UART wire frames: AA 04 00 0B <id_hi> <id_lo> 08 <d0..d7> <xor> (pure POSIX octal)
+# Micommanager UART wire frames: AA 04 00 0B <id_hi> <id_lo> 08 <d0..d7> <xor(bytes[0..14])> (pure POSIX octal)
+# E-GMP (IONIQ 5/6, EV6): 0x04ED + 0x00C7
 META_ON='\252\004\000\013\004\355\010\377\000\000\000\000\011\220\000\042'
 META_OFF='\252\004\000\013\004\355\010\377\000\000\000\000\377\377\037\244'
 EVT_START='\252\004\000\013\000\307\010\377\000\000\100\003\000\000\000\326'
 EVT_INVALID='\252\004\000\013\000\307\010\377\000\000\340\007\000\000\000\162'
 EVT_CANCEL='\252\004\000\013\000\307\010\377\000\000\000\000\000\000\000\225'
+
+# Hyundai Inster (car_type=85 / SWN05LGH / AX_E, verified from real 260128 stock AppNavi trace): 0x0558 + 0x0227
+INSTER_META_ON='\252\004\000\013\005\130\010\377\000\000\000\000\000\140\140\017'
+INSTER_META_OFF='\252\004\000\013\005\130\010\377\000\000\000\000\377\377\370\367'
+INSTER_EVT_ON='\252\004\000\013\002\047\010\377\000\000\002\140\000\000\000\025'
+INSTER_EVT_OFF='\252\004\000\013\002\047\010\377\000\000\000\000\000\000\000\167'
+
+precond_proto() {
+    if is_inster; then
+        echo "inster"
+    else
+        echo "egmp"
+    fi
+}
 
 log_pc() {
     printf '[%s] %s\n' "$(date '+%H:%M:%S' 2>/dev/null || echo 00:00:00)" "$*" >> "$LOG" 2>/dev/null || true
@@ -67,6 +85,10 @@ carplay_notice() {
 }
 
 send_frame() {
+    if [ -n "$TTY_FILE" ]; then
+        printf "$1" >> "$TTY_FILE" 2>/dev/null || { log_pc "ERROR: write to $TTY_FILE failed"; return 1; }
+        return 0
+    fi
     if [ "${IONIQAPP_MOCK:-0}" = "1" ] || [ ! -c "$TTY" ]; then
         return 0
     fi
@@ -91,11 +113,18 @@ elapsed_sec() {
 }
 
 send_cancel() {
-    send_frame "$META_OFF" || true
-    send_frame "$EVT_CANCEL" || true
-    sleep 0.13 2>/dev/null || sleep 1
-    send_frame "$EVT_INVALID" || true
-    mark_can "precond STOP: TX 0x4ED invalid, 0x0C7 (0,0) then (7,7)"
+    if [ "$(precond_proto)" = "inster" ]; then
+        send_frame "$INSTER_META_OFF" || true
+        sleep "${IONIQAPP_PRECOND_STOP_DELAY:-0.35}" 2>/dev/null || sleep 1
+        send_frame "$INSTER_EVT_OFF" || true
+        mark_can "precond STOP (Inster): TX 0x558 idle, 0x227 zero"
+    else
+        send_frame "$META_OFF" || true
+        send_frame "$EVT_CANCEL" || true
+        sleep "${IONIQAPP_PRECOND_STOP_DELAY:-0.13}" 2>/dev/null || sleep 1
+        send_frame "$EVT_INVALID" || true
+        mark_can "precond STOP: TX 0x4ED invalid, 0x0C7 (0,0) then (7,7)"
+    fi
 }
 
 on_term() {
@@ -114,24 +143,48 @@ run_session() {
     fi
     trap 'on_term' TERM INT
     touch_own
-    send_frame "$META_ON" || { rm -f "$PRECOND_OWN" "$PIDF" "$TSF" 2>/dev/null || true; exit 1; }
-    sleep 0.01 2>/dev/null || true
-    send_frame "$EVT_START" || true
-    sleep 0.13 2>/dev/null || sleep 1
-    send_frame "$EVT_INVALID" || true
-    if [ "${IONIQAPP_MOCK:-0}" = "1" ] || [ ! -c "$TTY" ]; then
-        log_pc "START (simulated: no $TTY or mock mode) - refreshing every 2s up to 30 min"
+    _proto=$(precond_proto)
+    if [ "$_proto" = "inster" ]; then
+        send_frame "$INSTER_META_ON" || { rm -f "$PRECOND_OWN" "$PIDF" "$TSF" 2>/dev/null || true; exit 1; }
+        sleep 0.01 2>/dev/null || true
+        send_frame "$INSTER_EVT_ON" || true
+        if [ -z "$TTY_FILE" ] && { [ "${IONIQAPP_MOCK:-0}" = "1" ] || [ ! -c "$TTY" ]; }; then
+            log_pc "START (Inster simulated: no $TTY or mock mode) - refreshing 0x558 every 5s up to 30 min"
+        else
+            log_pc "START sent to ${TTY_FILE:-$TTY} (Inster car_type=85: 0x558 active + 0x227 active); refreshing 0x558 every 5s"
+        fi
+        mark_can "precond START (Inster): TX 0x558 active, 0x227 active"
+        _ticks=${IONIQAPP_PRECOND_TICKS:-360}
+        _step=${IONIQAPP_PRECOND_SLEEP:-5}
+        i=0
+        while [ "$i" -lt "$_ticks" ]; do
+            sleep "$_step"
+            i=$((i + 1))
+            touch_own
+            send_frame "$INSTER_META_ON" || true
+        done
     else
-        log_pc "START sent to $TTY (0x4ED 9km/18min, 0x0C7 (2,3)->(7,7)); refreshing 0x4ED every 2s"
+        send_frame "$META_ON" || { rm -f "$PRECOND_OWN" "$PIDF" "$TSF" 2>/dev/null || true; exit 1; }
+        sleep 0.01 2>/dev/null || true
+        send_frame "$EVT_START" || true
+        sleep "${IONIQAPP_PRECOND_STOP_DELAY:-0.13}" 2>/dev/null || sleep 1
+        send_frame "$EVT_INVALID" || true
+        if [ -z "$TTY_FILE" ] && { [ "${IONIQAPP_MOCK:-0}" = "1" ] || [ ! -c "$TTY" ]; }; then
+            log_pc "START (simulated: no $TTY or mock mode) - refreshing every 2s up to 30 min"
+        else
+            log_pc "START sent to ${TTY_FILE:-$TTY} (0x4ED 9km/18min, 0x0C7 (2,3)->(7,7)); refreshing 0x4ED every 2s"
+        fi
+        mark_can "precond START: TX 0x4ED 9km/18min, 0x0C7 (2,3) then (7,7)"
+        _ticks=${IONIQAPP_PRECOND_TICKS:-900}
+        _step=${IONIQAPP_PRECOND_SLEEP:-2}
+        i=0
+        while [ "$i" -lt "$_ticks" ]; do
+            sleep "$_step"
+            i=$((i + 1))
+            touch_own
+            send_frame "$META_ON" || true
+        done
     fi
-    mark_can "precond START: TX 0x4ED 9km/18min, 0x0C7 (2,3) then (7,7)"
-    i=0
-    while [ "$i" -lt 900 ]; do
-        sleep 2
-        i=$((i + 1))
-        touch_own
-        send_frame "$META_ON" || true
-    done
     log_pc "30 min limit reached - auto-cancelling"
     rm -f "$PRECOND_OWN" "$PIDF" "$TSF" 2>/dev/null || true
     send_cancel

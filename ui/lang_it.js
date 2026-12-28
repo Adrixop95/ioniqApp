@@ -819,5 +819,16 @@ var strings = {
     "Automatically disables the steering-column camera Forward Attention Warning (driver gaze alert) once after each ignition start — without overriding manual re-enabling later in the drive.": "Disattiva automaticamente l'avviso attenzione frontale della telecamera sul piantone sterzo una volta dopo ogni accensione — senza mai sovrascrivere una riattivazione manuale durante la guida.",
     "Uses the head unit's native AppSetup Driver Attention setting (and vehicle-matched CAN fallback before first reboot) once per ignition cycle. Safely skipped on cars without an attention camera.": "Usa l'impostazione nativa AppSetup dell'unità (con fallback CAN specifico per modello prima del primo riavvio) una volta per ciclo di accensione. Saltato in sicurezza sulle auto prive di telecamera.",
     "Leaves factory Forward Attention Warning enabled on startup.": "Mantiene attivo all'avvio l'avviso attenzione frontale di fabbrica.",
-    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Tocca Test in modalità READY per verificare la disattivazione immediata (riavvia una volta dopo l'attivazione per lo spegnimento nativo AppSetup a ogni avvio a freddo)."
+    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Tocca Test in modalità READY per verificare la disattivazione immediata (riavvia una volta dopo l'attivazione per lo spegnimento nativo AppSetup a ogni avvio a freddo).",
+    "400V booster limited": "Limitato dal booster 400V",
+    "BMS est. max ~%1 kW": "BMS max stim. ~%1 kW",
+    "Car limited (SoC taper)": "Limitato dall'auto (curva SoC)",
+    "Car limited (cold battery)": "Limitato dall'auto (batteria fredda)",
+    "Charger derating": "Colonnina in riduzione",
+    "Charger limited": "Limitato dalla colonnina",
+    "Charger max %1 kW (%2V) · BMS ~%3 kW": "Colonnina max %1 kW (%2V) · BMS ~%3 kW",
+    "Charger max %1 kW · BMS ~%2 kW": "Colonnina max %1 kW · BMS ~%2 kW",
+    "DC fast charging": "Ricarica rapida DC",
+    "Pack %1 kW": "Batteria %1 kW",
+    "Pack %1 kW · Aux %2 kW": "Batteria %1 kW · Aux %2 kW"
 };

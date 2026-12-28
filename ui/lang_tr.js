@@ -819,5 +819,16 @@ var strings = {
     "Automatically disables the steering-column camera Forward Attention Warning (driver gaze alert) once after each ignition start — without overriding manual re-enabling later in the drive.": "Direksiyon kolonundaki kamera tabanlı Ön Dikkat Uyarısını (sürücü bakış uyarısı) her kontak açılışından sonra bir kez otomatik kapatır — sürüş sırasında elle tekrar açmanıza müdahale etmez.",
     "Uses the head unit's native AppSetup Driver Attention setting (and vehicle-matched CAN fallback before first reboot) once per ignition cycle. Safely skipped on cars without an attention camera.": "Ana ünitenin yerel AppSetup Sürücü Dikkati ayarını (ve ilk yeniden başlatma öncesi araca uygun CAN yedeğini) her kontak döngüsünde bir kez kullanır. Dikkat kamerası olmayan araçlarda güvenle atlanır.",
     "Leaves factory Forward Attention Warning enabled on startup.": "Açılışta fabrika Ön Dikkat Uyarısını etkin bırakır.",
-    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Anında kapandığını doğrulamak için READY modunda Test'e dokunun (her soğuk açılışta yerel AppSetup otomatik kapatma için etkinleştirdikten sonra bir kez yeniden başlatın)."
+    "Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).": "Anında kapandığını doğrulamak için READY modunda Test'e dokunun (her soğuk açılışta yerel AppSetup otomatik kapatma için etkinleştirdikten sonra bir kez yeniden başlatın).",
+    "400V booster limited": "400V yükseltici sınırlı",
+    "BMS est. max ~%1 kW": "BMS tahmini maks. ~%1 kW",
+    "Car limited (SoC taper)": "Araç sınırlı (SoC eğrisi)",
+    "Car limited (cold battery)": "Araç sınırlı (soğuk batarya)",
+    "Charger derating": "Şarj cihazı güç düşürüyor",
+    "Charger limited": "Şarj cihazı sınırlı",
+    "Charger max %1 kW (%2V) · BMS ~%3 kW": "Şarj maks. %1 kW (%2V) · BMS ~%3 kW",
+    "Charger max %1 kW · BMS ~%2 kW": "Şarj maks. %1 kW · BMS ~%2 kW",
+    "DC fast charging": "DC hızlı şarj",
+    "Pack %1 kW": "Batarya %1 kW",
+    "Pack %1 kW · Aux %2 kW": "Batarya %1 kW · Yardımcı %2 kW"
 };

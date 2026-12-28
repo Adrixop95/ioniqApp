@@ -24,6 +24,38 @@ vehicle_et() {
     echo "${_et:-$_seen}"
 }
 
+# Vehicle variant code ("-vv:85" = Hyundai Inster AX_E). Cached in $BASE/vehicle_vv for boot/headless helpers.
+vehicle_vv() {
+    _vv=$(launch_arg vv)
+    case "$_vv" in *[!0-9]*) _vv="" ;; esac
+    _seen=$(sed -n 's/^\([0-9][0-9]*\)$/\1/p' "$BASE/vehicle_vv" 2>/dev/null | sed -n '1p')
+    if [ -n "$_vv" ] && [ "$_vv" != "$_seen" ]; then
+        printf '%s\n' "$_vv" > "$BASE/vehicle_vv" 2>/dev/null || true
+        chmod 644 "$BASE/vehicle_vv" 2>/dev/null || true
+        chsmack -a '_' "$BASE/vehicle_vv" 2>/dev/null || true
+    fi
+    echo "${_vv:-$_seen}"
+}
+
+# Strict gate for Hyundai Inster (car_type=85 / SWN05LGH / AX_E), which uses 0x558 + 0x227
+# for navigation-to-charger preconditioning instead of E-GMP's 0x4ED + 0x0C7.
+is_inster() {
+    if [ "$(vehicle_vv)" = "85" ]; then
+        return 0
+    fi
+    _vbt="${IONIQ_VBT_JSON:-/app/data/vbt/VBTConfig.json}"
+    if [ -r "$_vbt" ] && grep -qiE 'SWN05LGH|"Default Device Name"[[:space:]]*:[[:space:]]*"Inster"' "$_vbt" 2>/dev/null; then
+        return 0
+    fi
+    _ver="${IONIQAPP_ETC_VER:-/etc/version.txt}"
+    if [ -r "$_ver" ]; then
+        case "$(head -n 1 "$_ver" 2>/dev/null | tr -d '\r\n ')" in
+            AX_E.*|AX.*) return 0 ;;
+        esac
+    fi
+    return 1
+}
+
 # Sets VEHICLE_SETTING (auto | ev | other), VEHICLE_TYPE (what was detected) and VEHICLE_EV (true | false).
 # An unknown car counts as electric, so nothing disappears unless the car says it is not.
 detect_vehicle() {

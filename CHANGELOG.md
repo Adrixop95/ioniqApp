@@ -2,6 +2,15 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.8.56 (2026-12-28)
+
+- Added native Hyundai Inster (`car_type=85` / `SWN05LGH` / `AX_E`) battery preconditioning in `ioniq-precond.sh` using the verified `0x0558` + `0x0227` navigation-to-charger sequence, strictly gated to Inster so E-GMP cars remain on `0x04ED` + `0x00C7` (#17).
+- Added a live DC / HPC fast-charging diagnostic hero view to `IoniqSplitPanel.qml` backed by passive `can1` decoding (`ioniq-autoheat evchg` and `ioniq-evpanel.sh`), showing live charging kW, charger max kW/V, estimated BMS ceiling, bottleneck reason (charger limited, 400V booster limited, cold battery, or SoC taper), net pack vs aux draw, SoC target, and remaining minutes (#62).
+- Fixed Home screen `Phone Projection` -> `Apple CarPlay` / `Android Auto` icon and label updates when `HomeTiles` is active by subscribing to `AllMenuPage{1,2,3}Display.onDataChanged` and syncing stock tile icon/label properties in `HomeTiles.qml` (#59).
+- Extended `/run/iap2bt/nav-eta` staleness timeout in `ioniq-evpanel.sh` from 25 s to 300 s with local ETA countdown so ABRP's ~52 s update intervals stay visible on the split screen, and simplified Auto Preconditioning Min SoC UI presets to `17%` / `20%` (#59).
+- Hardened `ioniq-fastboot.sh` to restore `AppHomeScreen` priority back to `0` immediately when `AppProjection` or `AppSetup` spawns or at `20 s` uptime, preventing `AppLauncher` 10 s watchdog restarts and boot-time CarPlay drops (#59).
+- Merged honest SLI/FAW/OTA/USB status messages, late-boarding passenger auto-heat fixes, and `ioniqtermd` soft-keyboard row preservation (#100), and updated `collect_logs.sh` to bundle recent `< 3 days` full CAN captures (`latest-can-capture.txt` and `-can1.txt`, up to 12 MB each) inside `ioniqApp-logs.tar.gz`.
+
 ## v2.8.55 (2026-12-28)
 
 - Parked physical key `precond` mode files to `*.ev` on non-EV vehicles (`ioniq-starkey.sh`, `cmd_set_vehicle`) so remapped keys are not silently eaten by `libhudshim.so`, and restored them automatically when switched back to EV (#99).

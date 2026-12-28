@@ -51,13 +51,33 @@ case "$LINE" in
     *) fail "default precond fields missing: $LINE" ;;
 esac
 
-# 2. Stale nav-eta (>25 s old) -> omitted completely
-STALE=$((NOW - 60))
+# 2. ABRP-style 60 s gap (<300 s) -> stays alive and counts ETA down by elapsed seconds
+ABRP_TS=$((NOW - 60))
+printf 'ns=1800 nd=30000 nchg=1 nkw=150 nts=%s\n' "$ABRP_TS" > "$IONIQAPP_BRIDGE_RUN/nav-eta"
+LINE=$(sh "$EV" get)
+case "$LINE" in
+    *" ns=1740 nd=30000 nchg=1 nkw=150 "*) ;;
+    *" ns=1739 nd=30000 nchg=1 nkw=150 "*) ;;
+    *" ns=1738 nd=30000 nchg=1 nkw=150 "*) ;;
+    *) fail "60 s ABRP nav-eta should count down instead of dropping: $LINE" ;;
+esac
+
+# 2b. Stale nav-eta (>300 s old) -> omitted completely
+STALE=$((NOW - 360))
 printf 'ns=1800 nd=30000 nchg=1 nkw=150 nts=%s\n' "$STALE" > "$IONIQAPP_BRIDGE_RUN/nav-eta"
 LINE=$(sh "$EV" get)
 case "$LINE" in
-    *" ns="*|*" nd="*|*" nchg="*|*" nkw="*) fail "stale nav-eta must be ignored: $LINE" ;;
+    *" ns="*|*" nd="*|*" nchg="*|*" nkw="*) fail "stale nav-eta (>300 s) must be ignored: $LINE" ;;
 esac
+
+# 2c. #62 DC fast-charging telemetry passthrough via $BR/ev-dc
+printf 'ckw=49 ev=435.5 ea=113.5 emax=50.0 emv=485 cdrt=0 pv=719.3 pa=-65.0 pnet=46.8 qmin=66 tsoc_c=100 dc1=1\n' > "$IONIQAPP_BRIDGE_RUN/ev-dc"
+LINE=$(sh "$EV" get)
+case "$LINE" in
+    *" ckw=49 "*" emax=50.0 emv=485 "*" pnet=46.8 "*" dc1=1"*) ;;
+    *) fail "DC fast-charging fields missing from evpanel get: $LINE" ;;
+esac
+rm -f "$IONIQAPP_BRIDGE_RUN/ev-dc"
 
 # 3. nts=0 test mode + leading-zero ns=0090 sanitized safely (no octal trap)
 printf 'ns=0090 nd=01200 nchg=0 nkw=0 nts=0\n' > "$IONIQAPP_BRIDGE_RUN/nav-eta"

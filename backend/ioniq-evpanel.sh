@@ -106,14 +106,84 @@ nav_eta_vals() {
     if [ -n "$_nts" ] && [ "$_nts" != "0" ]; then
         _now=$(date +%s 2>/dev/null || echo 0)
         case "$_now" in ''|*[!0-9]*) _now=0 ;; esac
-        if [ "$_now" -gt 0 ] && [ $((_now - _nts)) -gt 25 ]; then
-            return 0
+        if [ "$_now" -gt 0 ]; then
+            _age=$((_now - _nts))
+            # Allow up to 300 s between CarPlay/AA updates (ABRP has ~52 s silences between 0x5201 updates;
+            # iap2bt unlinks /run/iap2bt/nav-eta immediately on route cancel or disconnect).
+            if [ "$_age" -gt 300 ]; then
+                return 0
+            fi
+            if [ "$_age" -gt 0 ]; then
+                _ns=$((_ns - _age))
+                [ "$_ns" -lt 0 ] && _ns=0
+            fi
         fi
     fi
     printf ' ns=%s' "$_ns"
     [ -n "$_nd" ] && printf ' nd=%s' "$_nd"
     [ -n "$_nchg" ] && printf ' nchg=%s' "$_nchg"
     [ -n "$_nkw" ] && printf ' nkw=%s' "$_nkw"
+}
+
+# Live DC / HPC fast-charging telemetry from passive can1 probe (ioniq-autoheat evchg) or test drop file
+# Only runs while the car is charging (chg=1 / dc=1), with 2 s cache and session-sticky EVSE max kW.
+dc_can1_vals() {
+    _line=$1
+    _is_chg=0
+    _is_dc=0
+    case " $_line " in
+        *" chg=1 "*) _is_chg=1 ;;
+    esac
+    case " $_line " in
+        *" dc=1 "*) _is_dc=1 ;;
+    esac
+    if [ -s "$BR/ev-dc" ]; then
+        _dcl=$(tr -d '\r\n' < "$BR/ev-dc" 2>/dev/null || echo "")
+        [ -n "$_dcl" ] && printf ' %s' "$_dcl"
+        return 0
+    fi
+    if [ "$_is_chg" != "1" ] && [ "$_is_dc" != "1" ]; then
+        rm -f "$T/evchg.cache" "$T/evchg.emax" 2>/dev/null || true
+        return 0
+    fi
+    _now=$(date +%s 2>/dev/null || echo 0)
+    _cached=""
+    if [ -s "$T/evchg.cache" ]; then
+        _cts=$(sed -n '1p' "$T/evchg.cache" 2>/dev/null || echo 0)
+        case "$_cts" in ''|*[!0-9]*) _cts=0 ;; esac
+        if [ "$_now" -gt 0 ] && [ $((_now - _cts)) -lt 2 ]; then
+            _cached=$(sed -n '2p' "$T/evchg.cache" 2>/dev/null || echo "")
+        fi
+    fi
+    if [ -z "$_cached" ]; then
+        _ah="${IONIQAPP_AUTOHEAT_BIN:-$BASE/bin/ioniq-autoheat}"
+        [ -x "$_ah" ] || _ah="${0%/*}/ioniq-autoheat"
+        if [ -x "$_ah" ] && [ "${IONIQAPP_MOCK:-0}" != "1" ]; then
+            _cached=$("$_ah" evchg 450 2>/dev/null | sed -n '1p' || echo "")
+            printf '%s\n%s\n' "$_now" "$_cached" > "$T/evchg.cache" 2>/dev/null || true
+        fi
+    fi
+    [ -n "$_cached" ] || return 0
+    # Keep the highest EVSE max power seen during this DC session (0x0CC33A03 reports rated max at handshake)
+    _emax_cur=$(printf ' %s ' "$_cached" | sed -n 's/.* emax=\([0-9][0-9.]*\).*/\1/p')
+    _ckw_cur=$(printf ' %s ' "$_cached" | sed -n 's/.* ckw=\([0-9][0-9.]*\).*/\1/p')
+    _emax_old=$(cat "$T/evchg.emax" 2>/dev/null || echo "")
+    _emax_best=$(EM1="$_emax_old" EM2="$_emax_cur" EM3="$_ckw_cur" awk 'BEGIN{
+        m = 0
+        if (ENVIRON["EM1"] + 0 > m) m = ENVIRON["EM1"] + 0
+        if (ENVIRON["EM2"] + 0 > m) m = ENVIRON["EM2"] + 0
+        if (ENVIRON["EM3"] + 0 > m) m = ENVIRON["EM3"] + 0
+        if (m > 0) printf "%.1f", m
+    }')
+    if [ -n "$_emax_best" ]; then
+        printf '%s\n' "$_emax_best" > "$T/evchg.emax" 2>/dev/null || true
+        if [ -n "$_emax_cur" ]; then
+            _cached=$(printf '%s' "$_cached" | sed "s/emax=[^ ]*/emax=$_emax_best/")
+        else
+            _cached="$_cached emax=$_emax_best"
+        fi
+    fi
+    printf ' %s' "$_cached"
 }
 
 # Preconditioning live state + configured BMS minimum SoC floor
@@ -309,7 +379,28 @@ digest() {
             else if (id == "2b8") { V["tac"] = b[1] + (b[2] % 8) * 256; V["tdc"] = int(b[2] / 8) + (b[3] % 64) * 32 }
             else if (id == "333") { if (b[8] > 0 && b[8] <= 200) V["sac"] = b[8] / 2 }
             else if (id == "334") { if (b[1] > 0 && b[1] <= 200) V["sdc"] = b[1] / 2 }
+            else if (id == "1f7") { v = b[1] + b[2] * 256; if (v > 0 && v < 6000) V["qmin"] = v }
             else if (id == "1f8") V["lac"] = b[6] + b[7] * 256
+            else if (id == "30e") { v = (b[8] % 2) * 256 + b[7]; if (v <= 450) put("ckw", v) }
+            else if (id == "33c") {
+                v = b[1] + b[2] * 256; if (v > 0 && v <= 10500) put("ev", sprintf("%.1f", v / 10))
+                v = b[3] + b[4] * 256; if (v > 0 && v <= 6000) put("ea", sprintf("%.1f", v / 10))
+            }
+            else if (id == "33d") {
+                v = b[4] + b[5] * 256
+                if (v > 0 && v <= 45000 && (!("emax" in V) || v / 100 > V["emax"] + 0)) put("emax", sprintf("%.1f", v / 100))
+            }
+            else if (id == "30c") {
+                put("cdrt", b[1] % 4)
+                v = b[7] + b[8] * 256; if (v >= 1500 && v <= 10500) put("emv", sprintf("%.0f", v / 10))
+            }
+            else if (id == "237") {
+                v = b[6] + b[7] * 256; if (v >= 2000 && v <= 9500) put("pv", sprintf("%.1f", v / 10))
+            }
+            else if (id == "3bb") {
+                v = b[5] + b[6] * 256; if (v > 32767) v -= 65536
+                if (v > -6000 && v < 6000) put("pa", sprintf("%.1f", v / 10))
+            }
             else if (id == "410") { if (b[3] >= 1 && b[3] <= 100) put("b12", b[3]) }
         }
         function used(k, v,  d){
@@ -350,10 +441,10 @@ digest() {
         }
         function out(k, v){ line = line " " k "=" v }
         BEGIN {
-            m = split("2fc bc2fa02 c832001 ec3b501 ec3b502 55d 56a 5ae 25c 9425a02 227 2b7 ac2b502 253 397 91 258 25d 92 257 382 326 c832501 410 226 8822501 2ff 2b8 333 334 1f8", K, " ")
+            m = split("2fc bc2fa02 c832001 ec3b501 ec3b502 55d 56a 5ae 25c 9425a02 227 2b7 ac2b502 253 397 91 258 25d 92 257 382 326 c832501 410 226 8822501 2ff 2b8 333 334 1f7 1f8 30e 33c 33d 30c 237 3bb", K, " ")
             for (i = 1; i <= m; i++) WANT[K[i]] = 1
             # The same frames under their 29-bit id, checked on an IONIQ 6
-            m = split("8822502 227 9425003 253 e439502 397 2409001 91 9425503 258 2409002 92 9425502 257 ac2b503 2b8 cc33003 333 cc33004 334", K, " ")
+            m = split("8822502 227 9425003 253 e439502 397 2409001 91 9425503 258 2409002 92 9425502 257 ac2b503 2b8 cc33003 333 cc33004 334 7c1f502 1f7 c030a04 30e cc33a02 33c cc33a03 33d c030a02 30c 8c23502 237 ec3ba01 3bb", K, " ")
             for (i = 1; i < m; i += 2) { SAME[K[i]] = K[i+1]; WANT[K[i]] = 1 }
         }
         !go && $1 == "GO" { go = 1; next }
@@ -396,6 +487,12 @@ digest() {
                 if (kw > 0) out("pkw", sprintf("%.1f", kw))
                 if ("ec" in V) out("add", V["e"] - V["ec"])
                 if (V["dc"] + 0 && V["left"] + 0) out("left", V["left"])
+                else if (V["dc"] + 0 && V["qmin"] + 0) out("left", V["qmin"])
+                m = split("ckw ev ea emax emv cdrt pv pa qmin", K, " ")
+                for (i = 1; i <= m; i++) if (K[i] in V) out(K[i], V[K[i]])
+                if (("pv" in V) && ("pa" in V) && V["pa"] + 0 < 0) out("pnet", sprintf("%.1f", (V["pv"] + 0) * (-(V["pa"] + 0)) / 1000))
+            } else {
+                delete V["emax"]
             }
             if (("odo0" in V) && ("e0" in V)) { out("km", sprintf("%.1f", V["odo"] - V["odo0"])); out("use", V["e0"] - V["e"]) }
             if (("os" in V) && V["odo"] - V["os"] > 0) { out("dk", sprintf("%.1f", V["odo"] - V["os"])); out("dw", V["drv"] + rest() - V["ws"]) }
@@ -472,7 +569,8 @@ cmd_get() {
     _conf=$(cat "$CONF" 2>/dev/null || echo "")
     _extra="$(nav_eta_vals)$(precond_vals)"
     if [ "${IONIQAPP_MOCK:-0}" = "1" ] || [ -f "$BASE/mock" ]; then
-        echo "lang=$_lang $(emit_mock_line)$_extra $_conf"
+        _ml=$(emit_mock_line)
+        echo "lang=$_lang $_ml$(dc_can1_vals "$_ml")$_extra $_conf"
         return 0
     fi
     date +%s > "$WANT.n"
@@ -508,7 +606,7 @@ cmd_get() {
         _fsoc=$(fallback_soc || echo "")
         [ -n "$_fsoc" ] && l="$l soc=$_fsoc"
     fi
-    echo "lang=$_lang $l$(bridge_vals)$_extra $_conf"
+    echo "lang=$_lang $l$(bridge_vals)$(dc_can1_vals "$l")$_extra $_conf"
 }
 
 cmd_set() {
