@@ -99,6 +99,7 @@ release: daemon termd qmlpatch autoheat carinfo avatar check-abi check-i18n icon
 	cp backend/udhcpc.script $(STAGE)/bin/udhcpc.script
 	cp systemd/ioniqapp-boot.sh $(STAGE)/bin/ioniqapp-boot.sh
 	chmod 755 $(STAGE)/bin/*
+	cp ui/HomeTiles.sh ui/HomeTiles.awk ui/HomeLayout.js ui/HomeControl.js ui/HomeTilePage.qml ui/HomeTiles.qml $(STAGE)/ui/
 	cp ui/IoniqControlApp.qml $(STAGE)/ui/
 	cp ui/IoniqTerminalApp.qml $(STAGE)/ui/
 	cp ui/IoniqOpening.qml $(STAGE)/ui/
