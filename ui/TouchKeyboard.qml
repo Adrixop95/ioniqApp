@@ -17,7 +17,8 @@ Rectangle {
     function fs(px) { return Vehicle.fontSize(px, smallScreen); }
 
     property bool isKia: false
-    property var th: Theme.palette(isKia, isDay)
+    property string brand: ""
+    property var th: Theme.palette(brand.length ? brand : isKia, isDay)
     property string cBg:            th.kbBg
     property string cBorder:        th.kbBorder
     property string cKeyBg:         th.keyBg

@@ -93,7 +93,7 @@ test('eight-slot grids grow at 17 and keep cross-page drops', () => {
 
 test('Kia brand and add-on positions carry over to the editor after renumbering', () => {
     const addon = name => ({name, icon:'icon.png', page:'file:///addons/' + name + '/app.qml'})
-    const home = {ioniqHomeBrand:'kia', ioniqAddons:[addon('music')]}
+    const home = {ioniqHomeBrand:'kia_blue', ioniqAddons:[addon('music')]}
     const rows = provider.rows(home, [])
     assert.equal(rows[0].label, 'Kia Control')
     assert.ok(rows[1].localIcon.endsWith('/icon_ioniq_terminal_kia_day.png'))
@@ -107,6 +107,10 @@ test('Kia brand and add-on positions carry over to the editor after renumbering'
     assert.equal(editor[0].label, 'music')
     assert.equal(editor[1].label, 'Kia Control')
     assert.equal(editor[3].label, 'clock')
+    const neon = provider.rows({ioniqHomeBrand:'kia'}, [])
+    assert.equal(neon[0].label, 'Kia Control')
+    assert.ok(neon[0].localIcon.endsWith('/icon_ioniq_control_kia.png'))
+    assert.equal(layout.snapshot(neon[0]).nightIcon, '')
 })
 
 test('New 2.0 and Kia use the same icon files as the stock app loaders', () => {

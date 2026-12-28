@@ -23,10 +23,10 @@ Rectangle {
     // initialBrand is seeded by HomeScreen Loader onLoaded (and refreshed from disk in readBrandOnce())
     property string initialBrand: "hyundai"
     property string activeBrand: initialBrand
-    property bool isKia: activeBrand === "kia"
+    property bool isKia: activeBrand === "kia" || activeBrand === "kia_blue"
 
     // Centralized palette (edit ui/Theme.js to change colors globally)
-    property var th: Theme.palette(isKia, isDay)
+    property var th: Theme.palette(activeBrand, isDay)
     property string cBg:            th.bg
     property string cTitleBg:       th.titleBg
     property string cDivider:       th.divider
@@ -291,7 +291,7 @@ Rectangle {
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return;
             var b = ("" + xhr.responseText).replace(/\s+/g, "").toLowerCase();
-            if (b === "kia" || b === "hyundai") initialBrand = b;
+            if (b === "kia" || b === "kia_blue" || b === "hyundai") initialBrand = b;
         };
         try { xhr.open("GET", "file:///rw_data/ioniqapp/brand", true); xhr.send(null); } catch (e) {}
     }

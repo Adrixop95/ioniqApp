@@ -30,9 +30,10 @@ Item {
                        : (typeof ElectricityUseWidgetModelAW !== "undefined")
                          ? ElectricityUseWidgetModelAW.isDayLightTheme
                          : omDay
-    // Dual-brand palette: Kia stays always-dark neon purple; Hyundai follows split-screen day/night
-    property bool isKia: false
-    property var th: Theme.palette(isKia, day)
+    // Multi-brand palette: Kia Neon (purple) / Kia Blue (Eco cobalt) stay dark; Hyundai follows day/night
+    property string activeBrand: "hyundai"
+    property bool isKia: activeBrand === "kia" || activeBrand === "kia_blue"
+    property var th: Theme.palette(activeBrand, day)
     property color ink: th.splitInk
     property color soft: th.splitSoft
     property color mark: th.splitMark
@@ -134,7 +135,7 @@ Item {
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             var b = ("" + xhr.responseText).replace(/\s+/g, "").toLowerCase()
-            if (b === "kia" || b === "hyundai") root.isKia = (b === "kia")
+            if (b === "kia" || b === "kia_blue" || b === "hyundai") root.activeBrand = b
         }
         try { xhr.open("GET", "file:///rw_data/ioniqapp/brand", true); xhr.send(null) } catch (e) {}
     }

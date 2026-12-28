@@ -4,10 +4,65 @@
  * TouchKeyboard, and SplitPanel colors (strict ES5 for Qt 5.4 / Gen5W_L).
  *
  * Edit any hex color below to retheme all QML surfaces at once:
- *   - KIA           : always-dark neon purple / violet (matches Kia Gen5W chrome)
+ *   - KIA           : always-dark neon purple / violet (Kia new2.0 chrome)
+ *   - KIA_BLUE      : always-dark Kia Eco cobalt blue (Kia eco3.0 EV6 chrome)
  *   - HYUNDAI_DAY   : eco3.0 light mode (#GUI_DAY)
  *   - HYUNDAI_NIGHT : eco3.0 dark mode (#GUI_NIGHT)
  */
+
+var KIA_BLUE = {
+    bg:             "#0A1019",
+    titleBg:        "#0F1724",
+    railBg:         "#0C131E",
+    railActiveBg:   "#152540",
+    rowPressed:     "#1B3052",
+    cardBg:         "#111B2B",
+    divider:        "#1E2E47",
+    dividerStrong:  "#2B4063",
+    btnBg:          "#152236",
+    btnBorder:      "#324B75",
+    btnPressed:     "#1E365E",
+    text:           "#E8EFFA",
+    textStrong:     "#FFFFFF",
+    textSub:        "#8FA4C4",
+    accent:         "#4A8FE7",
+    accentPressed:  "#2E6FD8",
+    teal:           "#52B8D8",
+    warn:           "#F59E0B",
+    warnBg:         "#26F59E0B",
+    danger:         "#EF5350",
+    switchOff:      "#2A3B55",
+    toastBg:        "#162844",
+    toastErrBg:     "#7F1D1D",
+    toastOk:        "#8EC2FF",
+    titleShadow:    "#48000000",
+    scrimKb:        "#B804080F",
+    scrimModal:     "#B804080F",
+    scrimBusy:      "#A804080F",
+
+    // Terminal surface
+    termBg:         "#070C14",
+    termFg:         "#E8F0FC",
+    termConnecting: "#8FA4C4",
+    keyBg:          "#162338",
+    keyFuncBg:      "#101A2A",
+    keyBorder:      "#2D4468",
+
+    // Touch keyboard overlay
+    kbBg:           "#0D1522",
+    kbBorder:       "#2B4063",
+    kbKeyPressed:   "#1C3866",
+    kbKeyPressBdr:  "#6AA9F5",
+    kbInputBg:      "#080D16",
+
+    // Split-screen EV dashboard
+    splitInk:       "#E8EFFA",
+    splitSoft:      "#8FA4C4",
+    splitMark:      "#4A8FE7",
+    splitInto:      "#52B8D8",
+    splitPlate:     "#121E33",
+    splitLine:      "#2B4063"
+};
 
 var KIA = {
     bg:             "#0E0B14",
@@ -171,6 +226,8 @@ var HYUNDAI_NIGHT = {
     splitLine:      "#30ffffff"
 };
 
-function palette(isKia, isDay) {
-    return isKia ? KIA : (isDay ? HYUNDAI_DAY : HYUNDAI_NIGHT);
+function palette(brand, isDay) {
+    if (brand === "kia_blue") return KIA_BLUE;
+    if (brand === "kia" || brand === true) return KIA;
+    return isDay ? HYUNDAI_DAY : HYUNDAI_NIGHT;
 }

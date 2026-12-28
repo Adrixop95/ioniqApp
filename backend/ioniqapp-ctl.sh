@@ -365,17 +365,20 @@ cmd_set_brand() {
     fi
     save_setting BRAND "$b" || { save_failed; return; }
     case "$b" in
-        kia|hyundai) _act="$b" ;;
+        kia|kia_blue|hyundai) _act="$b" ;;
         *) _act="$_det" ;;
     esac
     sync_brand_assets "$_act"
     sync 2>/dev/null || true
+    case "$_act" in
+        kia_blue) _act_lbl="Kia Blue" ;;
+        kia)      _act_lbl="Kia Neon" ;;
+        *)        _act_lbl="Hyundai" ;;
+    esac
     if [ "$b" = "auto" ]; then
-        _lbl="Auto ($(brand_name))"
-    elif [ "$b" = "kia" ]; then
-        _lbl="Kia"
+        _lbl="Auto ($_act_lbl)"
     else
-        _lbl="Hyundai"
+        _lbl="$_act_lbl"
     fi
     printf '{"ok":true,"brand_mode":"%s","detected_brand":"%s","active_brand":"%s","message":"%s"}\n' \
         "$b" "$_det" "$_act" "$(msg brand_set "$_lbl")"
@@ -713,10 +716,10 @@ fast_read_settings_and_vehicle() {
                     [ "$_sv" = on ] && CUR_DRIVE_LOG="on"
                     ;;
                 BRAND)
-                    case "$_sv" in auto|hyundai|kia) CUR_BRAND_MODE="$_sv" ;; *) CUR_BRAND_MODE="auto" ;; esac
+                    case "$_sv" in auto|hyundai|kia|kia_blue) CUR_BRAND_MODE="$_sv" ;; *) CUR_BRAND_MODE="auto" ;; esac
                     ;;
                 DETECTED_BRAND)
-                    case "$_sv" in hyundai|kia) CUR_DET_BRAND="$_sv" ;; *) CUR_DET_BRAND="hyundai" ;; esac
+                    case "$_sv" in hyundai|kia|kia_blue) CUR_DET_BRAND="$_sv" ;; *) CUR_DET_BRAND="hyundai" ;; esac
                     ;;
             esac
         done < "$SETTINGS_FILE"
@@ -730,7 +733,7 @@ fast_read_settings_and_vehicle() {
         CUR_LANG="$CUR_DET_LANG"
     fi
     case "$CUR_BRAND_MODE" in
-        kia|hyundai) CUR_ACT_BRAND="$CUR_BRAND_MODE" ;;
+        kia|kia_blue|hyundai) CUR_ACT_BRAND="$CUR_BRAND_MODE" ;;
         *) CUR_ACT_BRAND="$CUR_DET_BRAND" ;;
     esac
 

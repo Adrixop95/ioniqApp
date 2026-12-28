@@ -31,22 +31,23 @@ Rectangle {
         return I18n.translate(appLang, text, Array.prototype.slice.call(arguments, 1));
     }
 
-    // Automatic & manually overridable vehicle brand/theme (Hyundai Day/Night vs Kia Neon Dark).
+    // Automatic & manually overridable vehicle brand/theme (Hyundai Day/Night, Kia Eco Blue, Kia Neon Dark).
     // Precedence: manual brandMode override -> cached detectedBrand -> initialBrand (seeded by Home).
     property string initialBrand: "hyundai"
     property string brandMode: "auto"
     property string detectedBrand: ""
-    property string activeBrand: (brandMode === "kia" || brandMode === "hyundai")
+    property string activeBrand: (brandMode === "kia" || brandMode === "kia_blue" || brandMode === "hyundai")
                                  ? brandMode
                                  : (detectedBrand.length ? detectedBrand : initialBrand)
-    property bool isKia: activeBrand === "kia"
+    property bool isKia: activeBrand === "kia" || activeBrand === "kia_blue"
+    property bool isKiaBlue: activeBrand === "kia_blue"
     property string brandAppName: isKia ? "Kia Control"
                                    : Vehicle.launchArg(Qt.application.arguments, "gui") === "1" ? "Hyundai Control" : "IONIQ Control"
     property string brandName: isKia ? "Kia" : "Hyundai"
     property string brandConnect: isKia ? "Kia Connect" : "Bluelink"
 
     // Centralized Hyundai/Kia color tokens (edit ui/Theme.js to retheme all QML surfaces).
-    property var th: Theme.palette(isKia, isDay)
+    property var th: Theme.palette(activeBrand, isDay)
     property string cBg:            th.bg
     property string cTitleBg:       th.titleBg
     property string cRailBg:        th.railBg
@@ -598,10 +599,10 @@ Rectangle {
                 if (d.settings.detected_lang && I18n.isSupported(d.settings.detected_lang)) {
                     detectedLang = d.settings.detected_lang;
                 }
-                if (d.settings.brand_mode === "auto" || d.settings.brand_mode === "hyundai" || d.settings.brand_mode === "kia") {
+                if (d.settings.brand_mode === "auto" || d.settings.brand_mode === "hyundai" || d.settings.brand_mode === "kia" || d.settings.brand_mode === "kia_blue") {
                     brandMode = d.settings.brand_mode;
                 }
-                if (d.settings.detected_brand === "hyundai" || d.settings.detected_brand === "kia") {
+                if (d.settings.detected_brand === "hyundai" || d.settings.detected_brand === "kia" || d.settings.detected_brand === "kia_blue") {
                     detectedBrand = d.settings.detected_brand;
                 }
             }
@@ -931,7 +932,7 @@ Rectangle {
     }
 
     function setBrandMode(mode) {
-        if (busy || (mode !== "auto" && mode !== "hyundai" && mode !== "kia")) return;
+        if (busy || (mode !== "auto" && mode !== "hyundai" && mode !== "kia" && mode !== "kia_blue")) return;
         brandMode = mode;
         runAction(
             tr("Updating brand theme..."),
@@ -939,10 +940,10 @@ Rectangle {
             "extra=" + encodeURIComponent(mode),
             function(err, d) {
                 if (!err && d && d.ok) {
-                    if (d.brand_mode === "auto" || d.brand_mode === "hyundai" || d.brand_mode === "kia") {
+                    if (d.brand_mode === "auto" || d.brand_mode === "hyundai" || d.brand_mode === "kia" || d.brand_mode === "kia_blue") {
                         brandMode = d.brand_mode;
                     }
-                    if (d.detected_brand === "hyundai" || d.detected_brand === "kia") {
+                    if (d.detected_brand === "hyundai" || d.detected_brand === "kia" || d.detected_brand === "kia_blue") {
                         detectedBrand = d.detected_brand;
                     }
                 }
@@ -9621,7 +9622,7 @@ Rectangle {
                             fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
                         }
                         Text {
-                            text: tr("Active theme: %1", isKia ? tr("Kia Dark (neon)") : (isDay ? tr("Day (automatic)") : tr("Night (automatic)"))) + "  ·  Backend: " + (backendOnline ? "127.0.0.1:8787 OK" : "Offline")
+                            text: tr("Active theme: %1", isKiaBlue ? tr("Kia Blue (Eco)") : isKia ? tr("Kia Dark (neon)") : (isDay ? tr("Day (automatic)") : tr("Night (automatic)"))) + "  ·  Backend: " + (backendOnline ? "127.0.0.1:8787 OK" : "Offline")
                             color: cTextSub
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: fs(22)
@@ -9691,29 +9692,34 @@ Rectangle {
                     Text {
                         width: parent.width
                         text: brandMode === "auto"
-                              ? tr("Auto-detected: %1", (detectedBrand.length ? detectedBrand : initialBrand) === "kia" ? "Kia (Neon Dark)" : "Hyundai (Day / Night)")
-                              : (brandMode === "kia"
-                                 ? tr("Manual override: Kia (Neon Dark)")
-                                 : tr("Manual override: Hyundai (Day / Night)"))
+                              ? tr("Auto-detected: %1", (detectedBrand.length ? detectedBrand : initialBrand) === "kia_blue" ? "Kia Blue (Eco)" : (detectedBrand.length ? detectedBrand : initialBrand) === "kia" ? "Kia Neon (Dark)" : "Hyundai (Day / Night)")
+                              : (brandMode === "kia_blue"
+                                 ? tr("Manual override: Kia Blue (Eco)")
+                                 : (brandMode === "kia"
+                                    ? tr("Manual override: Kia (Neon Dark)")
+                                    : tr("Manual override: Hyundai (Day / Night)")))
                         color: cAccent
                         font.family: "HKMC_FONT_R"
                         font.pixelSize: fs(20)
                         wrapMode: Text.WordWrap
                     }
 
-                    Row {
+                    Grid {
                         width: parent.width
-                        spacing: 10
+                        columns: 2
+                        rowSpacing: 10
+                        columnSpacing: 10
 
                         Repeater {
                             model: [
-                                { val: "auto",    label: tr("Auto|brand") },
-                                { val: "hyundai", label: "Hyundai" },
-                                { val: "kia",     label: "Kia" }
+                                { val: "auto",     label: tr("Auto|brand") },
+                                { val: "hyundai",  label: "Hyundai" },
+                                { val: "kia_blue", label: tr("Kia Blue") },
+                                { val: "kia",      label: tr("Kia Neon") }
                             ]
                             delegate: Rectangle {
-                                width: (parent.width - 20) / 3
-                                height: 56
+                                width: Math.floor((parent.width - 10) / 2)
+                                height: 54
                                 radius: 12
                                 property bool sel: appRoot.brandMode === modelData.val
                                 color: sel ? cAccent : (brandMa.pressed ? cBtnPressed : cBtnBg)
@@ -9722,10 +9728,14 @@ Rectangle {
 
                                 Text {
                                     anchors.centerIn: parent
+                                    width: parent.width - 12
+                                    horizontalAlignment: Text.AlignHCenter
                                     text: modelData.label
                                     color: parent.sel ? "#FFFFFF" : cText
                                     font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
-                                    font.pixelSize: fs(23)
+                                    font.pixelSize: fs(22)
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                    elide: Text.ElideRight
                                 }
 
                                 MouseArea {
@@ -9787,6 +9797,7 @@ Rectangle {
             id: touchKb
             isDay: appRoot.isDay
             isKia: appRoot.isKia
+            brand: appRoot.activeBrand
             lang: appRoot.appLang
             smallScreen: appRoot.smallScreen
             x: 36; y: 104

@@ -447,7 +447,7 @@ static char *patch_menu_page(char *src, const char *ui_base) {
         "    property bool ioniqGenesis: Qt.application.arguments.indexOf(\"-gui:2\") >= 0\n"
         "    property bool ioniqNew2: Qt.application.arguments.indexOf(\"-gui:1\") >= 0\n"
         "    function ioniqIconFile(isTerm) {\n"
-        "        var skin = ioniqBrand === \"kia\" ? \"kia\" : ioniqNew2 ? \"new2\" : \"hyundai\"\n"
+        "        var skin = ioniqBrand === \"kia_blue\" ? \"kia_night\" : ioniqBrand === \"kia\" ? \"kia\" : ioniqNew2 ? \"new2\" : \"hyundai\"\n"
         "        if (ioniqGenesis) skin = \"genesis\"\n"
         "        if (skin === \"new2\" && !isTerm && ioniqModel === \"elantra\") skin = \"new2_elantra\"\n"
         "        return \"icon_ioniq_\" + (isTerm ? \"terminal_\" : \"control_\") + skin + \".png\"\n"
@@ -455,7 +455,7 @@ static char *patch_menu_page(char *src, const char *ui_base) {
         "    function ioniqTileName(isTerm) {\n"
         "        if (isTerm) return \"Terminal\"\n"
         "        if (ioniqGenesis) return \"Genesis Control\"\n"
-        "        return ioniqBrand === \"kia\" ? \"Kia Control\" : ioniqNew2 ? \"Hyundai Control\" : \"IONIQ Control\"\n"
+        "        return (ioniqBrand === \"kia\" || ioniqBrand === \"kia_blue\") ? \"Kia Control\" : ioniqNew2 ? \"Hyundai Control\" : \"IONIQ Control\"\n"
         "    }\n"
         "    property int ioniqControlSlot: -1\n"
         "    property int ioniqTermSlot: -1\n"
@@ -599,7 +599,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "        xhr.onreadystatechange = function() {\n"
         "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
         "            var b = (\"\" + xhr.responseText).replace(/\\s+/g, \"\").toLowerCase()\n"
-        "            if (b === \"kia\" || b === \"hyundai\") ioniqHomeBrand = b\n"
+        "            if (b === \"kia\" || b === \"kia_blue\" || b === \"hyundai\") ioniqHomeBrand = b\n"
         "        }\n"
         "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/brand\", true); xhr.send(null) } catch (e) {}\n"
         "    }\n"
@@ -1785,7 +1785,7 @@ int main(int argc, char **argv) {
 
     char meta[1024];
     int mlen = snprintf(meta, sizeof(meta),
-                        "QMLPATCH_VER=6\n"
+                        "QMLPATCH_VER=7\n"
                         "STOCK_MENU_SHA=%s\n"
                         "STOCK_HOME_SHA=%s\n",
                         menu_sha, home_sha);

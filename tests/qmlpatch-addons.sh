@@ -114,7 +114,8 @@ done
 # Brand naming & Elantra silhouette icon checks
 grep -q 'skin = "new2_elantra"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "missing Elantra silhouette icon rule"
 grep -q 'if (ioniqGenesis) return "Genesis Control"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "missing Genesis tile name"
-grep -q 'ioniqBrand === "kia" ? "Kia Control" : ioniqNew2 ? "Hyundai Control" : "IONIQ Control"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "unexpected ioniqTileName logic"
+grep -q 'ioniqBrand === "kia_blue" ? "kia_night"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "missing kia_blue icon rule"
+grep -q '(ioniqBrand === "kia" || ioniqBrand === "kia_blue") ? "Kia Control" : ioniqNew2 ? "Hyundai Control" : "IONIQ Control"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "unexpected ioniqTileName logic"
 if grep -q 'Elantra Control' "$TMP/out_c_plain/QMenuPageNoDrag.qml"; then
     fail "unexpected Elantra Control rename in QMenuPageNoDrag.qml"
 fi
@@ -184,7 +185,7 @@ for f in Statusbar_main.qml Statusbar_main_noev.qml; do
     grep -q 'running: iqBarSafeHost && iqBarCarplay.visible && bridgeInstalled' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost timer gate in $f"
     grep -q 'if (!iqBarSafeHost) return' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost onTriggered guard in $f"
 done
-grep -q '^QMLPATCH_VER=6$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=6 in qml_stock.sha256"
+grep -q '^QMLPATCH_VER=7$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=7 in qml_stock.sha256"
 
 # Bottom pill sanity (non-blocking, no full-screen black cover)
 grep -q 'objectName: "openingPill"' "$REPO/ui/IoniqOpening.qml" || fail "missing openingPill in IoniqOpening.qml"

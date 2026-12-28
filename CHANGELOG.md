@@ -4,6 +4,26 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.52] — 2026-12-28 — Kia Blue (Eco) Theme Option & Auto-Detection on Kia EV6 / Eco 3.0 (`#95`)
+
+- **New *Kia Blue* theme option while keeping full *Kia Control* & *Kia Connect* branding (`#95`):**
+  - **Settings → Vehicle Brand & Theme** now offers 4 clear choices: **Auto**, **Hyundai**, **Kia Blue**, and **Kia Neon** across all 9 languages (`de, en, es, fr, it, pl, sk, sv, tr`).
+  - **Kia Blue** pairs the Kia Eco cobalt-blue dark palette (matching Kia `eco3.0` / EV6 stock chrome and `kia_day` / `kia_night` blue Home icons) across **Kia Control**, **Terminal**, **Touch Keyboard**, **Split-Screen EV Dashboard**, and **Fuel/Trip Side Panel** — while keeping `"Kia Control"`, `"Kia Tools"`, and `"Kia Connect"` branding intact!
+  - **Smart Auto-Detection:** In **Auto** mode, Kia units running `qml_eco3.0` (such as Kia EV6 `CV_E` / `-gui:3`) now automatically select **Kia Blue**, while Kia units running `qml_new2.0` (`-gui:1`) continue using **Kia Neon** purple.
+
+<details>
+<summary>Technical details</summary>
+
+- `ui/Theme.js`, `ui/IoniqControlApp.qml`, `ui/IoniqSplitPanel.qml`, `ui/IoniqFuelPanel.qml`, `ui/IoniqTerminalApp.qml`, `ui/TouchKeyboard.qml`, `ui/HomeControl.js`, `ui/lang_*.js`:
+  - Adds `KIA_BLUE` palette to `ui/Theme.js` and extends `Theme.palette(brand, isDay)` to accept `"kia_blue"`, `"kia"`, `"hyundai"`, or boolean `isKia`.
+  - Updates `IoniqControlApp.qml` with a 2×2 Brand & Theme selector (`Auto`, `Hyundai`, `Kia Blue`, `Kia Neon`), keeps `isKia = (activeBrand === "kia" || activeBrand === "kia_blue")` for all Kia branding strings, wires `kia_blue` across Split-Screen EV Dashboard / Fuel Panel / Terminal / TouchKeyboard, and maps `kia_blue` -> `_kia_day` / `_kia_night` vs `kia` -> `_kia` Neon icons in `HomeControl.js`.
+- `backend/ioniq-lang.sh`, `backend/ioniqapp-ctl.sh`, `backend/ioniq-qmlpatch.c`, `patch/patch_qml.py`, `systemd/ioniqapp-boot.sh`, `tests/{brand-lang.sh,home-layout.cjs,qmlpatch-addons.sh}`:
+  - Adds `kia_blue` to `is_brand_mode()`, `is_kia_brand()`, and `detect_kia_variant()` (auto-detects `kia_blue` on Kia `-gui:3`, `qml_eco3.0`-only share dirs, and `CV_E`/`CV`/`MV` EV6/EV9 prefixes; `kia` on `-gui:1` / `qml_new2.0`).
+  - Updates `ioniq-qmlpatch.c` & `patch_qml.py` (byte-identical parity, `QMLPATCH_VER=7`) so fallback `QMenuPageNoDrag.qml` also renders `kia_night` icons and `"Kia Control"` for `kia_blue`.
+</details>
+
+---
+
 ## [v2.8.51] — 2026-12-28 — Movable Native Home Screen Tiles, 3rd-Page Auto-Expansion & Redesigned Hyundai / Kia / Genesis Icons (`#94`)
 
 - **Native drag-and-drop Home screen rearrangement for Control, Terminal & add-ons (`#94`, by `@GooseyTheLucy`):**

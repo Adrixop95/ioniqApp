@@ -30,8 +30,11 @@ function rows(home, args) {
     if (args.indexOf("-gui:2") >= 0) {
         skin = "_genesis"
         label = "Genesis Control"
+    } else if (brand === "kia_blue") {
+        skin = "_kia_day"
+        label = "Kia Control"
     } else if (brand === "kia") {
-        skin = newTheme ? "_kia" : "_kia_day"
+        skin = "_kia"
         label = "Kia Control"
     }
 
