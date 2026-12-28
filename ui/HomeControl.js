@@ -9,22 +9,30 @@ function tile(id, title, icon) {
     return {itemID: id, label: title, localIcon: icon, visible: true, visibleForEdit: true}
 }
 
+function tool(id, label, name, skin) {
+    var base = "file:///rw_data/ioniqapp/ui/icon_ioniq_" + name
+    if (skin === "_new2" && name === "control" && modelName === "elantra")
+        skin = "_new2_elantra"
+    var row = tile(id, label, base + skin + ".png")
+    if (skin === "_kia_day") row.nightIcon = base + "_kia_night.png"
+    return row
+}
+
 function rows(home, args) {
     if (home) {
         brand = home.ioniqHomeBrand || "hyundai"
         modelName = home.ioniqHomeModel || ""
         addons = home.ioniqAddons || []
     }
-    var ui = "file:///rw_data/ioniqapp/ui/"
     var kia = brand === "kia"
+    var genesis = args.indexOf("-gui:2") >= 0
     var newTheme = args.indexOf("-gui:1") >= 0
-    var skin = kia ? "_kia" : newTheme ? "_new2" : ""
-    var controlSkin = skin === "_new2" && modelName === "elantra" ? "_new2_elantra" : skin
+    var skin = newTheme ? "_new2" : ""
+    if (kia) skin = newTheme ? "_kia" : "_kia_day"
+    if (genesis) skin = "_genesis"
+
     var label = kia ? "Kia Control" : newTheme ? "Hyundai Control" : "IONIQ Control"
-    var apps = [
-        tile(99001, label, ui + "icon_ioniq_control" + controlSkin + ".png"),
-        tile(99002, "Terminal", ui + "icon_ioniq_terminal" + skin + ".png")
-    ]
+    var apps = [tool(99001, label, "control", skin), tool(99002, "Terminal", "terminal", skin)]
     // The loader numbers add-ons alphabetically. Save the folder so that
     // installing another add-on doesn't change the order in the editor.
     for (var j = 0; j < addons.length; j++) {

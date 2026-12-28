@@ -49,11 +49,11 @@ check-abi: daemon termd qmlpatch autoheat carinfo avatar
 	done
 
 icons: $(BUILD)
-	python3 ui/gen_icon.py --brand hyundai $(BUILD)/icon_ioniq_control_hyundai.png
-	python3 ui/gen_icon.py --brand kia $(BUILD)/icon_ioniq_control_kia.png
+	set -e; for theme in hyundai kia kia_day kia_night genesis; do \
+		python3 ui/gen_icon.py --brand $$theme $(BUILD)/icon_ioniq_control_$$theme.png; \
+		python3 ui/gen_term_icon.py --brand $$theme $(BUILD)/icon_ioniq_terminal_$$theme.png; \
+	done
 	cp $(BUILD)/icon_ioniq_control_hyundai.png $(BUILD)/icon_ioniq_control.png
-	python3 ui/gen_term_icon.py --brand hyundai $(BUILD)/icon_ioniq_terminal_hyundai.png
-	python3 ui/gen_term_icon.py --brand kia $(BUILD)/icon_ioniq_terminal_kia.png
 	cp $(BUILD)/icon_ioniq_terminal_hyundai.png $(BUILD)/icon_ioniq_terminal.png
 	python3 ui/gen_new2_icons.py control $(BUILD)/icon_ioniq_control_new2.png
 	python3 ui/gen_new2_icons.py control-elantra $(BUILD)/icon_ioniq_control_new2_elantra.png

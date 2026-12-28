@@ -96,7 +96,8 @@ test('Kia brand and add-on positions carry over to the editor after renumbering'
     const home = {ioniqHomeBrand:'kia', ioniqAddons:[addon('music')]}
     const rows = provider.rows(home, [])
     assert.equal(rows[0].label, 'Kia Control')
-    assert.ok(rows[1].localIcon.endsWith('/icon_ioniq_terminal_kia.png'))
+    assert.ok(rows[1].localIcon.endsWith('/icon_ioniq_terminal_kia_day.png'))
+    assert.ok(layout.snapshot(rows[1]).nightIcon.endsWith('_kia_night.png'))
     assert.equal(rows[2].itemID, 99010)
     const saved = [layout.key(rows[2]), 99001, 99002]
     home.ioniqAddons.unshift(addon('clock'))
@@ -113,6 +114,10 @@ test('New 2.0 and Kia use the same icon files as the stock app loaders', () => {
     assert.equal(rows[0].label, 'Hyundai Control')
     assert.ok(rows[0].localIcon.endsWith('/icon_ioniq_control_new2_elantra.png'))
     assert.ok(rows[1].localIcon.endsWith('/icon_ioniq_terminal_new2.png'))
-    assert.equal(provider.rows({ioniqHomeBrand:'kia'}, ['-gui:1'])[0].label, 'Kia Control')
+    const kia = provider.rows({ioniqHomeBrand:'kia'}, ['-gui:1'])
+    assert.equal(kia[0].label, 'Kia Control')
+    assert.ok(kia[0].localIcon.endsWith('_kia.png'))
+    for (const row of provider.rows({}, ['-gui:2']))
+        assert.ok(row.localIcon.endsWith('_genesis.png'))
     assert.equal(provider.rows({}, [])[0].label, 'IONIQ Control')
 })
