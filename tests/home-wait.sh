@@ -40,6 +40,8 @@ i=0; while [ $i -lt 401 ]; do echo x; i=$((i + 1)); done > "$L"; ask 9 >/dev/nul
 # ---- the same press from the star or the status bar (carplay_front), while no phone is connected ----
 mkdir -p "$TMP/fake"; printf '#!/bin/sh\necho "   int32 0"\n' > "$TMP/fake/dbus-send"
 printf '#!/bin/sh\n[ -s "%s/dial" ] || exit 1\ncat "%s/dial"\n' "$TMP" "$TMP" > "$TMP/fake/wget"; chmod +x "$TMP/fake/"*
+# ioniqapp-ctl.sh prepends /usr/sbin:/sbin:/usr/bin:/bin to PATH; put $TMP/fake first in the temp copy
+sed "s#^PATH=/usr/sbin#PATH=$TMP/fake:/usr/sbin#" "$BASE/bin/ioniqapp-ctl.sh" > "$TMP/ctl.tmp" && mv -f "$TMP/ctl.tmp" "$BASE/bin/ioniqapp-ctl.sh" && chmod +x "$BASE/bin/ioniqapp-ctl.sh"
 front() { DBUS_SESSION_BUS_ADDRESS=x PATH="$TMP/fake:$PATH" IQ_ACTION=carplay_front IQ_EXTRA= /bin/sh "$BASE/bin/ioniqapp-ctl.sh" </dev/null; }
 kept() { case "$(front)" in *'"connecting":true'*) opens "open_when_ready " "$1" ;; *) fail "$1: the press is lost" ;; esac; }
 lost() { case "$(front)" in *'"connecting":true'*) fail "$1: nothing can connect" ;; esac; opens "" "$1"; }
