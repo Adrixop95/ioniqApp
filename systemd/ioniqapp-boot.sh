@@ -465,6 +465,15 @@ do_apply_vehicle() {
 unbind_all_home() {
     for _t in $THEMES; do
         set_theme_paths "$_t" || continue
+        # Another service may have mounted its own grid above ours.
+        if grep -q '^// EcoHomeTiles v2 ' "$DST_HOME" && ! grep -q '^// EcoHomeTiles v2 ioniqapp$' "$DST_HOME"; then
+            log "[$_t] Home is in use by another tile provider"
+            continue
+        fi
+        # Remove the matching editor files before the original overlays.
+        if [ -f "$BASE/ui/HomeTiles.sh" ] && grep -q 'property bool ioniqControlOpen:' "$DST_HOME" 2>/dev/null; then
+            sh "$BASE/ui/HomeTiles.sh" stop "$TH_HOME_DIR" || log "[$_t] tile cleanup failed"
+        fi
         while is_mounted "$DST_HOME"; do umount -l "$DST_HOME" 2>/dev/null || break; done
         while is_mounted "$DST_MENU"; do umount -l "$DST_MENU" 2>/dev/null || break; done
     done
@@ -608,6 +617,10 @@ do_start() {
             . "$META"
             safe_bind_qml "$_t" "$SRC_MENU" "$DST_MENU" "$STOCK_MENU_SHA" "QMenuPageNoDrag.qml" || true
             safe_bind_qml "$_t" "$SRC_HOME" "$DST_HOME" "$STOCK_HOME_SHA" "QHMI_HomeScreenMain_Advanced.qml" || true
+            if [ -f "$BASE/ui/HomeTiles.sh" ] && is_mounted "$DST_HOME" && is_mounted "$DST_MENU"; then
+                sh "$BASE/ui/HomeTiles.sh" start "$TH_HOME_DIR" >> "$LOG" 2>&1 ||
+                    log "[$_t] editor unavailable, retaining original tiles"
+            fi
         done
 
         # Conditionally bind Auto-Confirm QML ONLY when enabled (/rw_data/ioniqapp/skip_confirm)
