@@ -22,3 +22,9 @@ The page runs inside Hyundai's Home app: a page that hangs also hangs Home. Do s
 ## Install, update and remove
 
 Put the folder in `ioniqapp/addons/` on an IONIQ Tools install stick and install as usual. To remove one, delete its folder in the Terminal app and restart the head unit. Uninstalling IONIQ Tools removes all add-ons.
+
+## Community Add-ons
+
+Third-party add-ons maintained by the community (installed and supported separately from IONIQ Tools):
+
+- **[ngrin-sim](https://github.com/robotman0524/ngrin-sim)** (`addons/enginesound`, `127.0.0.1:8789`, GPL-3.0): Procedural engine sound synthesizer with paddle-shift support using read-only SocketCAN and ALSA audio output (early test build verified on IONIQ 6 Gen5W_L).
