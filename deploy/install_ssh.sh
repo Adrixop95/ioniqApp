@@ -39,6 +39,7 @@ for _hd in /app/share/AppHomeScreen/qml_eco3.0 /app/share/AppHomeScreen/qml_new2
         fi
     done
 done
+rm -f /run/ioniqapp-keep.pid     # or it is started again while it is replaced
 pkill -x ioniqappd 2>/dev/null || true
 pkill -x ioniqtermd 2>/dev/null || true
 for _m in \
