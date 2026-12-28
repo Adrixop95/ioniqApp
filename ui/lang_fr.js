@@ -365,6 +365,7 @@ var strings = {
     "Off|ev": "Désact.",
     "On Ignition": "Au contact",
     "Open CarPlay": "Ouvrir CarPlay",
+    "Opens %1": "Ouvre %1",
     "Opens %1 (set ★ to Home in car Settings)": "Ouvre %1 (réglez ★ sur Accueil côté voiture)",
     "Opens IONIQ Control directly or jumps straight into Apple CarPlay / Android Auto.": "Ouvre directement IONIQ Control ou bascule immédiatement vers Apple CarPlay / Android Auto.",
     "Opens IONIQ Control or switches immediately to CarPlay / Android Auto.": "Ouvre IONIQ Control ou passe immédiatement sur CarPlay / Android Auto.",

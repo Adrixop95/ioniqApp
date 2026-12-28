@@ -365,6 +365,7 @@ var strings = {
     "Off|ev": "Vyp.",
     "On Ignition": "Po zapnutí",
     "Open CarPlay": "Otvoriť CarPlay",
+    "Opens %1": "Otvorí %1",
     "Opens %1 (set ★ to Home in car Settings)": "Otvorí %1 (v nastaveniach auta dajte ★ na domovskú obrazovku)",
     "Opens IONIQ Control directly or jumps straight into Apple CarPlay / Android Auto.": "Otvorí IONIQ Control alebo rovno Apple CarPlay / Android Auto.",
     "Opens IONIQ Control or switches immediately to CarPlay / Android Auto.": "Otvorí IONIQ Control alebo hneď prepne na CarPlay / Android Auto.",
