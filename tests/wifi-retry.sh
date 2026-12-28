@@ -8,7 +8,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
 for f in ap_is_actually_running ap_is_up_or_coming stop_carplay_ap_live cmd_wifi_connect; do
-    awk -v n="$f" 'f && /^[a-z_]+\(\) \{/ {exit} index($0, n "() {") == 1 {f=1} f {print}' "$SRC"
+    FN="$f" awk 'f && /^[a-z_]+\(\) \{/ {exit} index($0, ENVIRON["FN"] "() {") == 1 {f=1} f {print}' "$SRC"
 done | sed "s#/rw_data/om#$tmp/om#g; s#/tmp/wpa#$tmp/wpa#g; s#/var/run/#$tmp/#g" > "$tmp/fn.sh"
 grep -q '^cmd_wifi_connect' "$tmp/fn.sh"
 mkdir -p "$tmp/om/iap2" "$tmp/run"

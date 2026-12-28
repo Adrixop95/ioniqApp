@@ -4,6 +4,26 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.47] — 2026-12-28 — IONIQ Control Button Fix Outside Home (`#86`) & Reliable Wi-Fi Retry (`#87`)
+
+- **Physical buttons set to IONIQ Control now work from CarPlay, Radio, and any other screen (`#86`):**
+  - Pressing ★, `MAP`, `NAV`, `MEDIA`, or `MODE` mapped to **IONIQ Control** while inside CarPlay, Radio, or Navigation now brings the Home screen forward first so IONIQ Control opens immediately instead of waiting until you manually return to Home later.
+  - While the rear/surround camera is active, the press is safely ignored so IONIQ Control never covers the camera or pops up unexpectedly afterward.
+  - Updated button subtitle across all 9 languages so the *"set ★ to Home in car Settings"* hint only appears when `addioCable`'s UART shim (`libhudshim.so`) is not active.
+- **Retrying a home Wi-Fi connection no longer fights the returning wireless hotspot (`#87`):**
+  - If joining a home Wi-Fi network fails (e.g. typo in password) and you retry a few seconds later while `addioCable` is still restoring its 5 GHz hotspot (`ap-restore` / `bootrun`), IONIQ Tools now cleanly stops the restore before retrying and reliably brings the wireless CarPlay / Android Auto hotspot back afterward if the retry also fails.
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniq-starkey.sh`, `tests/starkey.sh`, `ui/IoniqControlApp.qml`, `ui/lang_*.js` (`PR #86`):
+  - Adds `home_for_control()` for UART-suppressed presses (`_taken=1` via `/run/iap2bt/hwkey.fifo`): drops presses while cameras (`12`/`25`) are foreground, skips duplicate Home requests when already on Home (`11`), Standby (`10`), or unanswered, and sends `screentransition.request int32:304 int32:11 int32:30 int32:1 int32:0` before bumping `starkey.n` when another app (`110`, Radio, etc.) is in front. Also fixes `bump_control_counter()` button name logging and adds `"Opens %1"` across all 9 UI languages.
+- `backend/ioniqapp-ctl.sh`, `tests/wifi-retry.sh` (`PR #87`):
+  - Adds `ap_is_up_or_coming()` (`ap_is_actually_running || pgrep -f 'iap2_bridge\.sh ap-restore' || pgrep -f 'iap2_bridge\.sh bootrun'`) for `cmd_wifi_connect()`'s `ap_was_running` check, stops running `iap2_bridge.sh ap-restore` inside `stop_carplay_ap_live()`, and adds `tests/wifi-retry.sh` (using `ENVIRON["FN"]` without `awk -v` for BusyBox `1.23.2` hygiene).
+</details>
+
+---
+
 ## [v2.8.46] — 2026-12-28 — Keep CarPlay / Android Auto Button Presses During Boot & Reversing (`#85`)
 
 - **CarPlay / Android Auto presses during cold boot or reversing are no longer lost (`#85`):**
