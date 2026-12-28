@@ -2,6 +2,11 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.8.64 (2026-12-28)
+
+- Added **Lane Safety on Ignition** (`Stock`, `Warning Only`, `Off`) in `Vehicle & Controls` via the native `AppSetup` TopBar `modelUsm` bridge (`sli_bridge_v4`), automatically supporting both multi-option (`usmDALaneSafety`) and GSR2 2-state (`usmDADSLaneSafety`) layouts while respecting the GSR2 vehicle-motion guard (`usmADASInhbtOffDispSta`), shared `m_settingTimer` arbitration, manual mid-drive steering-wheel overrides, and automatic restart prompts (`lka.boot`) across all 9 languages (#116).
+- Hardened automatic CarPlay foreground opening to respect the `x` dismiss button and active backup/front camera screens (`12` and `25`), refresh `cpaac.requi` on slow CarPlay launches, fix quick double-press toggling when keys are intercepted by the UART shim, and add a tmpfs-only helper watchdog (`keep_running`) for `ioniqappd`, `ioniq-starkey.sh`, and `ioniq-autoproj.sh` with BusyBox `1.23.2` empty-PID protection (#117).
+
 ## v2.8.63 (2026-12-28)
 
 - Flagged `reboot_pending` (`hud.boot`) when enabling **HUD Auto-Brightness** on HUD-equipped vehicles before the `AppSetup` TopBar bridge is live, without prompting on HUD-less cars or when adjusting only the brightness offset or day/night levels (#113, #104).

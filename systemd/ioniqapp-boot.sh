@@ -206,7 +206,8 @@ safe_bind_qml() {
 
 # --- the backend and who looks after it
 start_backend() {
-    if [ ! -f "$PIDFILE" ] || ! kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
+    _dp=$(cat "$PIDFILE" 2>/dev/null || true)
+    if [ -z "$_dp" ] || ! kill -0 "$_dp" 2>/dev/null; then
         pkill -x ioniqappd 2>/dev/null || true
         MOCK_ARG=""
         [ -f "$BASE/mock" ] && MOCK_ARG="--mock"
@@ -228,7 +229,8 @@ keep_running() {
     while :; do
         if [ "$_kn" -ge 5 ]; then sleep "${KEEP_SLOW:-600}"; else sleep "${KEEP_WAIT:-20}"; fi
         [ "$(cat "$KEEPF" 2>/dev/null)" = "$$" ] || return 0        # stopped, or another one has taken over
-        if ! kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
+        _dp=$(cat "$PIDFILE" 2>/dev/null || true)
+        if [ -z "$_dp" ] || ! kill -0 "$_dp" 2>/dev/null; then
             _kn=$((_kn + 1)); _kq=0
             log "ioniqappd is gone - starting it again (#$_kn)"
             start_backend
@@ -568,7 +570,8 @@ do_start() {
     # and pre-warming its status snapshot in parallel while QML bind-mounts & AppHomeScreen start.
     start_backend
     if [ -x "$BASE/bin/ioniqtermd" ]; then
-        if [ ! -f "$TERMPID" ] || ! kill -0 "$(cat "$TERMPID" 2>/dev/null)" 2>/dev/null; then
+        _tp=$(cat "$TERMPID" 2>/dev/null || true)
+        if [ -z "$_tp" ] || ! kill -0 "$_tp" 2>/dev/null; then
             pkill -x ioniqtermd 2>/dev/null || true
             if command -v setsid >/dev/null 2>&1; then
                 setsid "$BASE/bin/ioniqtermd" -p 8788 </dev/null >> "$LOG" 2>&1 &

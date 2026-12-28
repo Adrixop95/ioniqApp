@@ -252,7 +252,8 @@ precond_vals() {
 }
 
 keeper_running() {
-    [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null
+    _kp=$(cat "$PIDF" 2>/dev/null || true)
+    [ -n "$_kp" ] && kill -0 "$_kp" 2>/dev/null
 }
 
 box_running() {
