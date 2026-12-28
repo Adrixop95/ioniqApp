@@ -109,7 +109,9 @@ ask_appmgr_i32() {
         "com.lge.avn.appmanager.info.$_member" "$@" 2>/dev/null | tail -n 1 | tr -s ' ')
     case "$_out" in
         *"int32 "*)
-            printf '%s\n' "${_out##*int32 }" | awk '{print $1}'
+            _val=$(printf '%s\n' "${_out##*int32 }" | awk '{print $1}')
+            case "$_val" in ''|*[!0-9-]*) return 1 ;; esac
+            printf '%s\n' "$_val"
             return 0
             ;;
     esac

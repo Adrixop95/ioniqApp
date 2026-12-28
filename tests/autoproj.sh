@@ -54,15 +54,15 @@ case "$member" in
             exit 1
         fi
         if [ -f "$STATE_DIR/draw_seq" ]; then
-            first=$(head -n 1 "$STATE_DIR/draw_seq")
-            tail -n +2 "$STATE_DIR/draw_seq" > "$STATE_DIR/draw_seq.tmp" || true
-            if [ -s "$STATE_DIR/draw_seq.tmp" ]; then
-                mv "$STATE_DIR/draw_seq.tmp" "$STATE_DIR/draw_seq"
+            first=$(head -n 1 "$STATE_DIR/draw_seq" 2>/dev/null || true)
+            tail -n +2 "$STATE_DIR/draw_seq" > "$STATE_DIR/draw_seq.tmp.$$" 2>/dev/null || true
+            if [ -s "$STATE_DIR/draw_seq.tmp.$$" ]; then
+                mv -f "$STATE_DIR/draw_seq.tmp.$$" "$STATE_DIR/draw_seq" 2>/dev/null || true
             else
-                rm -f "$STATE_DIR/draw_seq" "$STATE_DIR/draw_seq.tmp"
-                printf '%s\n' "$first" > "$STATE_DIR/draw"
+                rm -f "$STATE_DIR/draw_seq" "$STATE_DIR/draw_seq.tmp.$$"
+                [ -n "$first" ] && printf '%s\n' "$first" > "$STATE_DIR/draw"
             fi
-            val="$first"
+            val="${first:-$(read_val draw 11)}"
         else
             val=$(read_val draw 11)
         fi
@@ -437,12 +437,13 @@ connects case27; wait_case case27 '25\n25\n11\n1\n'		# and then the driver goes 
 opened case27 ''
 # a second press while the first one waits: the last one counts, and there is one opening
 again() {  # name, screens, app of the first press, app of the second one
-    WAIT_N=3000 wait_case "$1" "$2" "$3" & first=$!
+    WAIT_N=3000 wait_case "$1" "$2" "$3" 2>/dev/null & first=$!
     n=0; while [ ! -s "$TMP/$1/run/autoproj.wait" ] && [ $n -lt 50 ]; do sleep 0.1 2>/dev/null || sleep 1; n=$((n + 1)); done
     one=$(cat "$TMP/$1/run/autoproj.wait"); printf '1\n' > "$TMP/$1/dbus/cp_en.later"
-    ( sleep 1; mv "$TMP/$1/dbus/cp_en.later" "$TMP/$1/dbus/cp_en" ) &
+    ( sleep 1; [ -f "$TMP/$1/dbus/cp_en.later" ] && mv -f "$TMP/$1/dbus/cp_en.later" "$TMP/$1/dbus/cp_en" ) & mover=$!
     WAIT_N=3000 wait_case "$1" "$2" "$4"
-    wait "$first" || true
+    wait "$first" 2>/dev/null || true
+    wait "$mover" 2>/dev/null || true
     if kill -0 "$one" 2>/dev/null; then fail "$1: the first one still waits"; fi
 }
 mkdir -p "$TMP/case28"; printf '44.6 tunnel_start\n' > "$TMP/case28/iap2.state"
