@@ -86,10 +86,16 @@ grep -q '"target":"disabled"' "$IONIQAPP_RUNDIR/sli.json" || fail "sli.json targ
 grep -q '"faw_off":true' "$IONIQAPP_RUNDIR/sli.json" || fail "sli.json faw_off should stay true"
 
 # 4. Disable FAW while SLI is OFF -> unmounts TopBar and stops watcher cleanly
+WATCHER=$(cat "$IONIQAPP_RUNDIR/sli.pgid")
 OUT=$(sh "$SLI" faw_off)
 [ "$OUT" = "off" ] || fail "faw_off returned $OUT"
 ! grep -q 'ioniqFawBridge' "$TB" || fail "faw_off left TopBar mounted when both SLI & FAW are off"
 [ "$(sh "$SLI" watcher_state)" = "stopped" ] || fail "watcher still running when both SLI & FAW are off"
+n=0
+while kill -0 "$WATCHER" 2>/dev/null; do
+    n=$((n + 1)); [ "$n" -le 30 ] || { kill -9 "$WATCHER"; fail "the stopped watcher is still alive (its TERM trap runs itself again)"; }
+    sleep 0.1 2>/dev/null || sleep 1
+done
 grep -q '"faw_off":false' "$IONIQAPP_RUNDIR/sli.json" || fail "sli.json faw_off should be false"
 
 # 5. Pre-reboot CAN fallback verification (mock busctl, TopBar NOT live)
