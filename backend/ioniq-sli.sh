@@ -342,6 +342,11 @@ write_sli_snippet() {
             }
         }
 
+        // IONIQ Tools may have switched this off since the config was read
+        function writeIfStillOn() {
+            loadConfig(function() { performWrite() })
+        }
+
         function performWrite() {
             if (fsmState !== "SETTLING" && fsmState !== "APPLYING") return
             if (cfgTarget === "disabled") {
@@ -398,7 +403,7 @@ write_sli_snippet() {
             interval: 1500
             repeat: false
             running: false
-            onTriggered: ioniqSliBridge.performWrite()
+            onTriggered: ioniqSliBridge.writeIfStillOn()
         }
 
         Timer {
@@ -417,7 +422,7 @@ write_sli_snippet() {
                     ioniqSliBridge.disarm("DONE_SKIPPED", "no_feedback_after_max_retries")
                     return
                 }
-                ioniqSliBridge.performWrite()
+                ioniqSliBridge.writeIfStillOn()
             }
         }
 
@@ -620,6 +625,11 @@ write_sli_snippet() {
             }
         }
 
+        // IONIQ Tools may have switched this off since the config was read
+        function writeIfStillOn() {
+            loadConfig(function() { performWrite() })
+        }
+
         function performWrite() {
             if (fsmState !== "SETTLING" && fsmState !== "APPLYING") return
             if (!cfgFawOff) {
@@ -670,7 +680,7 @@ write_sli_snippet() {
             interval: 1500
             repeat: false
             running: false
-            onTriggered: ioniqFawBridge.performWrite()
+            onTriggered: ioniqFawBridge.writeIfStillOn()
         }
 
         Timer {
@@ -689,7 +699,7 @@ write_sli_snippet() {
                     ioniqFawBridge.disarm("DONE_SKIPPED", "no_feedback_after_max_retries")
                     return
                 }
-                ioniqFawBridge.performWrite()
+                ioniqFawBridge.writeIfStillOn()
             }
         }
 
@@ -1073,6 +1083,10 @@ apply_sli() {
     fi
 
     log_sli "applied SLI mode=$_mode reason=$_reason prime=$_prime_rc vr0=$_vr0_rc vr3=$_vr3_rc mute2s=$_mute_rc can($_can_tag)=$_can_rc"
+    if [ "$_vr3_rc" != 0 ] && [ "$_mute_rc" != 0 ] && [ "$_can_rc" != "0/0" ]; then
+        echo "err:not_sent"
+        return 1
+    fi
     set_last "$_reason"
     echo "ok:$_mode"
     return 0
@@ -1185,7 +1199,6 @@ apply_faw() {
                 ;;
             *)
                 log_sli "FAW pre-reboot CAN skipped: unknown vehicle family ($_fam_ver); reboot once for AppSetup native QML bridge"
-                set_faw_last "$_reason"
                 echo "ok:needs_reboot"
                 return 0
                 ;;
@@ -1195,6 +1208,10 @@ apply_faw() {
     fi
 
     log_sli "applied FAW pre-reboot CAN fallback (reason=$_reason prime=$_prime_rc can($_fam)=$_can_rc)"
+    if [ "$_can_rc" != "0/0" ]; then
+        echo "err:not_sent"
+        return 1
+    fi
     set_faw_last "$_reason"
     echo "ok:can_${_fam}"
     return 0

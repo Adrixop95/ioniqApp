@@ -1227,9 +1227,13 @@ Rectangle {
         });
     }
 
-    function fetchUsbFiles() {
+    function fetchUsbFiles(tell) {
         apiRequest("GET", "/api/usb/list", null, function(err, d) {
-            if (err || !d || !d.ok) return;
+            if (err || !d || !d.ok) {
+                if (tell) showToast(err || tr("Operation failed"), true);
+                return;
+            }
+            if (tell) showToast(tr("USB drives rescanned."), false);
             usbFilesModel.clear();
             var keepFound = false;
             if (d.files && d.files.length) {
@@ -4232,8 +4236,7 @@ Rectangle {
                             } else {
                                 runAction(
                                     tr("Enabling OTA block..."),
-                                    "/api/ota/enable", "", null,
-                                    tr("OTA updates blocked (%1 & SOS unaffected).", brandConnect)
+                                    "/api/ota/enable", ""
                                 );
                             }
                         }
@@ -4792,10 +4795,10 @@ Rectangle {
                                             id: ahPreMa; anchors.fill: parent
                                             onClicked: {
                                                 playBeep();
-                                                runAction(
-                                                    tr("Updating auto-heat settings..."),
-                                                    "/api/autoheat/set", "extra=" + modelData.val
-                                                );
+                                                var preset = modelData.val;
+                                                appRoot.flushAhThresholds(function() {	// a threshold just changed is saved first
+                                                    runAction(tr("Updating auto-heat settings..."), "/api/autoheat/set", "extra=" + preset);
+                                                });
                                             }
                                         }
                                     }
@@ -4918,11 +4921,10 @@ Rectangle {
                                                     id: zOptMa; anchors.fill: parent
                                                     onClicked: {
                                                         playBeep();
-                                                        runAction(
-                                                            tr("Updating auto-heat settings..."),
-                                                            "/api/autoheat/set",
-                                                            "extra=" + zoneCard.zItem.key + "=" + modelData.v
-                                                        );
+                                                        var zone = zoneCard.zItem.key + "=" + modelData.v;
+                                                        appRoot.flushAhThresholds(function() {
+                                                            runAction(tr("Updating auto-heat settings..."), "/api/autoheat/set", "extra=" + zone);
+                                                        });
                                                     }
                                                 }
                                             }
@@ -9192,7 +9194,7 @@ Rectangle {
                             Text { anchors.centerIn: parent; text: tr("Rescan USB"); color: cText; font.family: "HKMC_FONT_R"; font.pixelSize: fs(20); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17 }
                             MouseArea {
                                 id: usbScanMa; anchors.fill: parent
-                                onClicked: { playBeep(); fetchUsbFiles(); showToast(tr("USB drives rescanned."), false); }
+                                onClicked: { playBeep(); fetchUsbFiles(true); }
                             }
                         }
                         Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: cDivider }

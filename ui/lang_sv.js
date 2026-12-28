@@ -436,7 +436,6 @@ var strings = {
     "OTA allowed — %1 & SOS are never touched": "OTA tillåtet — %1 och SOS rörs aldrig",
     "OTA guard": "OTA-skydd",
     "OTA guard disabled.": "OTA-skydd inaktiverat.",
-    "OTA updates blocked (%1 & SOS unaffected).": "OTA-uppdateringar blockerade (%1 och SOS påverkas inte).",
     "Odometer": "Mätarställning",
     "Off": "Av",
     "Off / Auto / Door / Always": "Av / Auto / Dörr / Alltid",

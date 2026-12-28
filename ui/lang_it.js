@@ -436,7 +436,6 @@ var strings = {
     "OTA allowed — %1 & SOS are never touched": "Consenti OTA — %1 non viene mai toccato",
     "OTA guard": "Blocco OTA",
     "OTA guard disabled.": "Blocco OTA disattivato.",
-    "OTA updates blocked (%1 & SOS unaffected).": "Aggiornamenti OTA bloccati (%1 e SOS restano attivi).",
     "Odometer": "Contachilometri",
     "Off": "Spento",
     "Off / Auto / Door / Always": "Off / Auto / Porta / Sempre",

@@ -436,7 +436,6 @@ var strings = {
     "OTA allowed — %1 & SOS are never touched": "OTA açık — %1 ve SOS hiçbir zaman etkilenmez",
     "OTA guard": "OTA koruması",
     "OTA guard disabled.": "OTA koruması devre dışı.",
-    "OTA updates blocked (%1 & SOS unaffected).": "OTA güncellemeleri engellendi (%1 ve SOS etkilenmez).",
     "Odometer": "Kilometre sayacı",
     "Off": "Kapalı",
     "Off / Auto / Door / Always": "Kapalı / Oto / Kapı / Her Zaman",
