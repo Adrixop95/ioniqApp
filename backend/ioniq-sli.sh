@@ -59,6 +59,7 @@ SLI_SEQF="$RUNDIR/sli.seq"
 FAW_SEQF="$RUNDIR/faw.seq"
 HUD_SEQF="$RUNDIR/hud.seq"
 TOPBAR_LIVE_FLAG="$RUNDIR/sli.topbar_live"
+SLI_BOOT_FLAG="$RUNDIR/sli.boot"
 
 smack_open() {
     if command -v chsmack >/dev/null 2>&1; then
@@ -289,6 +290,7 @@ write_sli_snippet() {
     _snip="$1"
     cat > "$_snip" << 'EOF_SNIPPET'
     /* === GEN5W_IONIQ_SLI_BRIDGE_START === */
+    /* sli_bridge_v3 */
     Item {
         id: ioniqSliBridge
         visible: false
@@ -303,6 +305,7 @@ write_sli_snippet() {
         property bool configLoaded: false
 
         property string fsmState: "WAIT_FEEDBACK"
+        property string skipReason: ""
         property int attempts: 0
         property int activeTargetVal: -1
         property bool sawIgnOff: false
@@ -350,11 +353,13 @@ write_sli_snippet() {
             ioniqSliSettleTimer.stop()
             ioniqSliRetryTimer.stop()
             ioniqSliIgnWindowTimer.stop()
+            ioniqSliReadyTimer.stop()
         }
 
         function disarm(newState, reason) {
             stopTimers()
             fsmState = newState
+            skipReason = (newState === "DONE_SKIPPED") ? reason : ""
             logMsg("disarmed state=" + newState + " reason=" + reason +
                    " cur=" + (typeof modelUsm !== "undefined" && modelUsm ? modelUsm.usmSpeedLimit : -99) +
                    " target=" + activeTargetVal + " attempts=" + attempts)
@@ -401,6 +406,7 @@ write_sli_snippet() {
 
             var cur = modelUsm.usmSpeedLimit
             if (cur < 0) {
+                ioniqSliReadyTimer.stop()
                 if (fsmState === "IGN_REARM_WAIT") {
                     ioniqSliIgnWindowTimer.stop()
                     fsmState = "WAIT_FEEDBACK"
@@ -413,11 +419,13 @@ write_sli_snippet() {
 
             var desired = resolveDesiredTarget()
             if (desired === -2) {
-                if (isOptionReady(0) || isOptionReady(1) || isOptionReady(3)) {
-                    disarm("DONE_SKIPPED", "target_option_unavailable")
+                // Cold boot populates listModelUsmDriveAssistSpeedLimit item-by-item; wait up to 8s before skipping
+                if ((isOptionReady(0) || isOptionReady(1) || isOptionReady(3)) && !ioniqSliReadyTimer.running) {
+                    ioniqSliReadyTimer.restart()
                 }
                 return
             }
+            ioniqSliReadyTimer.stop()
             activeTargetVal = desired
 
             if (isAlreadySatisfied(cur, desired)) {
@@ -483,12 +491,23 @@ write_sli_snippet() {
             fsmState = "APPLYING"
             logMsg("writing modelUsm.usmSpeedLimit=" + desired + " (was " + cur + ", attempt " + attempts + "/" + cfgMaxRetries + ")")
             modelUsm.usmSpeedLimit = desired
-            if (isOptionReady(5) && modelUsm.usmDASpeedLimitWarningSound === true) {
-                modelUsm.usmDASpeedLimitWarningSound = false
-            }
 
             ioniqSliRetryTimer.interval = cfgRetryIntervalMs
             ioniqSliRetryTimer.restart()
+        }
+
+        Timer {
+            id: ioniqSliReadyTimer
+            interval: 8000
+            repeat: false
+            running: false
+            onTriggered: {
+                if (ioniqSliBridge.fsmState === "WAIT_FEEDBACK" || ioniqSliBridge.fsmState === "IGN_REARM_WAIT") {
+                    if (ioniqSliBridge.resolveDesiredTarget() === -2) {
+                        ioniqSliBridge.disarm("DONE_SKIPPED", "target_option_unavailable")
+                    }
+                }
+            }
         }
 
         Timer {
@@ -531,18 +550,35 @@ write_sli_snippet() {
             }
         }
 
+        function tryRearmIfSkipped(sourceTag) {
+            if (fsmState === "DONE_SKIPPED" && skipReason === "target_option_unavailable" &&
+                cfgTarget !== "disabled" && resolveDesiredTarget() >= 0) {
+                stopTimers()
+                attempts = 0
+                activeTargetVal = -1
+                skipReason = ""
+                fsmState = "WAIT_FEEDBACK"
+                evaluate(sourceTag)
+                return true
+            }
+            return false
+        }
+
         Connections {
             target: modelUsm
             onUsmSpeedLimitChanged: {
+                if (ioniqSliBridge.tryRearmIfSkipped("usmSpeedLimitChanged")) return
                 ioniqSliBridge.evaluate("usmSpeedLimitChanged")
             }
             onListModelUsmDriveAssistSpeedLimitChanged: {
+                if (ioniqSliBridge.tryRearmIfSkipped("listModelChanged")) return
                 if (ioniqSliBridge.fsmState === "DONE_CONFIRMED" || ioniqSliBridge.fsmState === "DONE_SKIPPED") {
                     ioniqSliBridge.loadConfig(function(manualBump) {
                         if (manualBump && ioniqSliBridge.cfgTarget !== "disabled") {
                             ioniqSliBridge.stopTimers()
                             ioniqSliBridge.attempts = 0
                             ioniqSliBridge.activeTargetVal = -1
+                            ioniqSliBridge.skipReason = ""
                             ioniqSliBridge.fsmState = "WAIT_FEEDBACK"
                             ioniqSliBridge.evaluate("manualSeq")
                         }
@@ -564,6 +600,7 @@ write_sli_snippet() {
                     ioniqSliBridge.stopTimers()
                     ioniqSliBridge.attempts = 0
                     ioniqSliBridge.activeTargetVal = -1
+                    ioniqSliBridge.skipReason = ""
                     ioniqSliBridge.fsmState = "IGN_REARM_WAIT"
                     ioniqSliBridge.loadConfig(function() {
                         if (ioniqSliBridge.fsmState === "IGN_REARM_WAIT") {
@@ -1137,7 +1174,7 @@ mount_sli_topbar() {
     for _theme in qml_eco3.0 qml_new2.0 qml_genesis; do
         _tb="$APPSETUP_SHARE/$_theme/components/mainComponents/Q_Appsetting_TopBar_New.qml"
         [ -f "$_tb" ] || continue
-        if grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_tb" 2>/dev/null && grep -q 'id: ioniqFawBridge' "$_tb" 2>/dev/null && grep -q 'id: ioniqHudBridge' "$_tb" 2>/dev/null; then
+        if grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_tb" 2>/dev/null && grep -q 'sli_bridge_v3' "$_tb" 2>/dev/null && grep -q 'id: ioniqFawBridge' "$_tb" 2>/dev/null && grep -q 'id: ioniqHudBridge' "$_tb" 2>/dev/null; then
             _any_mounted=1
             continue
         fi
@@ -1158,7 +1195,7 @@ mount_sli_topbar() {
             cat "$_snip"
             tail -n +"$_last_brace" "$_tb"
         } > "$_staged" 2>/dev/null || continue
-        if ! grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqFawBridge' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqHudBridge' "$_staged" 2>/dev/null || ! grep -q 'id: rootTopBar' "$_staged" 2>/dev/null; then
+        if ! grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_staged" 2>/dev/null || ! grep -q 'sli_bridge_v3' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqFawBridge' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqHudBridge' "$_staged" 2>/dev/null || ! grep -q 'id: rootTopBar' "$_staged" 2>/dev/null; then
             rm -f "$_staged" 2>/dev/null || true
             continue
         fi
@@ -1174,6 +1211,7 @@ mount_sli_topbar() {
     if [ "$_any_mounted" = "1" ] && [ "$_appsetup_running" = "0" ]; then
         printf '1\n' > "$TOPBAR_LIVE_FLAG" 2>/dev/null || true
         smack_open "$TOPBAR_LIVE_FLAG"
+        rm -f "$SLI_BOOT_FLAG" 2>/dev/null || true
     fi
     return 0
 }
@@ -1769,6 +1807,13 @@ case "${1:-state}" in
         else
             unmount_sli_topbar
         fi
+        if { [ "$_nm" = "oem" ] || [ "$_nm" = "can4ae" ]; } && ! sli_topbar_is_live; then
+            : > "$SLI_BOOT_FLAG" 2>/dev/null || true
+            chmod 644 "$SLI_BOOT_FLAG" 2>/dev/null || true
+            smack_open "$SLI_BOOT_FLAG"
+        else
+            rm -f "$SLI_BOOT_FLAG" 2>/dev/null || true
+        fi
         sync 2>/dev/null || true
         start_watcher
         log_sli "mode set to: $_nm"
@@ -1778,7 +1823,7 @@ case "${1:-state}" in
         echo "$_nm"
         ;;
     off)
-        rm -f "$FLAG" 2>/dev/null || true
+        rm -f "$FLAG" "$SLI_BOOT_FLAG" 2>/dev/null || true
         write_sli_json "off" 0 0 || true
         if ! topbar_needed; then
             unmount_sli_topbar
@@ -1930,7 +1975,7 @@ case "${1:-state}" in
         write_sli_json "off" 0 0 || true
         stop_watcher
         unmount_sli_topbar
-        rm -f "$BUSCTL_STAGE" 2>/dev/null || true
+        rm -f "$BUSCTL_STAGE" "$SLI_BOOT_FLAG" 2>/dev/null || true
         ;;
     state)
         get_mode

@@ -2,6 +2,12 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.8.62 (2026-12-28)
+
+- Added passive **Drive data (beta)** page in `Vehicle & Controls` (off by default) showing a live G meter, 0-100 and 80-120 km/h timers, peak acceleration/braking/cornering, hard braking and acceleration counters, and estimated fuel flow/trip cost on petrol cars via read-only `can1` SocketCAN frames and tmpfs `/run/ioniqapp/drive-data` (#112, addioCable#172).
+- Fixed ISLA / Speed Limit Info cold-boot reliability in `ioniq-sli.sh` by replacing immediate `DONE_SKIPPED` self-disarm during staggered `AppSetup` option population with an 8-second `ioniqSliReadyTimer` (plus safe recovery when options arrive late), removing the invalid `isOptionReady(5)` / `usmDASpeedLimitWarningSound` write that collided with `m_settingTimer`, and refreshing existing TopBar mounts via `sli_bridge_v3`.
+- Flagged `reboot_pending` (`sli.boot`) when SLI `OEM` or `CAN` mode is enabled while `AppSetup` is already running without the TopBar overlay so the header shows when a one-time reboot is needed.
+
 ## v2.8.61 (2026-12-28)
 
 - Added **HUD Auto-Brightness** (`Off`, `Follow Cluster` with `-5..+5` offset, and `Day / Night` presets `1..20`) in `Vehicle & Controls` via the native `AppSetup` TopBar bridge and `0x0067` / `0x04AA` CAN fallback (safely skipped on HUD-less vehicles such as Inster), and hardened `ioniq-sli.sh` watcher start/stop PID-file handling on Linux (#104).

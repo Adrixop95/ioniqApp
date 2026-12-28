@@ -1122,4 +1122,101 @@ EOF2
 sed -i.bak "s|cfgFile|\"file://$TMP/sli_cfg.json\"|g; s|cfgOff|'{\"target\":\"disabled\",\"faw_off\":false,\"hud_mode\":\"off\",\"settle_ms\":200}'|; s|cfgDayNight|'{\"target\":\"disabled\",\"faw_off\":true,\"hud_mode\":\"daynight\",\"hud_offset\":0,\"hud_day\":16,\"hud_night\":5,\"hud_seq\":1,\"settle_ms\":200}'|" "$TMP/app/main.qml"
 QML_XHR_ALLOW_FILE_WRITE=1; export QML_XHR_ALLOW_FILE_WRITE
 show "TopBar FAW + HUD USM bridge" 11
+
+# ---- AppSetup TopBar SLI bridge: staggered cold-boot population + no usmDASpeedLimitWarningSound write ----
+rm -rf "$TMP/app"; mkdir -p "$TMP/app" "$TMP/sli_share2/qml_eco3.0/components/mainComponents" "$TMP/sli_run2" "$TMP/sli_base2"
+cat > "$TMP/app/AppSetting_Enum.js" <<'EOF2'
+.pragma library
+var E_DA_SPEED_LIMIT_ASSIST = 100;
+var E_DA_DAW_GAZE_ON_THE_ROAD_WARING = 2;
+var E_USM_SIG_CF_Hud_Brightness = 261;
+EOF2
+cat > "$TMP/sli_share2/qml_eco3.0/components/mainComponents/Q_Appsetting_TopBar_New.qml" <<'EOF2'
+import QtQuick 2.0
+import Stock 1.0
+import AppSetting_Enum 1.0
+Item {
+    id: rootTopBar
+    width: 1920; height: 90
+    property var sliBridge: ioniqSliBridge
+}
+EOF2
+IONIQAPP_BASE="$TMP/sli_base2" IONIQAPP_RUNDIR="$TMP/sli_run2" IONIQAPP_APPSETUP_SHARE="$TMP/sli_share2" \
+    IONIQAPP_MOUNT_CMD="$TMP/mock-mount" IONIQAPP_UMOUNT_CMD=true IONIQAPP_MOUNTS_FILE="$TMP/sli_mounts2" \
+    IONIQAPP_MOCK=1 IONIQAPP_ALLOW_MOCK_MOUNT=1 sh "$ROOT/backend/ioniq-sli.sh" oem >/dev/null 2>&1
+IONIQAPP_BASE="$TMP/sli_base2" IONIQAPP_RUNDIR="$TMP/sli_run2" IONIQAPP_APPSETUP_SHARE="$TMP/sli_share2" \
+    IONIQAPP_MOUNT_CMD="$TMP/mock-mount" IONIQAPP_UMOUNT_CMD=true IONIQAPP_MOUNTS_FILE="$TMP/sli_mounts2" \
+    IONIQAPP_MOCK=1 sh "$ROOT/backend/ioniq-sli.sh" stop >/dev/null 2>&1 || true
+printf '{"target":"auto","mode":"oem","fallback_off_on_3mode":true,"settle_ms":200,"max_retries":3,"retry_interval_ms":1500,"seq":0,"faw_off":false,"faw_seq":0,"hud_mode":"off","hud_offset":0,"hud_day":16,"hud_night":6,"hud_seq":0}\n' > "$TMP/sli_cfg2.json"
+sed -e "s|file:///run/ioniqapp/sli.json|file://$TMP/sli_cfg2.json|g" \
+    -e 's|import AppSetting_Enum 1\.0|import "AppSetting_Enum.js" as AppSetting_Enum|' \
+    "$TMP/sli_share2/qml_eco3.0/components/mainComponents/Q_Appsetting_TopBar_New.qml" > "$TMP/app/TopBar.qml"
+cat > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+import Stock 1.0
+Item {
+    id: host
+    width: 1920; height: 90
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    property int sliWrites: 0
+    property int sndWrites: 0
+    property int step: 0
+    property QtObject modelUsm: QtObject {
+        property int usmSpeedLimit: 1
+        property bool usmDASpeedLimitWarningSound: true
+        property var listModelUsmDriveAssistSpeedLimit: [
+            { idx: 101, itemVisible: true, itemEnabled: true },
+            { idx: 102, itemVisible: false, itemEnabled: false },
+            { idx: 103, itemVisible: false, itemEnabled: false },
+            { idx: 105, itemVisible: true, itemEnabled: true }
+        ]
+        property bool usmGazeOnTheRoadWarning: false
+        property var listModelUsmDriveAssistDAW: []
+        property int usmDispCtrlBrightness: 10
+        property bool ignOn: true
+        function _RUNTIME_MENU_VISIBLE(idx) { return false }
+        function isSettingTimerRunning() { return false }
+        onUsmSpeedLimitChanged: {
+            if (usmSpeedLimit === 2 || usmSpeedLimit === 3) host.sliWrites = host.sliWrites + 1
+        }
+        onUsmDASpeedLimitWarningSoundChanged: { host.sndWrites = host.sndWrites + 1 }
+    }
+    Loader { id: bar; source: "TopBar.qml" }
+    Timer {
+        interval: 250; repeat: true; running: true
+        onTriggered: {
+            host.step = host.step + 1
+            if (host.step === 1) {
+                check(bar.status === Loader.Ready && bar.item.sliBridge.fsmState === "WAIT_FEEDBACK", "Staggered cold boot stays WAIT_FEEDBACK when only Warning(1) is ready")
+                // 250 ms later, Info(2) arrives from CAN -> transitions synchronously to SETTLING
+                modelUsm.listModelUsmDriveAssistSpeedLimit = [
+                    { idx: 101, itemVisible: true, itemEnabled: true },
+                    { idx: 102, itemVisible: true, itemEnabled: true },
+                    { idx: 103, itemVisible: true, itemEnabled: true },
+                    { idx: 105, itemVisible: true, itemEnabled: true }
+                ]
+                check(bar.item.sliBridge.fsmState === "SETTLING", "SLI transitions to SETTLING once Info(2) becomes ready")
+            } else if (host.step === 3) {
+                check(modelUsm.usmSpeedLimit === 2 && host.sliWrites === 1 && bar.item.sliBridge.fsmState === "DONE_CONFIRMED", "SLI writes Info(2) and confirms")
+                check(modelUsm.usmDASpeedLimitWarningSound === true && host.sndWrites === 0, "Never writes broken usmDASpeedLimitWarningSound / idx+5")
+                // Manual driver override later in drive must NOT be fought
+                modelUsm.usmSpeedLimit = 1
+            } else if (host.step === 5) {
+                check(modelUsm.usmSpeedLimit === 1 && host.sliWrites === 1 && bar.item.sliBridge.fsmState === "DONE_CONFIRMED", "Manual override after DONE_CONFIRMED is respected")
+                // Simulate prior DONE_SKIPPED(target_option_unavailable) recovering when 3-option Off(3) arrives
+                bar.item.sliBridge.fsmState = "DONE_SKIPPED"
+                bar.item.sliBridge.skipReason = "target_option_unavailable"
+                modelUsm.listModelUsmDriveAssistSpeedLimit = [
+                    { idx: 101, itemVisible: true, itemEnabled: true },
+                    { idx: 103, itemVisible: true, itemEnabled: true }
+                ]
+            } else if (host.step === 7) {
+                check(modelUsm.usmSpeedLimit === 3 && host.sliWrites === 2 && bar.item.sliBridge.fsmState === "DONE_CONFIRMED", "DONE_SKIPPED(target_option_unavailable) recovers and writes Off(3)")
+                Qt.quit()
+            }
+        }
+    }
+}
+EOF2
+show "TopBar SLI staggered cold-boot bridge" 6
 echo "qml-load.sh: ALL PASS ($QML)"

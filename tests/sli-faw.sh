@@ -262,5 +262,28 @@ esac
 ! grep -q 'id: ioniqHudBridge' "$TB" || fail "hud_set off left TopBar mounted when SLI/FAW/HUD all off"
 [ "$(sh "$SLI" watcher_state)" = "stopped" ] || fail "watcher still running when SLI/FAW/HUD all off"
 
+# 8. sli.boot reboot_pending flag when OEM or CAN is enabled before TopBar is live
+rm -f "$IONIQAPP_RUNDIR/sli.topbar_live" "$IONIQAPP_RUNDIR/sli.boot"
+: > "$IONIQAPP_MOUNTS_FILE"
+# Simulate AppSetup already running by skipping mock mount -> sli_topbar_is_live stays false
+IONIQAPP_ALLOW_MOCK_MOUNT=0 sh "$SLI" oem >/dev/null
+[ -f "$IONIQAPP_RUNDIR/sli.boot" ] || fail "oem without live TopBar did not create sli.boot"
+STRB=$(IONIQAPP_BASE="$IONIQAPP_BASE" IONIQAPP_RUNDIR="$IONIQAPP_RUNDIR" IONIQAPP_MOCK=1 sh "$CTL" status)
+case "$STRB" in
+    *'"reboot_pending":true'*) ;;
+    *) fail "status JSON missing reboot_pending:true with sli.boot: $STRB" ;;
+esac
+sh "$SLI" mute2s >/dev/null
+[ ! -e "$IONIQAPP_RUNDIR/sli.boot" ] || fail "mute2s did not clear sli.boot"
+IONIQAPP_ALLOW_MOCK_MOUNT=0 sh "$SLI" can4ae >/dev/null
+[ -f "$IONIQAPP_RUNDIR/sli.boot" ] || fail "can4ae without live TopBar did not create sli.boot"
+sh "$SLI" off >/dev/null
+[ ! -e "$IONIQAPP_RUNDIR/sli.boot" ] || fail "off did not clear sli.boot"
+STRB2=$(IONIQAPP_BASE="$IONIQAPP_BASE" IONIQAPP_RUNDIR="$IONIQAPP_RUNDIR" IONIQAPP_MOCK=1 sh "$CTL" status)
+case "$STRB2" in
+    *'"reboot_pending":false'*) ;;
+    *) fail "status JSON expected reboot_pending:false after off: $STRB2" ;;
+esac
+
 sh "$SLI" stop >/dev/null 2>&1 || true
 echo "sli-faw.sh: ALL PASS"

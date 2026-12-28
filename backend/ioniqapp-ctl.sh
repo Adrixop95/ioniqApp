@@ -4460,6 +4460,7 @@ run_mock() {
             cp_ap_b=false; [ "$M_CP_AP" = "1" ] && cp_ap_b=true
             cp_shim_b=false; [ "$M_CP_SHIM" = "1" ] && cp_shim_b=true
             cp_rb_b=false; [ "$M_CP_AUTO" = "1" ] && [ "$M_CP_SHIM" = "0" ] && cp_rb_b=true
+            [ -f "$RUNDIR/sli.boot" ] && cp_rb_b=true
             ssh_b=false; [ "$M_SSH" = "1" ] && ssh_b=true
             cf_en=false; confirm_skip_enabled && cf_en=true
             cf_bd=false; confirm_is_bound && cf_bd=true
@@ -5294,6 +5295,7 @@ cmd_status() {
         hotspot_mode_into _hn
         [ "$_hb" = "$_hn" ] || cp_reboot_pending=true
     fi
+    [ -f "$RUNDIR/sli.boot" ] && cp_reboot_pending=true
 
     ssh_run=false; ssh_is_running && ssh_run=true
     ssh_bin=false; has_dropbear && ssh_bin=true
