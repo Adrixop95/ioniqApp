@@ -710,9 +710,14 @@ Item {
         }
         return n
     }
-    function get(path) {
+    function get(path, then) {
         var x = new XMLHttpRequest(); x.open("GET", "http://127.0.0.1:PORT" + path)
-        x.onreadystatechange = function() { if (x.readyState === 4 && path === "/posts") posts = JSON.parse(x.responseText) }
+        x.onreadystatechange = function() {
+            if (x.readyState === 4) {
+                if (path === "/posts") posts = JSON.parse(x.responseText)
+                if (then) then()
+            }
+        }
         x.send()
     }
     function hud(m) { a.runRebootAction("HUD", "", "/api/hud/set", "extra=mode:" + m, "extra=mode:" + a.hudMode) }
@@ -738,7 +743,7 @@ Item {
                 a.rebootModalVisible = false; sli("oem")
             } else if (step === 4) {
                 check(count(a, "HUD, SLI") === 1, "two settings wait")
-                get("/fail"); a.undoRebootChange()
+                get("/fail", function() { a.undoRebootChange() })
             } else if (step === 5) {
                 check(a.toastIsError && a.rebootUndo.length === 2 && a.sliMode === "oem", "not undone: still offered")
                 get("/fail")
