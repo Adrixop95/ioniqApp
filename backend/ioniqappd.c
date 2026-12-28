@@ -963,6 +963,10 @@ static void handle_client(int cfd) {
         action = "faw_set";
     } else if (strcmp(path, "/api/faw/trigger") == 0) {
         action = "faw_trigger";
+    } else if (strcmp(path, "/api/hud/set") == 0 || strcmp(path, "/api/vehicle/hud-brightness") == 0) {
+        action = "hud_set";
+    } else if (strcmp(path, "/api/hud/trigger") == 0) {
+        action = "hud_trigger";
     } else if (strcmp(path, "/api/autoheat/set") == 0) {
         action = "autoheat_set";
     } else if (strcmp(path, "/api/autoheat/trigger") == 0) {

@@ -174,5 +174,87 @@ case "$R3" in
     *) fail "ctl faw_set off failed: $R3" ;;
 esac
 
+# 7. HUD Auto-Brightness (#104): TopBar lifecycle, CAN fallback (0x0067 / 0x04AA / Inster no_hud), ctl API
+cat > "$TMP/mock-busctl" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$BUS_LOG"
+EOF
+chmod 755 "$TMP/mock-busctl"
+cp "$TMP/mock-busctl" "$IONIQAPP_RUNDIR/AppHomeScreen"
+
+OUT=$(sh "$SLI" hud_config cluster 2 18 5)
+[ "$OUT" = "cluster" ] || fail "hud_config cluster returned $OUT"
+grep -q 'id: ioniqHudBridge' "$TB" || fail "hud_config did not mount ioniqHudBridge into TopBar"
+grep -q '"hud_mode":"cluster","hud_offset":2,"hud_day":18,"hud_night":5' "$IONIQAPP_RUNDIR/sli.json" || fail "sli.json missing hud fields: $(cat "$IONIQAPP_RUNDIR/sli.json")"
+[ "$(sh "$SLI" watcher_state)" = "running" ] || fail "watcher not running after hud_config cluster"
+
+# 7a. Upgrade refresh check: TopBar with old FAW bridge lacking ioniqHudBridge must be refreshed
+cat > "$TB" <<'EOF'
+import QtQuick 2.0
+import AppSetting_Enum 1.0
+Item {
+    id: rootTopBar
+    /* === GEN5W_IONIQ_SLI_BRIDGE_START === */
+    Item { id: ioniqFawBridge }
+    /* === GEN5W_IONIQ_SLI_BRIDGE_END === */
+}
+EOF
+sh "$SLI" hud_apply >/dev/null
+grep -q 'id: ioniqHudBridge' "$TB" || fail "hud_apply did not refresh legacy TopBar bind-mount"
+
+# 7b. Day/Night CAN fallback: IONIQ 5 (NE_E) -> 0x0067 level 5 (raw=4, b5=39)
+sh "$SLI" hud_config daynight 0 18 5 >/dev/null
+export IONIQAPP_GUI_THEME_NIGHT_FILE="$TMP/GUI_THEME_NIGHT"
+export IONIQAPP_GUI_THEME_DAY_FILE="$TMP/GUI_THEME_DAY"
+: > "$IONIQAPP_GUI_THEME_NIGHT_FILE"
+rm -f "$IONIQAPP_GUI_THEME_DAY_FILE"
+: > "$BUS_LOG"
+printf 'NE_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
+RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" hud_trigger)
+[ "$RES" = "ok:can_0067_5" ] || fail "IONIQ 5 HUD night expected ok:can_0067_5, got $RES"
+grep -q 'SetCANMicomRecv ay 11 0 103 8 0 3 0 0 124 39 192 0' "$BUS_LOG" || fail "missing 0x0067 active frame: $(cat "$BUS_LOG")"
+grep -q 'SetCANMicomRecv ay 11 0 103 8 0 0 0 0 0 0 0 0' "$BUS_LOG" || fail "missing 0x0067 release frame: $(cat "$BUS_LOG")"
+
+# 7c. Day/Night CAN fallback: IONIQ 6 (CE_E) -> 0x04AA level 18 (raw=17, b5=241)
+rm -f "$IONIQAPP_GUI_THEME_NIGHT_FILE"
+: > "$IONIQAPP_GUI_THEME_DAY_FILE"
+: > "$BUS_LOG"
+printf 'CE_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
+RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" hud_trigger)
+[ "$RES" = "ok:can_04aa_18" ] || fail "IONIQ 6 HUD day expected ok:can_04aa_18, got $RES"
+grep -q 'SetCANMicomRecv ay 11 4 170 8 0 192 0 0 62 241 3 0' "$BUS_LOG" || fail "missing 0x04AA active frame: $(cat "$BUS_LOG")"
+grep -q 'SetCANMicomRecv ay 11 4 170 8 0 0 0 0 0 0 0 0' "$BUS_LOG" || fail "missing 0x04AA release frame: $(cat "$BUS_LOG")"
+
+# 7d. Inster (AX_E) has no HUD -> skipped with zero SetCANMicomRecv
+: > "$BUS_LOG"
+printf 'AX_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
+RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" hud_trigger)
+[ "$RES" = "ok:no_hud" ] || fail "Inster HUD expected ok:no_hud, got $RES"
+! grep -q 'SetCANMicomRecv' "$BUS_LOG" || fail "Inster must not send HUD CAN frames: $(cat "$BUS_LOG")"
+
+# 7e. ioniqapp-ctl.sh hud_set + status + off unmounts TopBar
+RH1=$(IONIQAPP_BASE="$IONIQAPP_BASE" IONIQAPP_RUNDIR="$IONIQAPP_RUNDIR" IONIQAPP_MOCK=1 IQ_EXTRA="mode:cluster,offset:-2,day:17,night:4" sh "$CTL" hud_set)
+case "$RH1" in
+    *'"ok":true,"mode":"cluster","offset":-2,"day":17,"night":4'*) ;;
+    *) fail "ctl hud_set cluster failed: $RH1" ;;
+esac
+STH=$(IONIQAPP_BASE="$IONIQAPP_BASE" IONIQAPP_RUNDIR="$IONIQAPP_RUNDIR" IONIQAPP_MOCK=1 sh "$CTL" status)
+case "$STH" in
+    *'"hud":{"mode":"cluster","offset":-2,"day":17,"night":4,"last_event":"'*) ;;
+    *) fail "status JSON missing hud block: $STH" ;;
+esac
+RHBAD=$(IONIQAPP_BASE="$IONIQAPP_BASE" IONIQAPP_RUNDIR="$IONIQAPP_RUNDIR" IONIQAPP_MOCK=1 IQ_EXTRA="day:99" sh "$CTL" hud_set)
+case "$RHBAD" in
+    *'"ok":false,"error":"invalid_hud"'*) ;;
+    *) fail "invalid hud day should be rejected: $RHBAD" ;;
+esac
+RH2=$(IONIQAPP_BASE="$IONIQAPP_BASE" IONIQAPP_RUNDIR="$IONIQAPP_RUNDIR" IONIQAPP_MOCK=1 IQ_EXTRA="mode:off" sh "$CTL" hud_set)
+case "$RH2" in
+    *'"ok":true,"mode":"off"'*) ;;
+    *) fail "ctl hud_set off failed: $RH2" ;;
+esac
+! grep -q 'id: ioniqHudBridge' "$TB" || fail "hud_set off left TopBar mounted when SLI/FAW/HUD all off"
+[ "$(sh "$SLI" watcher_state)" = "stopped" ] || fail "watcher still running when SLI/FAW/HUD all off"
+
 sh "$SLI" stop >/dev/null 2>&1 || true
 echo "sli-faw.sh: ALL PASS"

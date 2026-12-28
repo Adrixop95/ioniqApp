@@ -863,5 +863,20 @@ var strings = {
     "2.4 GHz - only as a test": "2,4 GHz - len na skúšku",
     "5 GHz - recommended": "5 GHz - odporúčané",
     "Changing the car's hotspot...": "Mení sa Wi-Fi z auta...",
-    "In Apple CarPlay, open Settings -> Appearance and select Automatic (iOS defaults to Always Dark and ignores car night-mode updates until set to Automatic).": "V Apple CarPlay otvorte Nastavenia -> Vzhľad a vyberte Automaticky (iOS predvolene používa Vždy tmavý a ignoruje signál nočného režimu auta, kým nie je nastavené Automaticky)."
+    "In Apple CarPlay, open Settings -> Appearance and select Automatic (iOS defaults to Always Dark and ignores car night-mode updates until set to Automatic).": "V Apple CarPlay otvorte Nastavenia -> Vzhľad a vyberte Automaticky (iOS predvolene používa Vždy tmavý a ignoruje signál nočného režimu auta, kým nie je nastavené Automaticky).",
+    "HUD Auto-Brightness": "Automatický jas HUD",
+    "Off - manual HUD brightness in vehicle settings": "Vypnuté - manuálny jas HUD v nastaveniach vozidla",
+    "Follow Cluster (%1) - tracks cluster dimmer (1-20)": "Sledovať prístrojovku (%1) - sleduje podsvietenie prístrojovky (1-20)",
+    "Day / Night - Day %1 / Night %2": "Deň / Noc - Deň %1 / Noc %2",
+    "Follow Cluster": "Sledovať prístrojovku",
+    "Day / Night": "Deň / Noc",
+    "Offset": "Posun",
+    "Day": "Deň",
+    "Night": "Noc",
+    "Updating HUD auto-brightness...": "Aktualizuje sa automatický jas HUD...",
+    "Automatically adjusts the Head-Up Display brightness (levels 1-20) to match either the instrument cluster illumination dimmer or Day / Night light sensor transitions.": "Automaticky upravuje jas Head-Up displeja (úrovne 1-20) podľa podsvietenia prístrojovky alebo prepínania Deň / Noc zo svetelného senzora.",
+    "Leaves HUD brightness fully manual in the factory Vehicle -> Head-Up Display menu.": "Ponechá jas HUD úplne manuálny v pôvodnej ponuke Vozidlo -> Head-Up displej.",
+    "Mirrors the instrument cluster illumination level (1-20) plus your chosen offset (-5 to +5).": "Kopíruje úroveň podsvietenia prístrojového štítu (1-20) plus zvolený posun (-5 až +5).",
+    "Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.": "Automaticky prepína medzi zvolenými úrovňami Deň (1-20) a Noc (1-20), keď svetlá alebo tunel aktivujú nočný režim.",
+    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Bezpečne sa preskočí vo vozidlách bez Head-Up displeja. Po prvom zapnutí raz reštartujte, aby sa natívny mostík AppSetup načítal pri štarte."
 };

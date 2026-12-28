@@ -168,6 +168,11 @@ Rectangle {
     property string sliLastEvent: "none"
     property bool fawEnabled: false
     property string fawLastEvent: "none"
+    property string hudMode: "off"
+    property int hudOffset: 0
+    property int hudDay: 16
+    property int hudNight: 6
+    property string hudLastEvent: "none"
     property bool ahEnabled: false
     property bool ahWatcher: false
     property string ahDrv: "off"
@@ -679,6 +684,13 @@ Rectangle {
             if (d.faw) {
                 fawEnabled = !!d.faw.enabled;
                 fawLastEvent = d.faw.last_event || "none";
+            }
+            if (d.hud) {
+                hudMode = d.hud.mode || "off";
+                if (typeof d.hud.offset === "number") hudOffset = d.hud.offset;
+                if (typeof d.hud.day === "number") hudDay = d.hud.day;
+                if (typeof d.hud.night === "number") hudNight = d.hud.night;
+                hudLastEvent = d.hud.last_event || "none";
             }
             if (d.autoheat) {
                 ahEnabled = !!d.autoheat.enabled;
@@ -2203,6 +2215,18 @@ Rectangle {
                     { name: tr("Disabled"), desc: tr("Leaves factory Forward Attention Warning enabled on startup.") }
                 ],
                 note: tr("Tap Test while the car is in READY mode to verify it disables immediately (reboot once after enabling for native AppSetup auto-off on every cold boot).")
+            };
+        }
+        if (key === "hud_brightness") {
+            return {
+                title: tr("HUD Auto-Brightness"),
+                summary: tr("Automatically adjusts the Head-Up Display brightness (levels 1-20) to match either the instrument cluster illumination dimmer or Day / Night light sensor transitions."),
+                options: [
+                    { name: tr("Off"), desc: tr("Leaves HUD brightness fully manual in the factory Vehicle -> Head-Up Display menu.") },
+                    { name: tr("Follow Cluster"), desc: tr("Mirrors the instrument cluster illumination level (1-20) plus your chosen offset (-5 to +5).") },
+                    { name: tr("Day / Night"), desc: tr("Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.") }
+                ],
+                note: tr("Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.")
             };
         }
         if (key === "lang") {
@@ -7753,6 +7777,297 @@ Rectangle {
                                         runAction(
                                             tr("Updating Forward Attention Warning..."),
                                             "/api/faw/set", "extra=" + (fawEnabled ? "off" : "on")
+                                        );
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
+                    // Row 8: HUD Auto-Brightness (#104)
+                    Rectangle {
+                        width: parent.width
+                        height: hudMode === "off" ? 126 : 188
+                        color: appRoot.helpTopic === "hud_brightness" ? cRailActiveBg : (hudHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "hud_brightness"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: hudHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("hud_brightness") }
+
+                        Row {
+                            anchors.top: parent.top; anchors.topMargin: 14
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            spacing: 14
+
+                            Text {
+                                id: hudTitle
+                                text: tr("HUD Auto-Brightness")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 29
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - hudTitle.width - 14
+                                text: hudMode === "cluster"
+                                      ? tr("Follow Cluster (%1) - tracks cluster dimmer (1-20)", (hudOffset > 0 ? "+" : "") + hudOffset)
+                                      : hudMode === "daynight"
+                                      ? tr("Day / Night - Day %1 / Night %2", hudDay, hudNight)
+                                      : tr("Off - manual HUD brightness in vehicle settings")
+                                color: hudMode !== "off" ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(19)
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 16
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Row {
+                            y: 62
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            spacing: 12
+
+                            Repeater {
+                                model: [
+                                    { val: "off",      label: tr("Off"),            w: 136 },
+                                    { val: "cluster",  label: tr("Follow Cluster"), w: 230 },
+                                    { val: "daynight", label: tr("Day / Night"),    w: 204 }
+                                ]
+                                delegate: Rectangle {
+                                    width: modelData.w; height: 48; radius: 10
+                                    property bool sel: appRoot.hudMode === modelData.val
+                                    color: sel ? cAccent : (hudModeMa.pressed ? cBtnPressed : cBtnBg)
+                                    border.color: sel ? cAccent : cBtnBorder
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: parent.sel ? "#FFFFFF" : cText
+                                        font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                        font.pixelSize: fs(21)
+                                        width: parent.width - 16; height: parent.height
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
+                                    }
+                                    MouseArea {
+                                        id: hudModeMa; anchors.fill: parent
+                                        onClicked: {
+                                            playBeep();
+                                            appRoot.selectHelp("hud_brightness");
+                                            runAction(
+                                                tr("Updating HUD auto-brightness..."),
+                                                "/api/hud/set", "extra=mode:" + modelData.val
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Contextual offset stepper for Follow Cluster mode (-5..+5)
+                        Row {
+                            visible: hudMode === "cluster"
+                            y: 124
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            spacing: 12
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: tr("Offset")
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(21)
+                            }
+                            Rectangle {
+                                width: 54; height: 46; radius: 10
+                                opacity: hudOffset > -5 ? 1.0 : 0.4
+                                color: hudOffMinusMa.pressed ? cBtnPressed : cBtnBg
+                                border.color: hudOffMinusMa.pressed ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent; text: "-"
+                                    color: cTextStrong; font.family: "HKMC_FONT_B"; font.pixelSize: 26
+                                }
+                                MouseArea {
+                                    id: hudOffMinusMa; anchors.fill: parent
+                                    onClicked: {
+                                        if (hudOffset <= -5) return;
+                                        playBeep();
+                                        var nv = hudOffset - 1;
+                                        runAction(
+                                            tr("Updating HUD auto-brightness..."),
+                                            "/api/hud/set", "extra=offset:" + nv
+                                        );
+                                    }
+                                }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 64; horizontalAlignment: Text.AlignHCenter
+                                text: (hudOffset > 0 ? "+" : "") + hudOffset
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_B"
+                                font.pixelSize: fs(23)
+                            }
+                            Rectangle {
+                                width: 54; height: 46; radius: 10
+                                opacity: hudOffset < 5 ? 1.0 : 0.4
+                                color: hudOffPlusMa.pressed ? cBtnPressed : cBtnBg
+                                border.color: hudOffPlusMa.pressed ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent; text: "+"
+                                    color: cTextStrong; font.family: "HKMC_FONT_B"; font.pixelSize: 26
+                                }
+                                MouseArea {
+                                    id: hudOffPlusMa; anchors.fill: parent
+                                    onClicked: {
+                                        if (hudOffset >= 5) return;
+                                        playBeep();
+                                        var nv = hudOffset + 1;
+                                        runAction(
+                                            tr("Updating HUD auto-brightness..."),
+                                            "/api/hud/set", "extra=offset:" + nv
+                                        );
+                                    }
+                                }
+                            }
+                        }
+
+                        // Contextual Day / Night level steppers (1..20)
+                        Row {
+                            visible: hudMode === "daynight"
+                            y: 124
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            spacing: 12
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: tr("Day")
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(21)
+                            }
+                            Rectangle {
+                                width: 54; height: 46; radius: 10
+                                opacity: hudDay > 1 ? 1.0 : 0.4
+                                color: hudDayMinusMa.pressed ? cBtnPressed : cBtnBg
+                                border.color: hudDayMinusMa.pressed ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent; text: "-"
+                                    color: cTextStrong; font.family: "HKMC_FONT_B"; font.pixelSize: 26
+                                }
+                                MouseArea {
+                                    id: hudDayMinusMa; anchors.fill: parent
+                                    onClicked: {
+                                        if (hudDay <= 1) return;
+                                        playBeep();
+                                        var nv = hudDay - 1;
+                                        runAction(
+                                            tr("Updating HUD auto-brightness..."),
+                                            "/api/hud/set", "extra=day:" + nv
+                                        );
+                                    }
+                                }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 52; horizontalAlignment: Text.AlignHCenter
+                                text: "" + hudDay
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_B"
+                                font.pixelSize: fs(23)
+                            }
+                            Rectangle {
+                                width: 54; height: 46; radius: 10
+                                opacity: hudDay < 20 ? 1.0 : 0.4
+                                color: hudDayPlusMa.pressed ? cBtnPressed : cBtnBg
+                                border.color: hudDayPlusMa.pressed ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent; text: "+"
+                                    color: cTextStrong; font.family: "HKMC_FONT_B"; font.pixelSize: 26
+                                }
+                                MouseArea {
+                                    id: hudDayPlusMa; anchors.fill: parent
+                                    onClicked: {
+                                        if (hudDay >= 20) return;
+                                        playBeep();
+                                        var nv = hudDay + 1;
+                                        runAction(
+                                            tr("Updating HUD auto-brightness..."),
+                                            "/api/hud/set", "extra=day:" + nv
+                                        );
+                                    }
+                                }
+                            }
+
+                            Item { width: 22; height: 1 }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: tr("Night")
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(21)
+                            }
+                            Rectangle {
+                                width: 54; height: 46; radius: 10
+                                opacity: hudNight > 1 ? 1.0 : 0.4
+                                color: hudNightMinusMa.pressed ? cBtnPressed : cBtnBg
+                                border.color: hudNightMinusMa.pressed ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent; text: "-"
+                                    color: cTextStrong; font.family: "HKMC_FONT_B"; font.pixelSize: 26
+                                }
+                                MouseArea {
+                                    id: hudNightMinusMa; anchors.fill: parent
+                                    onClicked: {
+                                        if (hudNight <= 1) return;
+                                        playBeep();
+                                        var nv = hudNight - 1;
+                                        runAction(
+                                            tr("Updating HUD auto-brightness..."),
+                                            "/api/hud/set", "extra=night:" + nv
+                                        );
+                                    }
+                                }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 52; horizontalAlignment: Text.AlignHCenter
+                                text: "" + hudNight
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_B"
+                                font.pixelSize: fs(23)
+                            }
+                            Rectangle {
+                                width: 54; height: 46; radius: 10
+                                opacity: hudNight < 20 ? 1.0 : 0.4
+                                color: hudNightPlusMa.pressed ? cBtnPressed : cBtnBg
+                                border.color: hudNightPlusMa.pressed ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent; text: "+"
+                                    color: cTextStrong; font.family: "HKMC_FONT_B"; font.pixelSize: 26
+                                }
+                                MouseArea {
+                                    id: hudNightPlusMa; anchors.fill: parent
+                                    onClicked: {
+                                        if (hudNight >= 20) return;
+                                        playBeep();
+                                        var nv = hudNight + 1;
+                                        runAction(
+                                            tr("Updating HUD auto-brightness..."),
+                                            "/api/hud/set", "extra=night:" + nv
                                         );
                                     }
                                 }

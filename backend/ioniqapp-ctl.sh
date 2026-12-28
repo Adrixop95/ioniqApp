@@ -1171,6 +1171,40 @@ build_tier12_status_json() {
         [ -n "$_fawl" ] && faw_last="$_fawl"
     fi
 
+    hud_mode="off"
+    if [ -r "$BASE/hud_mode" ]; then
+        read_token "$BASE/hud_mode" _hm_v
+        case "$_hm_v" in
+            cluster|daynight) hud_mode="$_hm_v" ;;
+        esac
+    fi
+    hud_offset=0
+    if [ -r "$BASE/hud_offset" ]; then
+        read_token "$BASE/hud_offset" _ho_v
+        case "$_ho_v" in
+            -5|-4|-3|-2|-1|0|1|2|3|4|5) hud_offset="$_ho_v" ;;
+        esac
+    fi
+    hud_day=16
+    if [ -r "$BASE/hud_day" ]; then
+        read_token "$BASE/hud_day" _hd_v
+        case "$_hd_v" in ''|*[!0-9]*) ;; *)
+            [ "$_hd_v" -ge 1 ] && [ "$_hd_v" -le 20 ] && hud_day="$_hd_v"
+        ;; esac
+    fi
+    hud_night=6
+    if [ -r "$BASE/hud_night" ]; then
+        read_token "$BASE/hud_night" _hn_v
+        case "$_hn_v" in ''|*[!0-9]*) ;; *)
+            [ "$_hn_v" -ge 1 ] && [ "$_hn_v" -le 20 ] && hud_night="$_hn_v"
+        ;; esac
+    fi
+    hud_last="none"
+    if [ -r "$RUN_IQ/hud.last" ]; then
+        read_first_line "$RUN_IQ/hud.last" _hudl
+        [ -n "$_hudl" ] && hud_last="$_hudl"
+    fi
+
     fast_build_autoheat_json
 
     rc_seats="off"; rc_vent="off"; rc_vonly="off"; rc_vfan=4; rc_recirc="stock"
@@ -1300,6 +1334,8 @@ build_tier12_status_json() {
     jesc_var sli_mode
     jesc_var sli_last
     jesc_var faw_last
+    jesc_var hud_mode
+    jesc_var hud_last
     jesc_var rc_seats
     jesc_var rc_vent
     jesc_var rc_vonly
@@ -1311,7 +1347,7 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_el" \
         "$fb_en" "$fb_act" \
@@ -1321,6 +1357,7 @@ build_tier12_status_json() {
         "$sk_mode" "$sk_wheel" "$sk_map" "$sk_nav" "$sk_media" "$sk_modekey" "$sk_w" "$sk_tg" \
         "$sli_mode" "$sli_w" "$sli_last" \
         "$faw_en" "$faw_last" \
+        "$hud_mode" "$hud_offset" "$hud_day" "$hud_night" "$hud_last" \
         "$AH_JSON" \
         "$rc_seats" "$rc_seats" "$rc_vent" "$rc_vonly" "$rc_vfan" "$rc_recirc" "$rc_minm" "$rc_maxm" "$rc_ext" "$rc_log" "$rc_w" \
         "$sb_en" "$sb_bd" \
@@ -3002,6 +3039,119 @@ cmd_faw_trigger() {
     trigger_result "$(/bin/sh "$_h" faw_trigger --force 2>/dev/null || true)" "$(msg faw_sent)" "$(msg faw_off)"
 }
 
+cmd_hud_set() {
+    _h=$(helper_path ioniq-sli.sh)
+    _raw=$(printf '%s' "${IQ_EXTRA:-}" | tr -d '\r\n ')
+    if [ -z "$_raw" ]; then
+        printf '{"ok":false,"error":"invalid_hud","message":"%s"}\n' "$(msg hud_invalid)"
+        return
+    fi
+
+    _hm=""
+    if [ -r "$BASE/hud_mode" ]; then
+        read_token "$BASE/hud_mode" _hm
+    fi
+    case "$_hm" in cluster|daynight) ;; *) _hm="off" ;; esac
+
+    _ho=0
+    if [ -r "$BASE/hud_offset" ]; then
+        read_token "$BASE/hud_offset" _ho
+    fi
+    case "$_ho" in -5|-4|-3|-2|-1|0|1|2|3|4|5) ;; *) _ho=0 ;; esac
+
+    _hd=16
+    if [ -r "$BASE/hud_day" ]; then
+        read_token "$BASE/hud_day" _hd
+    fi
+    case "$_hd" in ''|*[!0-9]*) _hd=16 ;; *) [ "$_hd" -ge 1 ] && [ "$_hd" -le 20 ] || _hd=16 ;; esac
+
+    _hn=6
+    if [ -r "$BASE/hud_night" ]; then
+        read_token "$BASE/hud_night" _hn
+    fi
+    case "$_hn" in ''|*[!0-9]*) _hn=6 ;; *) [ "$_hn" -ge 1 ] && [ "$_hn" -le 20 ] || _hn=6 ;; esac
+
+    _has_off=0; _has_day=0; _has_night=0; _has_mode=0
+    _oifs=$IFS
+    IFS=','
+    for _tok in $_raw; do
+        [ -n "$_tok" ] || continue
+        case "$_tok" in
+            off|cluster|daynight)
+                _hm="$_tok"; _has_mode=1 ;;
+            mode:*|mode=*)
+                _v=${_tok#mode?}; _v=$(printf '%s' "$_v" | tr 'A-Z' 'a-z')
+                case "$_v" in
+                    off|cluster|daynight) _hm="$_v"; _has_mode=1 ;;
+                    *) IFS=$_oifs; printf '{"ok":false,"error":"invalid_hud","message":"%s"}\n' "$(msg hud_invalid)"; return ;;
+                esac ;;
+            offset:*|offset=*)
+                _v=${_tok#offset?}; _v=$(printf '%s' "$_v" | tr -d '+')
+                case "$_v" in
+                    -5|-4|-3|-2|-1|0|1|2|3|4|5) _ho="$_v"; _has_off=1 ;;
+                    *) IFS=$_oifs; printf '{"ok":false,"error":"invalid_hud","message":"%s"}\n' "$(msg hud_invalid)"; return ;;
+                esac ;;
+            day:*|day=*)
+                _v=${_tok#day?}
+                case "$_v" in
+                    ''|*[!0-9]*) IFS=$_oifs; printf '{"ok":false,"error":"invalid_hud","message":"%s"}\n' "$(msg hud_invalid)"; return ;;
+                    *)
+                        if [ "$_v" -lt 1 ] || [ "$_v" -gt 20 ]; then
+                            IFS=$_oifs; printf '{"ok":false,"error":"invalid_hud","message":"%s"}\n' "$(msg hud_invalid)"; return
+                        fi
+                        _hd="$_v"; _has_day=1 ;;
+                esac ;;
+            night:*|night=*)
+                _v=${_tok#night?}
+                case "$_v" in
+                    ''|*[!0-9]*) IFS=$_oifs; printf '{"ok":false,"error":"invalid_hud","message":"%s"}\n' "$(msg hud_invalid)"; return ;;
+                    *)
+                        if [ "$_v" -lt 1 ] || [ "$_v" -gt 20 ]; then
+                            IFS=$_oifs; printf '{"ok":false,"error":"invalid_hud","message":"%s"}\n' "$(msg hud_invalid)"; return
+                        fi
+                        _hn="$_v"; _has_night=1 ;;
+                esac ;;
+            *)
+                IFS=$_oifs
+                printf '{"ok":false,"error":"invalid_hud","message":"%s"}\n' "$(msg hud_invalid)"
+                return ;;
+        esac
+    done
+    IFS=$_oifs
+
+    if [ "$_has_mode" = "1" ]; then
+        if [ "$_hm" = "off" ]; then
+            gone "$BASE/hud_mode" || { save_failed; return; }
+        else
+            keep "$BASE/hud_mode" "$_hm" || { save_failed; return; }
+        fi
+    fi
+    if [ "$_has_off" = "1" ]; then
+        keep "$BASE/hud_offset" "$_ho" || { save_failed; return; }
+    fi
+    if [ "$_has_day" = "1" ]; then
+        keep "$BASE/hud_day" "$_hd" || { save_failed; return; }
+    fi
+    if [ "$_has_night" = "1" ]; then
+        keep "$BASE/hud_night" "$_hn" || { save_failed; return; }
+    fi
+
+    /bin/sh "$_h" hud_apply >/dev/null 2>&1 || true
+    case "$_hm" in
+        cluster)  _m=$(msg hud_cluster) ;;
+        daynight) _m=$(msg hud_daynight) ;;
+        *)        _m=$(msg hud_off) ;;
+    esac
+    log "hud_set: mode=$_hm offset=$_ho day=$_hd night=$_hn"
+    printf '{"ok":true,"mode":"%s","offset":%d,"day":%d,"night":%d,"message":"%s"}\n' \
+        "$_hm" "$_ho" "$_hd" "$_hn" "$_m"
+}
+
+cmd_hud_trigger() {
+    _h=$(helper_path ioniq-sli.sh)
+    trigger_result "$(/bin/sh "$_h" hud_trigger 2>/dev/null || true)" "$(msg hud_sent)" "$(msg hud_off)"
+}
+
 cmd_autoheat_set() {
     _h=$(helper_path ioniq-autoheat.sh)
     _raw=${IQ_EXTRA:-}
@@ -4323,6 +4473,8 @@ run_mock() {
         sli_trigger)       cmd_sli_trigger ;;
         faw_set)           cmd_faw_set ;;
         faw_trigger)       cmd_faw_trigger ;;
+        hud_set)           cmd_hud_set ;;
+        hud_trigger)       cmd_hud_trigger ;;
         autoheat_set)      cmd_autoheat_set ;;
         autoheat_trigger)  cmd_autoheat_trigger ;;
         rclimate_set)      cmd_rclimate_set ;;
@@ -5930,6 +6082,8 @@ case "$ACTION" in
     sli_trigger)           cmd_sli_trigger ;;
     faw_set)               cmd_faw_set ;;
     faw_trigger)           cmd_faw_trigger ;;
+    hud_set)               cmd_hud_set ;;
+    hud_trigger)           cmd_hud_trigger ;;
     autoheat_set)          cmd_autoheat_set ;;
     autoheat_trigger)      cmd_autoheat_trigger ;;
     rclimate_set)          cmd_rclimate_set ;;

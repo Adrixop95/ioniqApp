@@ -21,7 +21,7 @@
 #                - IONIQ 5 / Inster 4-mode (2D/3DL): 0x0013 [00 00 00 00 00 20 00 00] -> [00..00]
 #                - 3-mode ISLA (`ISLA_OptUsmSta`):   0x04AE [00 02 08 20 00 00 00 01] -> [00 02 08 20 00 00 00 00]
 #
-# Usage: ioniq-sli.sh {off|oem|mute2s|can4ae|can|state|watcher_state|last_event|trigger|faw_on|faw_off|faw_state|faw_last_event|faw_trigger|watch|restart|stop}
+# Usage: ioniq-sli.sh {off|oem|mute2s|can4ae|can|state|watcher_state|last_event|trigger|faw_on|faw_off|faw_state|faw_last_event|faw_trigger|hud_config|hud_state|hud_last_event|hud_trigger|watch|restart|stop}
 set -u
 
 PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH
@@ -39,17 +39,25 @@ BUSCTL_BIN=${IONIQAPP_BUSCTL_BIN:-/usr/bin/busctl}
 MOUNT_CMD=${IONIQAPP_MOUNT_CMD:-mount}
 UMOUNT_CMD=${IONIQAPP_UMOUNT_CMD:-umount}
 MOUNTS_FILE=${IONIQAPP_MOUNTS_FILE:-/proc/mounts}
+GUI_THEME_NIGHT_FILE=${IONIQAPP_GUI_THEME_NIGHT_FILE:-/tmp/GUI_THEME_NIGHT}
+GUI_THEME_DAY_FILE=${IONIQAPP_GUI_THEME_DAY_FILE:-/tmp/GUI_THEME_DAY}
 
 LOG="$LOGDIR/sli.log"
 FLAG="$BASE/sli_mode"
 FAW_FLAG="$BASE/faw_off"
+HUD_MODE_FLAG="$BASE/hud_mode"
+HUD_OFFSET_FLAG="$BASE/hud_offset"
+HUD_DAY_FLAG="$BASE/hud_day"
+HUD_NIGHT_FLAG="$BASE/hud_night"
 PGF="$RUNDIR/sli.pgid"
 LASTF="$RUNDIR/sli.last"
 FAW_LASTF="$RUNDIR/faw.last"
+HUD_LASTF="$RUNDIR/hud.last"
 BUSCTL_STAGE="$RUNDIR/AppHomeScreen"
 SLI_JSON="$RUNDIR/sli.json"
 SLI_SEQF="$RUNDIR/sli.seq"
 FAW_SEQF="$RUNDIR/faw.seq"
+HUD_SEQF="$RUNDIR/hud.seq"
 TOPBAR_LIVE_FLAG="$RUNDIR/sli.topbar_live"
 
 smack_open() {
@@ -85,6 +93,13 @@ set_faw_last() {
     smack_open "$FAW_LASTF"
 }
 
+set_hud_last() {
+    _stamp="$(date '+%H:%M:%S' 2>/dev/null || echo now) ($1)"
+    printf '%s\n' "$_stamp" > "$HUD_LASTF.tmp" 2>/dev/null && mv -f "$HUD_LASTF.tmp" "$HUD_LASTF" 2>/dev/null || true
+    chmod 644 "$HUD_LASTF" 2>/dev/null || true
+    smack_open "$HUD_LASTF"
+}
+
 faw_enabled() {
     [ -f "$FAW_FLAG" ]
 }
@@ -93,17 +108,75 @@ get_faw_state() {
     faw_enabled && echo "on" || echo "off"
 }
 
+normalize_hud_mode() {
+    case "${1:-off}" in
+        cluster)  echo "cluster" ;;
+        daynight) echo "daynight" ;;
+        *)        echo "off" ;;
+    esac
+}
+
+get_hud_mode() {
+    [ -f "$HUD_MODE_FLAG" ] || { echo "off"; return; }
+    _hm=$(tr -d '\r\n ' < "$HUD_MODE_FLAG" 2>/dev/null)
+    normalize_hud_mode "$_hm"
+}
+
+normalize_hud_offset() {
+    _ho=$(printf '%s' "${1:-0}" | tr -d '\r\n +')
+    case "$_ho" in
+        ''|'-'|*[!0-9-]*) echo 0; return ;;
+        -*[-]*) echo 0; return ;;
+        *[0-9]-*) echo 0; return ;;
+    esac
+    [ "$_ho" -lt -5 ] && _ho=-5
+    [ "$_ho" -gt 5 ] && _ho=5
+    echo "$_ho"
+}
+
+get_hud_offset() {
+    [ -f "$HUD_OFFSET_FLAG" ] || { echo 0; return; }
+    normalize_hud_offset "$(cat "$HUD_OFFSET_FLAG" 2>/dev/null)"
+}
+
+normalize_hud_level() {
+    _hl=$(printf '%s' "${1:-}" | tr -d '\r\n ')
+    _hd=${2:-16}
+    case "$_hl" in
+        ''|*[!0-9]*) echo "$_hd"; return ;;
+    esac
+    [ "$_hl" -lt 1 ] && _hl=1
+    [ "$_hl" -gt 20 ] && _hl=20
+    echo "$_hl"
+}
+
+get_hud_day() {
+    [ -f "$HUD_DAY_FLAG" ] || { echo 16; return; }
+    normalize_hud_level "$(cat "$HUD_DAY_FLAG" 2>/dev/null)" 16
+}
+
+get_hud_night() {
+    [ -f "$HUD_NIGHT_FLAG" ] || { echo 6; return; }
+    normalize_hud_level "$(cat "$HUD_NIGHT_FLAG" 2>/dev/null)" 6
+}
+
+hud_enabled() {
+    [ "$(get_hud_mode)" != "off" ]
+}
+
 topbar_needed() {
     case "$(get_mode)" in
         oem|can4ae) return 0 ;;
     esac
     faw_enabled && return 0
+    hud_enabled && return 0
     return 1
 }
 
 watcher_needed() {
     [ "$(get_mode)" != "off" ] && return 0
     faw_enabled && return 0
+    hud_enabled && return 0
     return 1
 }
 
@@ -161,12 +234,28 @@ next_faw_seq() {
     echo "$_s"
 }
 
+next_hud_seq() {
+    _s=0
+    if [ -f "$HUD_SEQF" ]; then
+        _s=$(tr -d '\r\n ' < "$HUD_SEQF" 2>/dev/null || echo 0)
+    fi
+    case "$_s" in ''|*[!0-9]*) _s=0 ;; esac
+    if [ "${1:-0}" = "1" ]; then
+        _s=$((_s + 1))
+        printf '%s\n' "$_s" > "$HUD_SEQF" 2>/dev/null || true
+        smack_open "$HUD_SEQF"
+    fi
+    echo "$_s"
+}
+
 write_sli_json() {
     _jm=$(normalize_mode "${1:-$(get_mode)}")
     _jbump=${2:-0}
     _fbump=${3:-0}
+    _hbump=${4:-0}
     _jseq=$(next_seq "$_jbump")
     _fseq=$(next_faw_seq "$_fbump")
+    _hseq=$(next_hud_seq "$_hbump")
     _jtarget="disabled"
     case "$_jm" in
         oem|can4ae) _jtarget="auto" ;;
@@ -182,9 +271,13 @@ write_sli_json() {
     else
         _jfaw="false"
     fi
+    _jhmode=$(get_hud_mode)
+    _jhoff=$(get_hud_offset)
+    _jhday=$(get_hud_day)
+    _jhnight=$(get_hud_night)
     _jtmp="$RUNDIR/.sli.json.tmp"
-    printf '{"target":"%s","mode":"%s","fallback_off_on_3mode":%s,"settle_ms":1500,"max_retries":3,"retry_interval_ms":2500,"seq":%s,"faw_off":%s,"faw_seq":%s}\n' \
-        "$_jtarget" "$_jm" "$_jfb" "$_jseq" "$_jfaw" "$_fseq" > "$_jtmp" 2>/dev/null || return 1
+    printf '{"target":"%s","mode":"%s","fallback_off_on_3mode":%s,"settle_ms":1500,"max_retries":3,"retry_interval_ms":2500,"seq":%s,"faw_off":%s,"faw_seq":%s,"hud_mode":"%s","hud_offset":%s,"hud_day":%s,"hud_night":%s,"hud_seq":%s}\n' \
+        "$_jtarget" "$_jm" "$_jfb" "$_jseq" "$_jfaw" "$_fseq" "$_jhmode" "$_jhoff" "$_jhday" "$_jhnight" "$_hseq" > "$_jtmp" 2>/dev/null || return 1
     chmod 644 "$_jtmp" 2>/dev/null || true
     smack_open "$_jtmp"
     mv -f "$_jtmp" "$SLI_JSON" 2>/dev/null || return 1
@@ -785,6 +878,241 @@ write_sli_snippet() {
             })
         }
     }
+
+    Item {
+        id: ioniqHudBridge
+        visible: false
+
+        property string cfgPath: "file:///run/ioniqapp/sli.json"
+        property string cfgHudMode: "off"
+        property int cfgHudOffset: 0
+        property int cfgHudDay: 16
+        property int cfgHudNight: 6
+        property int lastHandledSeq: 0
+        property bool configLoaded: false
+
+        property string pendingReason: ""
+        property int busyRetries: 0
+        property int bootRetries: 0
+        property bool lastIgnOn: false
+
+        function logMsg(msg) {
+            console.log("[ioniq_hud] " + msg)
+        }
+
+        function hudEnumIdx() {
+            if (typeof AppSetting_Enum !== "undefined" &&
+                typeof AppSetting_Enum.E_USM_SIG_CF_Hud_Brightness === "number") {
+                return AppSetting_Enum.E_USM_SIG_CF_Hud_Brightness
+            }
+            return 261
+        }
+
+        function isHudEquipped() {
+            if (typeof modelUsm === "undefined" || modelUsm === null) return false
+            if (typeof modelUsm._RUNTIME_MENU_VISIBLE === "function") {
+                return !!modelUsm._RUNTIME_MENU_VISIBLE(hudEnumIdx())
+            }
+            return (typeof modelUsm.usmDispCtrlBrightness === "number")
+        }
+
+        function clampLevel(v) {
+            if (v < 1) return 1
+            if (v > 20) return 20
+            return v
+        }
+
+        function computeTarget() {
+            if (cfgHudMode === "cluster") {
+                if (typeof AppSettingModel === "undefined" || !AppSettingModel || !AppSettingModel.modelDisplay) {
+                    return -1
+                }
+                var lv = AppSettingModel.modelDisplay.clusterIlluminationLv
+                if (typeof lv !== "number" || lv < 1 || lv > 20) return -1
+                return clampLevel(lv + cfgHudOffset)
+            }
+            if (cfgHudMode === "daynight") {
+                var isNight = null
+                if (typeof AppSettingModel !== "undefined" && AppSettingModel) {
+                    if (AppSettingModel.modelDisplay &&
+                        typeof AppSettingModel.modelDisplay.lightSensordayNightMode === "number") {
+                        var lsm = AppSettingModel.modelDisplay.lightSensordayNightMode
+                        if (lsm === 2) isNight = true
+                        else if (lsm === 1) isNight = false
+                    }
+                    if (isNight === null && typeof AppSettingModel.dayNightMode === "number") {
+                        isNight = (AppSettingModel.dayNightMode === 0)
+                    }
+                }
+                if (isNight === null) return -1
+                return clampLevel(isNight ? cfgHudNight : cfgHudDay)
+            }
+            return -1
+        }
+
+        function loadConfig(onDone) {
+            try {
+                var xhr = new XMLHttpRequest()
+                xhr.onreadystatechange = function() {
+                    if (xhr.readyState !== 4) return
+                    var newSeq = lastHandledSeq
+                    if ((xhr.status === 200 || xhr.status === 0) && xhr.responseText && xhr.responseText.length > 0) {
+                        try {
+                            var cfg = JSON.parse(xhr.responseText)
+                            if (typeof cfg.hud_mode === "string") cfgHudMode = cfg.hud_mode
+                            if (typeof cfg.hud_offset === "number") cfgHudOffset = cfg.hud_offset
+                            if (typeof cfg.hud_day === "number") cfgHudDay = clampLevel(cfg.hud_day)
+                            if (typeof cfg.hud_night === "number") cfgHudNight = clampLevel(cfg.hud_night)
+                            if (typeof cfg.hud_seq === "number") newSeq = cfg.hud_seq
+                        } catch (pe) {}
+                    }
+                    var manualBump = (configLoaded && newSeq > lastHandledSeq)
+                    lastHandledSeq = newSeq
+                    configLoaded = true
+                    if (onDone) onDone(manualBump)
+                }
+                xhr.open("GET", cfgPath, true)
+                xhr.send()
+            } catch (e) {
+                configLoaded = true
+                if (onDone) onDone(false)
+            }
+        }
+
+        function scheduleApply(reason, delayMs) {
+            pendingReason = reason
+            busyRetries = 0
+            ioniqHudDebounceTimer.interval = (typeof delayMs === "number" && delayMs > 0) ? delayMs : 250
+            ioniqHudDebounceTimer.restart()
+        }
+
+        function performApply() {
+            if (cfgHudMode === "off") return
+            if (typeof modelUsm === "undefined" || modelUsm === null) return
+            if (!isHudEquipped()) {
+                if (pendingReason === "init" && bootRetries < 1) {
+                    bootRetries++
+                    ioniqHudDebounceTimer.interval = 2000
+                    ioniqHudDebounceTimer.restart()
+                }
+                return
+            }
+
+            var target = computeTarget()
+            if (target < 1 || target > 20) return
+
+            if (typeof modelUsm.usmDispCtrlBrightness === "number" &&
+                modelUsm.usmDispCtrlBrightness === target) {
+                return
+            }
+
+            if (typeof modelUsm.isSettingTimerRunning === "function" && modelUsm.isSettingTimerRunning()) {
+                if (busyRetries < 3) {
+                    busyRetries++
+                    ioniqHudDebounceTimer.interval = 600
+                    ioniqHudDebounceTimer.restart()
+                }
+                return
+            }
+
+            busyRetries = 0
+            logMsg("writing modelUsm.usmDispCtrlBrightness=" + target +
+                   " (was " + modelUsm.usmDispCtrlBrightness +
+                   ", mode=" + cfgHudMode + ", reason=" + pendingReason + ")")
+            modelUsm.usmDispCtrlBrightness = target
+        }
+
+        function checkManualBump(sourceTag) {
+            loadConfig(function(manualBump) {
+                if (manualBump && cfgHudMode !== "off") {
+                    scheduleApply("manualSeq_" + sourceTag, 150)
+                }
+            })
+        }
+
+        Timer {
+            id: ioniqHudDebounceTimer
+            interval: 250
+            repeat: false
+            running: false
+            onTriggered: ioniqHudBridge.loadConfig(function() { ioniqHudBridge.performApply() })
+        }
+
+        Connections {
+            target: (typeof AppSettingModel !== "undefined" && AppSettingModel && AppSettingModel.modelDisplay)
+                ? AppSettingModel.modelDisplay : null
+            ignoreUnknownSignals: true
+            onClusterIlluminationLvChanged: {
+                ioniqHudBridge.loadConfig(function() {
+                    if (ioniqHudBridge.cfgHudMode === "cluster") {
+                        ioniqHudBridge.scheduleApply("clusterLvChanged", 250)
+                    }
+                })
+            }
+            onLightSensordayNightModeChanged: {
+                ioniqHudBridge.loadConfig(function() {
+                    if (ioniqHudBridge.cfgHudMode === "daynight") {
+                        ioniqHudBridge.scheduleApply("lightSensorChanged", 250)
+                    }
+                })
+            }
+        }
+
+        Connections {
+            target: (typeof AppSettingModel !== "undefined" && AppSettingModel)
+                ? AppSettingModel : null
+            ignoreUnknownSignals: true
+            onDayNightModeChanged: {
+                ioniqHudBridge.loadConfig(function() {
+                    if (ioniqHudBridge.cfgHudMode === "daynight") {
+                        ioniqHudBridge.scheduleApply("dayNightChanged", 250)
+                    }
+                })
+            }
+        }
+
+        Connections {
+            target: modelUsm
+            ignoreUnknownSignals: true
+            onUsmDispCtrlBrightnessChanged: {
+                ioniqHudBridge.checkManualBump("hudChanged")
+            }
+            onListModelUsmDriveAssistSpeedLimitChanged: {
+                ioniqHudBridge.checkManualBump("usmSync")
+            }
+            onIgnOnChanged: {
+                if (typeof modelUsm === "undefined" || modelUsm === null) return
+                var nowIgn = !!modelUsm.ignOn
+                if (nowIgn === ioniqHudBridge.lastIgnOn) return
+                ioniqHudBridge.lastIgnOn = nowIgn
+                if (nowIgn) {
+                    ioniqHudBridge.loadConfig(function() {
+                        if (ioniqHudBridge.cfgHudMode !== "off") {
+                            ioniqHudBridge.scheduleApply("ignOn", 500)
+                        }
+                    })
+                }
+            }
+        }
+
+        Component.onCompleted: {
+            try {
+                if (rootTopBar.parent && rootTopBar.parent.parent &&
+                    rootTopBar.parent.parent.isChangedLang === true) {
+                    return
+                }
+            } catch (e) {}
+
+            if (typeof modelUsm !== "undefined" && modelUsm !== null) {
+                lastIgnOn = !!modelUsm.ignOn
+            }
+            loadConfig(function() {
+                if (cfgHudMode !== "off") {
+                    scheduleApply("init", 500)
+                }
+            })
+        }
+    }
     /* === GEN5W_IONIQ_SLI_BRIDGE_END === */
 EOF_SNIPPET
 }
@@ -809,7 +1137,7 @@ mount_sli_topbar() {
     for _theme in qml_eco3.0 qml_new2.0 qml_genesis; do
         _tb="$APPSETUP_SHARE/$_theme/components/mainComponents/Q_Appsetting_TopBar_New.qml"
         [ -f "$_tb" ] || continue
-        if grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_tb" 2>/dev/null && grep -q 'id: ioniqFawBridge' "$_tb" 2>/dev/null; then
+        if grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_tb" 2>/dev/null && grep -q 'id: ioniqFawBridge' "$_tb" 2>/dev/null && grep -q 'id: ioniqHudBridge' "$_tb" 2>/dev/null; then
             _any_mounted=1
             continue
         fi
@@ -830,7 +1158,7 @@ mount_sli_topbar() {
             cat "$_snip"
             tail -n +"$_last_brace" "$_tb"
         } > "$_staged" 2>/dev/null || continue
-        if ! grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqFawBridge' "$_staged" 2>/dev/null || ! grep -q 'id: rootTopBar' "$_staged" 2>/dev/null; then
+        if ! grep -q 'GEN5W_IONIQ_SLI_BRIDGE_START' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqFawBridge' "$_staged" 2>/dev/null || ! grep -q 'id: ioniqHudBridge' "$_staged" 2>/dev/null || ! grep -q 'id: rootTopBar' "$_staged" 2>/dev/null; then
             rm -f "$_staged" 2>/dev/null || true
             continue
         fi
@@ -838,7 +1166,7 @@ mount_sli_topbar() {
         smack_open "$_staged"
         if "$MOUNT_CMD" --bind "$_staged" "$_tb" 2>/dev/null; then
             _any_mounted=1
-            log_sli "mounted native ISLA/FAW USM QML bridge on $_tb"
+            log_sli "mounted native ISLA/FAW/HUD USM QML bridge on $_tb"
         fi
     done
     rm -f "$_snip" 2>/dev/null || true
@@ -1237,6 +1565,163 @@ apply_faw() {
     return 0
 }
 
+# HUD Brightness CAN TX family (AppSetup 0x53afb5 / 0x546f84):
+#   2D/3DLow (IONIQ 5 NE_E, Kona OS_E/SX2): 0x0067 [00 03 00 00 7c ((raw<<3)|7) c0 00] -> 120ms -> [00..00]
+#   3DHigh/H3rd (IONIQ 6 CE_E, EV6 CV_E):   0x04AA [00 c0 00 00 3e (raw|0xe0) 03 00]    -> 120ms -> [00..00]
+#   Inster (AX_E): no HUD equipped (skip CAN TX)
+detect_hud_can_family() {
+    _ver=""
+    for _vf in "$VER_DIR"/* "$ETC_VER"; do
+        [ -f "$_vf" ] || continue
+        _cand=$(head -n 1 "$_vf" 2>/dev/null | tr -d '\r\n ')
+        case "$_cand" in
+            CE_E.*|CE.*|CV_E.*|CV.*|NE_E.*|NE.*|AX_E.*|AX.*|OS_E.*|SX2*|SG2*|NQ5*|CN7*)
+                _ver="$_cand"
+                break
+                ;;
+            ?*)
+                [ -z "$_ver" ] && _ver="$_cand"
+                ;;
+        esac
+    done
+    case "$_ver" in
+        AX_E.*|AX.*)
+            printf 'no_hud:%s' "$_ver"
+            return 0
+            ;;
+        NE_E.*|NE.*|OS_E.*|SX2*)
+            printf '0067:%s' "$_ver"
+            return 0
+            ;;
+        CE_E.*|CE.*|CV_E.*|CV.*)
+            printf '04aa:%s' "$_ver"
+            return 0
+            ;;
+    esac
+    _hint=""
+    if [ -f /app/data/vbt/VBTConfig.json ]; then
+        _hint=$(grep -i 'Default Device Name' /app/data/vbt/VBTConfig.json 2>/dev/null | head -n 1)
+    fi
+    for _cf in /run/iap2bt/iap2bt.conf /rw_data/om/b/iap2bt.conf; do
+        if [ -f "$_cf" ]; then
+            _hint="$_hint $(grep -i '^ssid=' "$_cf" 2>/dev/null | head -n 1)"
+        fi
+    done
+    _hup=$(printf '%s' "$_hint" | tr 'a-z' 'A-Z')
+    case "$_hup" in
+        *"INSTER"*|*"CASPER"*)
+            printf 'no_hud:%s' "${_ver:-AX_E}"
+            return 0
+            ;;
+        *"IONIQ 5"*|*"IONIQ5"*|*"IONIQ-5"*|*"KONA"*)
+            printf '0067:%s' "${_ver:-IONI5}"
+            return 0
+            ;;
+        *"IONIQ 6"*|*"IONIQ6"*|*"IONIQ-6"*|*"EV6"*|*"EV-6"*)
+            printf '04aa:%s' "${_ver:-IONI6}"
+            return 0
+            ;;
+    esac
+    printf 'unknown:%s' "${_ver:-unknown}"
+}
+
+send_hud_can_level() {
+    _fam="$1"
+    _lvl=$(normalize_hud_level "${2:-}" 10)
+    _raw=$((_lvl - 1))
+    ensure_busctl_stage || { echo "no_busctl"; return 1; }
+    case "$_fam" in
+        0067)
+            _b5=$((_raw * 8 + 7))
+            "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
+                ay 11 0 103 8 0 3 0 0 124 "$_b5" 192 0 >/dev/null 2>&1
+            _rc1=$?
+            pause_ms 120
+            "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
+                ay 11 0 103 8 0 0 0 0 0 0 0 0 >/dev/null 2>&1
+            _rc2=$?
+            ;;
+        04aa)
+            _b5=$((_raw + 224))
+            "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
+                ay 11 4 170 8 0 192 0 0 62 "$_b5" 3 0 >/dev/null 2>&1
+            _rc1=$?
+            pause_ms 120
+            "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
+                ay 11 4 170 8 0 0 0 0 0 0 0 0 >/dev/null 2>&1
+            _rc2=$?
+            ;;
+        *)
+            echo "skip"
+            return 1
+            ;;
+    esac
+    echo "${_rc1}/${_rc2}"
+    [ "$_rc1" = 0 ] && [ "$_rc2" = 0 ]
+}
+
+apply_hud() {
+    _reason=${1:-manual}
+    _hm=$(get_hud_mode)
+    if [ "$_hm" = "off" ]; then
+        echo "off"
+        return 0
+    fi
+
+    if [ "${IONIQAPP_MOCK:-0}" = "1" ] && [ "${IONIQAPP_ALLOW_MOCK_CAN:-0}" != "1" ]; then
+        write_sli_json "$(get_mode)" 0 0 1 || true
+        log_sli "MOCK apply HUD mode=$_hm reason=$_reason -> ok"
+        set_hud_last "$_reason"
+        echo "ok:mock"
+        return 0
+    fi
+
+    write_sli_json "$(get_mode)" 0 0 1 || true
+    prime_usm_initial_request
+    _prime_rc=$?
+
+    _tb_live=0
+    sli_topbar_is_live && _tb_live=1
+
+    if [ "$_hm" = "daynight" ]; then
+        _target=""
+        if [ -f "$GUI_THEME_NIGHT_FILE" ]; then
+            _target=$(get_hud_night)
+        elif [ -f "$GUI_THEME_DAY_FILE" ]; then
+            _target=$(get_hud_day)
+        fi
+        if [ -n "$_target" ]; then
+            _fam_ver=$(detect_hud_can_family)
+            _fam=${_fam_ver%%:*}
+            if [ "$_fam" = "no_hud" ]; then
+                log_sli "HUD CAN skipped: vehicle has no HUD ($_fam_ver)"
+                echo "ok:no_hud"
+                return 0
+            fi
+            if [ "$_fam" = "0067" ] || [ "$_fam" = "04aa" ]; then
+                _can_rc=$(send_hud_can_level "$_fam" "$_target")
+                log_sli "applied HUD CAN level=$_target (mode=$_hm reason=$_reason prime=$_prime_rc topbar_live=$_tb_live can($_fam)=$_can_rc)"
+                if [ "$_can_rc" = "0/0" ]; then
+                    set_hud_last "$_reason"
+                    echo "ok:can_${_fam}_${_target}"
+                    return 0
+                fi
+            fi
+        fi
+    fi
+
+    if [ "$_tb_live" = "1" ]; then
+        log_sli "applied HUD via native AppSetup QML bridge (mode=$_hm reason=$_reason prime=$_prime_rc)"
+        set_hud_last "$_reason"
+        echo "ok:oem_bridge"
+        return 0
+    fi
+
+    log_sli "HUD pending reboot: AppSetup TopBar QML bridge not yet live (mode=$_hm reason=$_reason)"
+    echo "ok:needs_reboot"
+    return 0
+}
+
 start_watcher() {
     mount_sli_topbar
     is_running && return 0
@@ -1343,6 +1828,88 @@ case "${1:-state}" in
         fi
         apply_faw "manual_test"
         ;;
+    hud_config)
+        _hm=$(normalize_hud_mode "${2:-off}")
+        mkdir -p "$BASE" 2>/dev/null || true
+        if [ "$_hm" = "off" ]; then
+            rm -f "$HUD_MODE_FLAG" 2>/dev/null || true
+        else
+            printf '%s\n' "$_hm" > "$HUD_MODE_FLAG"
+            chmod 644 "$HUD_MODE_FLAG" 2>/dev/null || true
+            smack_open "$HUD_MODE_FLAG"
+        fi
+        if [ -n "${3:-}" ]; then
+            _ho=$(normalize_hud_offset "$3")
+            printf '%s\n' "$_ho" > "$HUD_OFFSET_FLAG"
+            chmod 644 "$HUD_OFFSET_FLAG" 2>/dev/null || true
+            smack_open "$HUD_OFFSET_FLAG"
+        fi
+        if [ -n "${4:-}" ]; then
+            _hd=$(normalize_hud_level "$4" 16)
+            printf '%s\n' "$_hd" > "$HUD_DAY_FLAG"
+            chmod 644 "$HUD_DAY_FLAG" 2>/dev/null || true
+            smack_open "$HUD_DAY_FLAG"
+        fi
+        if [ -n "${5:-}" ]; then
+            _hn=$(normalize_hud_level "$5" 6)
+            printf '%s\n' "$_hn" > "$HUD_NIGHT_FLAG"
+            chmod 644 "$HUD_NIGHT_FLAG" 2>/dev/null || true
+            smack_open "$HUD_NIGHT_FLAG"
+        fi
+        write_sli_json "$(get_mode)" 0 0 1 || true
+        if topbar_needed; then
+            mount_sli_topbar
+        else
+            unmount_sli_topbar
+        fi
+        if watcher_needed; then
+            start_watcher
+        else
+            stop_watcher
+            rm -f "$BUSCTL_STAGE" 2>/dev/null || true
+        fi
+        sync 2>/dev/null || true
+        log_sli "HUD auto-brightness set to: mode=$_hm offset=$(get_hud_offset) day=$(get_hud_day) night=$(get_hud_night)"
+        if [ "$_hm" != "off" ] && [ "$(query_ign_status)" = "1" ]; then
+            apply_hud "enable" >/dev/null 2>&1 || true
+        fi
+        echo "$_hm"
+        ;;
+    hud_apply)
+        _hm=$(get_hud_mode)
+        write_sli_json "$(get_mode)" 0 0 1 || true
+        if topbar_needed; then
+            mount_sli_topbar
+        else
+            unmount_sli_topbar
+        fi
+        if watcher_needed; then
+            start_watcher
+        else
+            stop_watcher
+            rm -f "$BUSCTL_STAGE" 2>/dev/null || true
+        fi
+        sync 2>/dev/null || true
+        log_sli "HUD auto-brightness applied: mode=$_hm offset=$(get_hud_offset) day=$(get_hud_day) night=$(get_hud_night)"
+        if [ "$_hm" != "off" ] && [ "$(query_ign_status)" = "1" ]; then
+            apply_hud "enable" >/dev/null 2>&1 || true
+        fi
+        echo "$_hm"
+        ;;
+    hud_state)
+        get_hud_mode
+        ;;
+    hud_last_event)
+        if [ -f "$HUD_LASTF" ]; then
+            head -n 1 "$HUD_LASTF" 2>/dev/null | tr -d '\r\n'
+        else
+            printf 'none'
+        fi
+        echo ""
+        ;;
+    hud_trigger)
+        apply_hud "manual_test"
+        ;;
     stop)
         write_sli_json "off" 0 0 || true
         stop_watcher
@@ -1397,11 +1964,12 @@ case "${1:-state}" in
         echo $$ > "$PGF"
         smack_open "$PGF"
         trap 'rm -f "$PGF"; kill 0 2>/dev/null || true; exit 0' TERM INT
-        log_sli "==== SLI/FAW ignition watcher started (sli=$(get_mode), faw=$(get_faw_state), topbar_live=$(sli_topbar_is_live && echo 1 || echo 0), can_family=$(detect_usm_can_family), faw_family=$(detect_faw_can_family)) ===="
+        log_sli "==== SLI/FAW/HUD ignition watcher started (sli=$(get_mode), faw=$(get_faw_state), hud=$(get_hud_mode), topbar_live=$(sli_topbar_is_live && echo 1 || echo 0), can_family=$(detect_usm_can_family), faw_family=$(detect_faw_can_family), hud_family=$(detect_hud_can_family)) ===="
 
         if [ "${IONIQAPP_MOCK:-0}" = "1" ]; then
             [ "$(get_mode)" != "off" ] && apply_sli "mock_boot" "$(get_mode)" >/dev/null 2>&1 || true
             faw_enabled && apply_faw "mock_boot" >/dev/null 2>&1 || true
+            hud_enabled && apply_hud "mock_boot" >/dev/null 2>&1 || true
             while watcher_needed; do sleep 10; done
             rm -f "$PGF" 2>/dev/null || true
             exit 0
@@ -1424,6 +1992,7 @@ case "${1:-state}" in
                     _cm=$(get_mode)
                     [ "$_cm" != "off" ] && apply_sli "boot_ign_on" "$_cm" >/dev/null 2>&1 || true
                     faw_enabled && apply_faw "boot_ign_on" >/dev/null 2>&1 || true
+                    hud_enabled && apply_hud "boot_ign_on" >/dev/null 2>&1 || true
                 fi
                 sleep 14
                 if [ "$(query_ign_status)" = "1" ]; then
@@ -1434,6 +2003,7 @@ case "${1:-state}" in
                         fi
                     fi
                     faw_enabled && apply_faw "boot_confirm" >/dev/null 2>&1 || true
+                    hud_enabled && apply_hud "boot_confirm" >/dev/null 2>&1 || true
                 fi
             ) </dev/null >/dev/null 2>&1 &
         fi
@@ -1450,6 +2020,7 @@ case "${1:-state}" in
                             _cm=$(get_mode)
                             [ "$_cm" != "off" ] && apply_sli "ign_on" "$_cm" >/dev/null 2>&1 || true
                             faw_enabled && apply_faw "ign_on" >/dev/null 2>&1 || true
+                            hud_enabled && apply_hud "ign_on" >/dev/null 2>&1 || true
                         fi
                         sleep 10
                         if [ "$(query_ign_status)" = "1" ]; then
@@ -1487,13 +2058,14 @@ case "${1:-state}" in
                         _prev=$(cat "$_stf" 2>/dev/null || echo 0)
                         if [ "$_t2" = "1" ] && [ "$_prev" != "1" ]; then
                             printf '1\n' > "$_stf" 2>/dev/null || true
-                            log_sli "ign_status transition 0 -> 1 detected; scheduling SLI/FAW in 6s"
+                            log_sli "ign_status transition 0 -> 1 detected; scheduling SLI/FAW/HUD in 6s"
                             (
                                 sleep 6
                                 if [ "$(query_ign_status)" = "1" ]; then
                                     _cm=$(get_mode)
                                     [ "$_cm" != "off" ] && apply_sli "ign_on" "$_cm" >/dev/null 2>&1 || true
                                     faw_enabled && apply_faw "ign_on" >/dev/null 2>&1 || true
+                                    hud_enabled && apply_hud "ign_on" >/dev/null 2>&1 || true
                                 fi
                                 sleep 10
                                 if [ "$(query_ign_status)" = "1" ]; then
@@ -1516,7 +2088,7 @@ case "${1:-state}" in
         log_sli "watcher ended"
         ;;
     *)
-        echo "Usage: $0 {off|oem|mute2s|can4ae|can|state|watcher_state|last_event|trigger|faw_on|faw_off|faw_state|faw_last_event|faw_trigger|watch|restart|stop}" >&2
+        echo "Usage: $0 {off|oem|mute2s|can4ae|can|state|watcher_state|last_event|trigger|faw_on|faw_off|faw_state|faw_last_event|faw_trigger|hud_config|hud_apply|hud_state|hud_last_event|hud_trigger|watch|restart|stop}" >&2
         exit 2
         ;;
 esac

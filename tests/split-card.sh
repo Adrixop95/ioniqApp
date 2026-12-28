@@ -103,6 +103,13 @@ Item {
 }
 EOF2
 cat > "$TMP/4g" <<'EOF2'
+        onCurrentIndexChanged: {
+            if(currentIndex != AWModel.awListCurrentIndex) {
+                if(isAnimationStarted) {
+                    AWModel.awListCurrentIndex = myList.currentIndex
+                }
+            }
+        }
         onMovingChanged: {
             if(!myList.moving){
                 if(myList.currentIndex != AWModel.awListCurrentIndex && isAnimationStarted){

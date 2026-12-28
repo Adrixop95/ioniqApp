@@ -30,6 +30,7 @@ HMIEVENTS 1.0 hmievents.js
 singleton QML_Handler 1.0 QML_Handler.qml
 singleton HomeThemeHelper 1.0 HomeThemeHelper.qml
 singleton AppHomeModel 1.0 AppHomeModel.qml
+singleton AppSettingModel 1.0 AppSettingModel.qml
 EOF2
 printf 'import QtQuick 2.0\nItem { width: 1920; height: 720 }\n' > "$M/QRootScreen.qml"
 printf 'import QtQuick 2.0\nImage { property string themeSource: "" }\n' > "$M/Q_ThemeImage.qml"
@@ -38,6 +39,17 @@ printf '.pragma library\nvar EVT_MAIN_LIST_ITEMCLICKED = 1\nvar EVT_HOME_SOUND_B
 printf 'pragma Singleton\nimport QtQuick 2.0\nQtObject { property color normalTextColor: "white" }\n' > "$M/HomeThemeHelper.qml"
 printf 'pragma Singleton\nimport QtQuick 2.0\nQtObject { property int last: -1; function qmlSendEvtKey(e, v) { if (e === 1) last = v } }\n' > "$M/QML_Handler.qml"
 printf 'pragma Singleton\nimport QtQuick 2.0\nQtObject { property bool isAtOtherApp: false; property string language: "en_GB"; property int textUpdate: 0 }\n' > "$M/AppHomeModel.qml"
+cat > "$M/AppSettingModel.qml" <<'EOF2'
+pragma Singleton
+import QtQuick 2.0
+QtObject {
+    property int dayNightMode: 1
+    property QtObject modelDisplay: QtObject {
+        property int clusterIlluminationLv: 12
+        property int lightSensordayNightMode: 1
+    }
+}
+EOF2
 
 mkdir -p "$TMP/import/HMIEVENTS"; cp "$M/hmievents.js" "$TMP/import/HMIEVENTS/"
 printf 'module HMIEVENTS\nHMIEVENTS 1.0 hmievents.js\n' > "$TMP/import/HMIEVENTS/qmldir"
@@ -847,20 +859,23 @@ Item {
 EOF2
 show "IoniqSplitPanel hd=2 advisor" 9
 
-# ---- AppSetup Q_Appsetting_TopBar_New.qml shared SLI + FAW bridge (#96) ----
+# ---- AppSetup Q_Appsetting_TopBar_New.qml shared SLI + FAW + HUD bridge (#96, #104) ----
 rm -rf "$TMP/app"; mkdir -p "$TMP/app" "$TMP/sli_share/qml_eco3.0/components/mainComponents" "$TMP/sli_run" "$TMP/sli_base"
 cat > "$TMP/app/AppSetting_Enum.js" <<'EOF2'
 .pragma library
 var E_DA_SPEED_LIMIT_ASSIST = 100;
 var E_DA_DAW_GAZE_ON_THE_ROAD_WARING = 2;
+var E_USM_SIG_CF_Hud_Brightness = 261;
 EOF2
 cat > "$TMP/sli_share/qml_eco3.0/components/mainComponents/Q_Appsetting_TopBar_New.qml" <<'EOF2'
 import QtQuick 2.0
+import Stock 1.0
 import AppSetting_Enum 1.0
 Item {
     id: rootTopBar
     width: 1920; height: 90
     property var fawBridge: ioniqFawBridge
+    property var hudBridge: ioniqHudBridge
 }
 EOF2
 cat > "$TMP/mock-mount" <<'EOF2'
@@ -874,17 +889,19 @@ IONIQAPP_BASE="$TMP/sli_base" IONIQAPP_RUNDIR="$TMP/sli_run" IONIQAPP_APPSETUP_S
 IONIQAPP_BASE="$TMP/sli_base" IONIQAPP_RUNDIR="$TMP/sli_run" IONIQAPP_APPSETUP_SHARE="$TMP/sli_share" \
     IONIQAPP_MOUNT_CMD="$TMP/mock-mount" IONIQAPP_UMOUNT_CMD=true IONIQAPP_MOUNTS_FILE="$TMP/sli_mounts" \
     IONIQAPP_MOCK=1 sh "$ROOT/backend/ioniq-sli.sh" stop >/dev/null 2>&1 || true
-printf '{"target":"disabled","mode":"off","fallback_off_on_3mode":true,"settle_ms":200,"max_retries":3,"retry_interval_ms":1500,"seq":0,"faw_off":true,"faw_seq":0}\n' > "$TMP/sli_cfg.json"
+printf '{"target":"disabled","mode":"off","fallback_off_on_3mode":true,"settle_ms":200,"max_retries":3,"retry_interval_ms":1500,"seq":0,"faw_off":true,"faw_seq":0,"hud_mode":"cluster","hud_offset":2,"hud_day":16,"hud_night":5,"hud_seq":0}\n' > "$TMP/sli_cfg.json"
 sed -e "s|file:///run/ioniqapp/sli.json|file://$TMP/sli_cfg.json|g" \
     -e 's|import AppSetting_Enum 1\.0|import "AppSetting_Enum.js" as AppSetting_Enum|' \
     "$TMP/sli_share/qml_eco3.0/components/mainComponents/Q_Appsetting_TopBar_New.qml" > "$TMP/app/TopBar.qml"
 cat > "$TMP/app/main.qml" <<'EOF2'
 import QtQuick 2.0
+import Stock 1.0
 Item {
     id: host
     width: 1920; height: 90
     function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
     property int writes: 0
+    property int hudWrites: 0
     property int step: 0
     property QtObject modelUsm: QtObject {
         property int usmSpeedLimit: -1
@@ -893,10 +910,16 @@ Item {
         // Real AppSetup starts with bool false and hidden item BEFORE CAN 0x02E7 arrives!
         property bool usmGazeOnTheRoadWarning: false
         property var listModelUsmDriveAssistDAW: [{ idx: 2, itemVisible: false, itemEnabled: false }]
+        property int usmDispCtrlBrightness: 10
+        property bool hudEquipped: true
         property bool ignOn: true
+        function _RUNTIME_MENU_VISIBLE(idx) { return idx === 261 ? hudEquipped : false }
         function isSettingTimerRunning() { return false }
         onUsmGazeOnTheRoadWarningChanged: {
             if (usmGazeOnTheRoadWarning === false) host.writes = host.writes + 1
+        }
+        onUsmDispCtrlBrightnessChanged: {
+            host.hudWrites = host.hudWrites + 1
         }
     }
     Loader { id: bar1; source: "TopBar.qml" }
@@ -912,23 +935,34 @@ Item {
                 modelUsm.usmGazeOnTheRoadWarning = true
             } else if (host.step === 3) {
                 check(modelUsm.usmGazeOnTheRoadWarning === false && host.writes === 1 && bar1.item.fawBridge.fsmState === "DONE_CONFIRMED", "FAW auto-disabled and confirmed once")
+                check(modelUsm.usmDispCtrlBrightness === 14, "HUD cluster mode applies lv(12)+offset(2)=14 on init")
+                // Driver turns cluster dimmer to 19 -> clamp(19+2)=20
+                AppSettingModel.modelDisplay.clusterIlluminationLv = 19
                 // Driver manually turns FAW back ON mid-drive -> bridge MUST NOT override
                 modelUsm.usmGazeOnTheRoadWarning = true
             } else if (host.step === 5) {
                 check(modelUsm.usmGazeOnTheRoadWarning === true && host.writes === 1, "Manual mid-drive re-enable is respected")
+                check(modelUsm.usmDispCtrlBrightness === 20, "HUD cluster mode clamps lv(19)+offset(2) to 20")
+                // Switch HUD config to daynight and trigger night mode (lightSensordayNightMode = 2 -> Night)
+                var x1 = new XMLHttpRequest(); x1.open("PUT", cfgFile, false); x1.send(cfgDayNight)
+                AppSettingModel.modelDisplay.lightSensordayNightMode = 2
                 // Ignition cycle 1 -> 0 -> 1 -> rearms and disables FAW again!
                 modelUsm.ignOn = false
                 modelUsm.ignOn = true
             } else if (host.step === 7) {
                 check(modelUsm.usmGazeOnTheRoadWarning === false && host.writes === 2 && bar1.item.fawBridge.fsmState === "DONE_CONFIRMED", "Ignition cycle rearms and disables FAW again")
+                check(modelUsm.usmDispCtrlBrightness === 5, "HUD daynight mode sets night level 5 when lightSensordayNightMode=2")
                 // Unequipped car check (starts hidden on init -> stays WAIT_FEEDBACK; CAN feedback arrives hidden -> DONE_SKIPPED with zero extra writes)
                 modelUsm.listModelUsmDriveAssistDAW = [{ idx: 2, itemVisible: false, itemEnabled: false }]
                 modelUsm.usmGazeOnTheRoadWarning = true
+                modelUsm.hudEquipped = false
+                AppSettingModel.modelDisplay.lightSensordayNightMode = 1
                 bar2.active = true
             } else if (host.step === 8) {
                 modelUsm.listModelUsmDriveAssistDAW = [{ idx: 2, itemVisible: false, itemEnabled: false }]
             } else if (host.step === 10) {
                 check(bar2.status === Loader.Ready && bar2.item.fawBridge.fsmState === "DONE_SKIPPED" && host.writes === 2, "Unequipped car skips with zero writes")
+                check(modelUsm.usmDispCtrlBrightness === 5, "HUD unequipped car skips brightness write")
                 modelUsm.listModelUsmDriveAssistDAW = [{ idx: 2, itemVisible: true, itemEnabled: true }]
             } else if (host.step === 12) {
                 // switched off in IONIQ Tools while the bridge waits to write
@@ -944,7 +978,7 @@ Item {
     }
 }
 EOF2
-sed -i.bak "s|cfgFile|\"file://$TMP/sli_cfg.json\"|; s|cfgOff|'{\"target\":\"disabled\",\"faw_off\":false,\"settle_ms\":200}'|" "$TMP/app/main.qml"
+sed -i.bak "s|cfgFile|\"file://$TMP/sli_cfg.json\"|g; s|cfgOff|'{\"target\":\"disabled\",\"faw_off\":false,\"hud_mode\":\"off\",\"settle_ms\":200}'|; s|cfgDayNight|'{\"target\":\"disabled\",\"faw_off\":true,\"hud_mode\":\"daynight\",\"hud_offset\":0,\"hud_day\":16,\"hud_night\":5,\"hud_seq\":1,\"settle_ms\":200}'|" "$TMP/app/main.qml"
 QML_XHR_ALLOW_FILE_WRITE=1; export QML_XHR_ALLOW_FILE_WRITE
-show "TopBar FAW USM bridge" 7
+show "TopBar FAW + HUD USM bridge" 11
 echo "qml-load.sh: ALL PASS ($QML)"

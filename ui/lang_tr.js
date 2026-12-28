@@ -863,5 +863,20 @@ var strings = {
     "2.4 GHz - only as a test": "2,4 GHz - yalnızca deneme için",
     "5 GHz - recommended": "5 GHz - önerilen",
     "Changing the car's hotspot...": "Aracın Wi-Fi ağı değiştiriliyor...",
-    "In Apple CarPlay, open Settings -> Appearance and select Automatic (iOS defaults to Always Dark and ignores car night-mode updates until set to Automatic).": "Apple CarPlay'de Ayarlar -> Görünüm menüsünü açıp Otomatik seçeneğini seçin (iOS varsayılan olarak Her Zaman Koyu kullanır ve Otomatik seçilmedikçe araç gece modu güncellemelerini yoksayar)."
+    "In Apple CarPlay, open Settings -> Appearance and select Automatic (iOS defaults to Always Dark and ignores car night-mode updates until set to Automatic).": "Apple CarPlay'de Ayarlar -> Görünüm menüsünü açıp Otomatik seçeneğini seçin (iOS varsayılan olarak Her Zaman Koyu kullanır ve Otomatik seçilmedikçe araç gece modu güncellemelerini yoksayar).",
+    "HUD Auto-Brightness": "Otomatik HUD Parlaklığı",
+    "Off - manual HUD brightness in vehicle settings": "Kapalı - araç ayarlarında manuel HUD parlaklığı",
+    "Follow Cluster (%1) - tracks cluster dimmer (1-20)": "Göstergeyi Takip Et (%1) - gösterge parlaklığını izler (1-20)",
+    "Day / Night - Day %1 / Night %2": "Gündüz / Gece - Gündüz %1 / Gece %2",
+    "Follow Cluster": "Göstergeyi Takip Et",
+    "Day / Night": "Gündüz / Gece",
+    "Offset": "Sapma",
+    "Day": "Gündüz",
+    "Night": "Gece",
+    "Updating HUD auto-brightness...": "Otomatik HUD parlaklığı güncelleniyor...",
+    "Automatically adjusts the Head-Up Display brightness (levels 1-20) to match either the instrument cluster illumination dimmer or Day / Night light sensor transitions.": "Head-Up Display parlaklığını (1-20 seviyeleri) gösterge aydınlatma ayarına veya Gündüz / Gece ışık sensörü geçişlerine göre otomatik ayarlar.",
+    "Leaves HUD brightness fully manual in the factory Vehicle -> Head-Up Display menu.": "HUD parlaklığını fabrika Araç -> Head-Up Display menüsünde tamamen manuel bırakır.",
+    "Mirrors the instrument cluster illumination level (1-20) plus your chosen offset (-5 to +5).": "Gösterge paneli aydınlatma seviyesini (1-20) ve seçtiğiniz sapmayı (-5 ila +5) uygular.",
+    "Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.": "Farlar veya tüneller gece modunu tetiklediğinde seçtiğiniz Gündüz (1-20) ve Gece (1-20) parlaklık seviyeleri arasında otomatik geçiş yapar.",
+    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Head-Up Display olmayan araçlarda güvenle atlanır. İlk etkinleştirmeden sonra yerel AppSetup köprüsünün açılışta yüklenmesi için bir kez yeniden başlatın."
 };

@@ -1488,8 +1488,8 @@ static char *patch_ringlist4g(char *src, const char *label) {
         "                isAnimationStarted = false\n",
         "                if(myList.currentIndex != AWModel.awListCurrentIndex && isAnimationStarted){\n"
         "                    AWModel.awListCurrentIndex = myList.currentIndex\n"
-        "                    myList.omChosen()\n"
         "                }\n"
+        "                if(isAnimationStarted) myList.omChosen()\n"
         "                isAnimationStarted = false\n"
         "                myList.currentIndex = Qt.binding(function(){return AWModel.awListCurrentIndex})\n",
         1,

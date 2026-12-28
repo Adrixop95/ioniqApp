@@ -2,6 +2,12 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.8.61 (2026-12-28)
+
+- Added **HUD Auto-Brightness** (`Off`, `Follow Cluster` with `-5..+5` offset, and `Day / Night` presets `1..20`) in `Vehicle & Controls` via the native `AppSetup` TopBar bridge and `0x0067` / `0x04AA` CAN fallback (safely skipped on HUD-less vehicles such as Inster) (#104).
+- Added **Car Hotspot Wi-Fi** channel selector (`Automatic`, `5 GHz narrow`, `2.4 GHz`) in `CarPlay & SSH` and included redacted phone Wi-Fi RSSI and radio diagnostics in exported bug reports (#105, addioCable#34).
+- Preserved the driver's selected split-screen card by `pluginName` when projection or media cards appear and disappear, including real-car swipe ordering where `onCurrentIndexChanged` updates `AWModel.awListCurrentIndex` mid-swipe (#106, #26).
+
 ## v2.8.60 (2026-12-28)
 
 - Fixed Forward Attention Warning (FAW) Auto-Disable and manual Test button in `ioniq-sli.sh` by always transmitting the idempotent `SetCANMicomRecv` OFF pulse (`0x00DB` on Inster / IONIQ 5 / Kona, `0x04C2` on IONIQ 6 / EV6) even when the `AppSetup` TopBar overlay is active, and running follow-up `boot_confirm` (+21 s) and `ign_confirm` (+16 s) pulses for slower-waking ADAS camera ECUs while preserving manual mid-drive re-enable (#96).

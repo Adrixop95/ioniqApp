@@ -187,6 +187,12 @@ You can customize **6 physical buttons** independently — leaving any button on
   - For newer EU cars that chime every time you go 1 km/h over a camera-read sign: automatically switches acoustic Speed Limit Warning (`SLW`) to silent visual **Speed Limit Info (`SLI`)** once each time you turn on the car, so you still see the speed-limit sign on the dash/HUD without the beeping! Tap **`Test`** while the car is in `READY` mode to see which mode (`Mute 2s` on 2024+ steering wheels, `OEM`, or `CAN`) works on your car.
 - **Forward Attention Warning — FAW on Ignition (`ON` / `OFF` + `Test`):**
   - For newer EU cars with the steering-column driver gaze camera (such as Hyundai Inster / 2024+ models): automatically disables **Forward Attention Warning** once each time you start the car via the head unit's native `AppSetup` Driver Attention setting (with automatic `0x00DB` / `0x04C2` CAN fallback before first reboot). Safely skipped on cars without an attention camera, and never overrides you if you re-enable it manually during a drive.
+- **HUD Auto-Brightness (`Off` / `Follow Cluster` / `Day / Night`):**
+  - Automatically adjusts Head-Up Display brightness (levels 1-20) via the head unit's native `AppSetup` display bridge (with `0x0067` / `0x04AA` CAN fallback for Day / Night):
+    - **`Off`:** Leaves HUD brightness fully manual in the factory **Vehicle -> Head-Up Display** menu.
+    - **`Follow Cluster`:** Tracks the instrument cluster illumination dimmer (1-20) plus your chosen offset (`-5` to `+5`), clamped to `1..20`.
+    - **`Day / Night`:** Automatically switches between your chosen **Day** (`1..20`) and **Night** (`1..20`) HUD brightness levels when headlights or tunnels trigger night mode.
+  - Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native `AppSetup` bridge loads at startup.
 
 ---
 

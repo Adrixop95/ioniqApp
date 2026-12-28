@@ -863,5 +863,20 @@ var strings = {
     "2.4 GHz - only as a test": "2,4 GHz - seulement pour un test",
     "5 GHz - recommended": "5 GHz - recommandé",
     "Changing the car's hotspot...": "Changement du Wi-Fi de la voiture...",
-    "In Apple CarPlay, open Settings -> Appearance and select Automatic (iOS defaults to Always Dark and ignores car night-mode updates until set to Automatic).": "Dans Apple CarPlay, ouvrez Réglages -> Apparence et sélectionnez Automatique (iOS choisit Toujours sombre par défaut et ignore le mode nuit du véhicule tant qu'Automatique n'est pas actif)."
+    "In Apple CarPlay, open Settings -> Appearance and select Automatic (iOS defaults to Always Dark and ignores car night-mode updates until set to Automatic).": "Dans Apple CarPlay, ouvrez Réglages -> Apparence et sélectionnez Automatique (iOS choisit Toujours sombre par défaut et ignore le mode nuit du véhicule tant qu'Automatique n'est pas actif).",
+    "HUD Auto-Brightness": "Luminosité auto du HUD",
+    "Off - manual HUD brightness in vehicle settings": "Désactivé - luminosité HUD manuelle dans les réglages véhicule",
+    "Follow Cluster (%1) - tracks cluster dimmer (1-20)": "Suivre le compteur (%1) - suit l'éclairage du compteur (1-20)",
+    "Day / Night - Day %1 / Night %2": "Jour / Nuit - Jour %1 / Nuit %2",
+    "Follow Cluster": "Suivre le compteur",
+    "Day / Night": "Jour / Nuit",
+    "Offset": "Décalage",
+    "Day": "Jour",
+    "Night": "Nuit",
+    "Updating HUD auto-brightness...": "Mise à jour de la luminosité auto du HUD...",
+    "Automatically adjusts the Head-Up Display brightness (levels 1-20) to match either the instrument cluster illumination dimmer or Day / Night light sensor transitions.": "Ajuste automatiquement la luminosité de l'affichage tête haute (niveaux 1-20) selon l'éclairage du compteur ou les transitions Jour / Nuit du capteur de luminosité.",
+    "Leaves HUD brightness fully manual in the factory Vehicle -> Head-Up Display menu.": "Laisse la luminosité du HUD entièrement manuelle dans le menu d'origine Véhicule -> Affichage tête haute.",
+    "Mirrors the instrument cluster illumination level (1-20) plus your chosen offset (-5 to +5).": "Suit le niveau d'éclairage du tableau de bord (1-20) plus votre décalage choisi (-5 à +5).",
+    "Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.": "Bascule automatiquement entre vos niveaux Jour (1-20) et Nuit (1-20) lorsque les phares ou les tunnels activent le mode nuit.",
+    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Ignoré en toute sécurité sur les véhicules sans affichage tête haute. Redémarrez une fois après la première activation pour charger le pont natif AppSetup au démarrage."
 };

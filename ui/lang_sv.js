@@ -863,5 +863,20 @@ var strings = {
     "2.4 GHz - only as a test": "2,4 GHz - bara som test",
     "5 GHz - recommended": "5 GHz - rekommenderas",
     "Changing the car's hotspot...": "Ändrar bilens wifi...",
-    "In Apple CarPlay, open Settings -> Appearance and select Automatic (iOS defaults to Always Dark and ignores car night-mode updates until set to Automatic).": "I Apple CarPlay öppnar du Inställningar -> Utseende och väljer Automatiskt (iOS använder Alltid mörkt som standard och ignorerar bilens nattläge tills Automatiskt är valt)."
+    "In Apple CarPlay, open Settings -> Appearance and select Automatic (iOS defaults to Always Dark and ignores car night-mode updates until set to Automatic).": "I Apple CarPlay öppnar du Inställningar -> Utseende och väljer Automatiskt (iOS använder Alltid mörkt som standard och ignorerar bilens nattläge tills Automatiskt är valt).",
+    "HUD Auto-Brightness": "Automatisk HUD-ljusstyrka",
+    "Off - manual HUD brightness in vehicle settings": "Av - manuell HUD-ljusstyrka i fordonsinställningarna",
+    "Follow Cluster (%1) - tracks cluster dimmer (1-20)": "Följ instrumentpanel (%1) - följer panelens dimmer (1-20)",
+    "Day / Night - Day %1 / Night %2": "Dag / Natt - Dag %1 / Natt %2",
+    "Follow Cluster": "Följ instrumentpanel",
+    "Day / Night": "Dag / Natt",
+    "Offset": "Justering",
+    "Day": "Dag",
+    "Night": "Natt",
+    "Updating HUD auto-brightness...": "Uppdaterar automatisk HUD-ljusstyrka...",
+    "Automatically adjusts the Head-Up Display brightness (levels 1-20) to match either the instrument cluster illumination dimmer or Day / Night light sensor transitions.": "Justerar Head-Up-displayens ljusstyrka (nivå 1-20) automatiskt efter instrumentpanelens belysning eller ljussensorns Dag / Natt-växling.",
+    "Leaves HUD brightness fully manual in the factory Vehicle -> Head-Up Display menu.": "Lämnar HUD-ljusstyrkan helt manuell i originalmenyn Fordon -> Head-Up Display.",
+    "Mirrors the instrument cluster illumination level (1-20) plus your chosen offset (-5 to +5).": "Följer instrumentpanelens belysningsnivå (1-20) plus vald justering (-5 till +5).",
+    "Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.": "Växlar automatiskt mellan valda Dag- (1-20) och Natt-nivåer (1-20) när strålkastare eller tunnlar aktiverar nattläge.",
+    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Hoppas säkert över i fordon utan Head-Up Display. Starta om en gång efter första aktiveringen så att AppSetups brygga laddas vid uppstart."
 };

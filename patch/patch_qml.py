@@ -1201,8 +1201,8 @@ def patch_ringlist4g(src, label):
         (
             "                if(myList.currentIndex != AWModel.awListCurrentIndex && isAnimationStarted){\n"
             "                    AWModel.awListCurrentIndex = myList.currentIndex\n"
-            "                    myList.omChosen()\n"
             "                }\n"
+            "                if(isAnimationStarted) myList.omChosen()\n"
             "                isAnimationStarted = false\n"
             "                myList.currentIndex = Qt.binding(function(){return AWModel.awListCurrentIndex})\n"
         ),

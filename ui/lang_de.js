@@ -863,5 +863,20 @@ var strings = {
     "2.4 GHz - only as a test": "2,4 GHz - nur zum Testen",
     "5 GHz - recommended": "5 GHz - empfohlen",
     "Changing the car's hotspot...": "Hotspot des Autos wird geändert...",
-    "In Apple CarPlay, open Settings -> Appearance and select Automatic (iOS defaults to Always Dark and ignores car night-mode updates until set to Automatic).": "Öffne in Apple CarPlay Einstellungen -> Erscheinungsbild und wähle Automatisch (iOS nutzt standardmäßig Immer dunkel und ignoriert Nachtmodus-Signale bis Automatisch aktiv ist)."
+    "In Apple CarPlay, open Settings -> Appearance and select Automatic (iOS defaults to Always Dark and ignores car night-mode updates until set to Automatic).": "Öffne in Apple CarPlay Einstellungen -> Erscheinungsbild und wähle Automatisch (iOS nutzt standardmäßig Immer dunkel und ignoriert Nachtmodus-Signale bis Automatisch aktiv ist).",
+    "HUD Auto-Brightness": "Automatische HUD-Helligkeit",
+    "Off - manual HUD brightness in vehicle settings": "Aus - manuelle HUD-Helligkeit in den Fahrzeugeinstellungen",
+    "Follow Cluster (%1) - tracks cluster dimmer (1-20)": "Tacho folgen (%1) - folgt der Instrumentenhelligkeit (1-20)",
+    "Day / Night - Day %1 / Night %2": "Tag / Nacht - Tag %1 / Nacht %2",
+    "Follow Cluster": "Tacho folgen",
+    "Day / Night": "Tag / Nacht",
+    "Offset": "Versatz",
+    "Day": "Tag",
+    "Night": "Nacht",
+    "Updating HUD auto-brightness...": "Automatische HUD-Helligkeit wird aktualisiert...",
+    "Automatically adjusts the Head-Up Display brightness (levels 1-20) to match either the instrument cluster illumination dimmer or Day / Night light sensor transitions.": "Passt die Helligkeit des Head-Up-Displays (Stufen 1-20) automatisch an die Instrumentenbeleuchtung oder den Tag-/Nacht-Lichtsensor an.",
+    "Leaves HUD brightness fully manual in the factory Vehicle -> Head-Up Display menu.": "Belässt die HUD-Helligkeit vollständig manuell im Werksmenü Fahrzeug -> Head-Up-Display.",
+    "Mirrors the instrument cluster illumination level (1-20) plus your chosen offset (-5 to +5).": "Übernimmt die Helligkeitsstufe der Instrumentenbeleuchtung (1-20) plus den gewählten Versatz (-5 bis +5).",
+    "Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.": "Wechselt automatisch zwischen gewählter Tag- (1-20) und Nacht-Helligkeit (1-20), sobald Scheinwerfer oder Tunnel den Nachtmodus auslösen.",
+    "Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.": "Wird bei Fahrzeugen ohne Head-Up-Display sicher übersprungen. Nach dem ersten Aktivieren einmal neu starten, damit die native AppSetup-Brücke beim Start geladen wird."
 };
