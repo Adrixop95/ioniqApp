@@ -363,6 +363,7 @@ var strings = {
     "Off — stock Split-Screen cards": "Vyp. — pôvodné karty rozdelenej obrazovky",
     "Off — trigger battery heating without setting a nav charger": "Vyp. — spustí ohrev batérie bez nabíjačky v navigácii",
     "Off|ev": "Vyp.",
+    "Stopped after several failed starts — switch on to try again": "Zastavené po viacerých neúspešných štartoch — zapnutím skúsite znova",
     "On Ignition": "Po zapnutí",
     "Open CarPlay": "Otvoriť CarPlay",
     "Opens %1": "Otvorí %1",

@@ -363,6 +363,7 @@ var strings = {
     "Off — stock Split-Screen cards": "Av — originalkort i delad skärm",
     "Off — trigger battery heating without setting a nav charger": "Av — starta batterivärmning utan laddare i navigationen",
     "Off|ev": "Av",
+    "Stopped after several failed starts — switch on to try again": "Stoppat efter flera misslyckade starter — slå på för att försöka igen",
     "On Ignition": "Vid tändning",
     "Open CarPlay": "Öppna CarPlay",
     "Opens %1": "Öppnar %1",
