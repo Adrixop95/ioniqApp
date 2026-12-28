@@ -699,6 +699,15 @@ rm -f "$STAGE/problems.tmp"
         echo ""
         rm -f "$STAGE/carinfo.tmp"
     fi
+    # What the frames behind "Drive data (beta)" say in this car, only when it is switched on. It ends after 3 s.
+    if [ -x "$RW_IQ/bin/ioniq-carinfo" ] && grep -q '^DRIVE_DATA=on' "$RW_IQ/settings.conf" 2>/dev/null; then
+        echo "-- drive data --"
+        _ddw=nofuel
+        [ "$(tr -d '\r\n ' 2>/dev/null < "$RW_IQ/vehicle_et")" = 0 ] && _ddw=fuel
+        IONIQAPP_BASE="$RW_IQ" "$RW_IQ/bin/ioniq-carinfo" drive-once "$_ddw" </dev/null 2>&1 | head -c 2048
+        cat /run/ioniqapp/drive-data 2>/dev/null
+        echo ""
+    fi
     for ad in "$RW_IQ"/addons/*/addon.conf; do
         [ -f "$ad" ] && echo "add-on: ${ad%/addon.conf}"
     done

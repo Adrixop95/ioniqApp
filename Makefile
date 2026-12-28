@@ -97,6 +97,7 @@ release: daemon termd qmlpatch autoheat carinfo avatar check-abi check-i18n icon
 	cp backend/ioniq-autoproj.sh $(STAGE)/bin/ioniq-autoproj.sh
 	cp backend/ioniq-evpanel.sh $(STAGE)/bin/ioniq-evpanel.sh
 	cp backend/ioniq-carinfo.sh $(STAGE)/bin/ioniq-carinfo.sh
+	cp backend/ioniq-drivedata.sh $(STAGE)/bin/ioniq-drivedata.sh
 	cp backend/udhcpc.script $(STAGE)/bin/udhcpc.script
 	cp systemd/ioniqapp-boot.sh $(STAGE)/bin/ioniqapp-boot.sh
 	chmod 755 $(STAGE)/bin/*

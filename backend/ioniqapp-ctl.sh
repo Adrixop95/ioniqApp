@@ -707,6 +707,13 @@ service_left_into() {
     eval "$1=\${_sl_svc:-null}"
 }
 
+# "6.49:PLN", with one of the currencies of the page (0 forks)
+fuel_price_ok() {
+    case "${1#*:}" in EUR|PLN|GBP|CZK|SEK|NOK|DKK|CHF|HUF|RON|TRY|USD) ;; *) return 1 ;; esac
+    case "${1%%:*}" in [0-9].[0-9][0-9]|[0-9][0-9].[0-9][0-9]|[0-9][0-9][0-9].[0-9][0-9]) return 0 ;; esac
+    return 1
+}
+
 # Single-pass settings.conf + cached AppHomeScreen args reader (0 forks in steady state)
 fast_read_settings_and_vehicle() {
     CUR_LANG=""
@@ -717,6 +724,8 @@ fast_read_settings_and_vehicle() {
     CUR_DET_BRAND="hyundai"
     CUR_SERVICE_KM="off"
     CUR_DRIVE_LOG="off"
+    CUR_DRIVE_DATA="false"
+    CUR_FUEL_PRICE=""
     if [ -r "$SETTINGS_FILE" ]; then
         while IFS='=' read -r _sk _sv || [ -n "${_sk:-}" ]; do
             strip_ws_var _sk
@@ -739,6 +748,12 @@ fast_read_settings_and_vehicle() {
                     ;;
                 DRIVE_LOG)
                     [ "$_sv" = on ] && CUR_DRIVE_LOG="on"
+                    ;;
+                DRIVE_DATA)
+                    [ "$_sv" = on ] && CUR_DRIVE_DATA="true"
+                    ;;
+                FUEL_PRICE)
+                    fuel_price_ok "$_sv" && CUR_FUEL_PRICE="$_sv"
                     ;;
                 BRAND)
                     case "$_sv" in auto|hyundai|kia|kia_blue) CUR_BRAND_MODE="$_sv" ;; *) CUR_BRAND_MODE="auto" ;; esac
@@ -1288,6 +1303,10 @@ build_tier12_status_json() {
         service_left_into fp_svc
     fi
 
+    dd_run=false; dd_fuel=false
+    pidfile_running "$RUN_IQ/drivedata.pid" "ioniq-carinfo" && dd_run=true
+    [ "$VEHICLE_EV:$VEHICLE_TYPE" = false:combustion ] && dd_fuel=true
+
     can_run=false; can_file=""; can_lines=0; can_size=0
     pidfile_running "$RUN_IQ/canlog.pid" "ioniq-canlog" && can_run=true
     if [ -r "$RUN_IQ/canlog.cur" ]; then
@@ -1363,7 +1382,7 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_max_min" "$pc_el" "$pc_max_s" \
         "$fb_en" "$fb_act" \
@@ -1379,6 +1398,7 @@ build_tier12_status_json() {
         "$sb_en" "$sb_bd" \
         "$ep_en" "$ep_bd" "$ep_sl" "$ep_hd" \
         "$fp_sl" "$fp_bd" "$fp_run" "$CUR_SERVICE_KM" "$fp_svc" "$CUR_DRIVE_LOG" \
+        "$CUR_DRIVE_DATA" "$dd_run" "$dd_fuel" "$CUR_FUEL_PRICE" \
         "$can_run" "$can_file" "$can_lines" "$can_size" "$radio_rec" "$radio_file" "$radio_size" \
         "$bl_preset" "$bl_mnt" "$bl_cache" "$bl_usb")
 }
@@ -3620,6 +3640,35 @@ cmd_drives_clear() {
     printf '{"ok":true,"message":"%s"}\n' "$(msg drives_cleared)"
 }
 
+# Drive data (beta): "ioniq-carinfo drive" runs only while this is on, on every kind of car
+cmd_drivedata_set() {
+    case "${IQ_EXTRA:-}" in
+        on) _m=$(msg drivedata_on) ;;
+        off) _m=$(msg drivedata_off) ;;
+        *)
+            printf '{"ok":false,"error":"invalid_mode","message":"%s"}\n' "$(msg drivedata_invalid)"
+            return
+            ;;
+    esac
+    save_setting DRIVE_DATA "$IQ_EXTRA" || { save_failed; return; }
+    _h_dd=$(helper_path ioniq-drivedata.sh)
+    [ -f "$_h_dd" ] && /bin/sh "$_h_dd" start >/dev/null 2>&1 || true
+    sync 2>/dev/null || true
+    log "drivedata: $IQ_EXTRA"
+    printf '{"ok":true,"drivedata":"%s","message":"%s"}\n' "$IQ_EXTRA" "$_m"
+}
+
+# Price of a litre with its currency, "6.49:PLN"; 0.00 = no cost shown. The reader looks at settings.conf by itself.
+cmd_drivedata_price() {
+    if ! fuel_price_ok "${IQ_EXTRA:-}"; then
+        printf '{"ok":false,"error":"invalid_price","message":"%s"}\n' "$(msg drivedata_price_invalid)"
+        return
+    fi
+    save_setting FUEL_PRICE "$IQ_EXTRA" || { save_failed; return; }
+    log "drivedata_price: $IQ_EXTRA"
+    printf '{"ok":true,"price":"%s","message":"%s"}\n' "$IQ_EXTRA" "$(msg drivedata_price_saved)"
+}
+
 cmd_popup_test() {
     _pop=$(helper_path ioniq-popup.sh)
     run_bg /bin/sh "$_pop" "IONIQ Control" "$(msg popup_test_body)" 5000
@@ -4630,6 +4679,8 @@ run_mock() {
         drives_list)       cmd_drives_list ;;
         drives_export)     cmd_drives_export ;;
         drives_clear)      cmd_drives_clear ;;
+        drivedata_set)     cmd_drivedata_set ;;
+        drivedata_price)   cmd_drivedata_price ;;
         popup_test)        cmd_popup_test ;;
         canlog_start)      cmd_canlog_start ;;
         canlog_stop)       cmd_canlog_stop ;;
@@ -6153,7 +6204,7 @@ cmd_system_reboot() {
 case "$ACTION" in
     carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_radio|carplay_dock|carplay_corners|carplay_theme|carplay_hotspot|carplay_scale|\
     confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|precond_max_min|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
-    modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|ota_enable|avatar_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero)
+    modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|ota_enable|avatar_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero|drivedata_*)
         can_save || { log "$ACTION: cannot write to $BASE"; save_failed; exit 0; } ;;
 esac
 
@@ -6242,6 +6293,8 @@ case "$ACTION" in
     drives_list)           cmd_drives_list ;;
     drives_export)         cmd_drives_export ;;
     drives_clear)          cmd_drives_clear ;;
+    drivedata_set)         cmd_drivedata_set ;;
+    drivedata_price)       cmd_drivedata_price ;;
     popup_test)            cmd_popup_test ;;
     canlog_start)          cmd_canlog_start ;;
     canlog_stop)           cmd_canlog_stop ;;

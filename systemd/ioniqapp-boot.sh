@@ -459,6 +459,8 @@ do_apply_vehicle() {
     [ -x "$BASE/bin/ioniq-carinfo.sh" ] && /bin/sh "$BASE/bin/ioniq-carinfo.sh" stop >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-evpanel.sh" ] && /bin/sh "$BASE/bin/ioniq-evpanel.sh" restart >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-carinfo.sh" ] && /bin/sh "$BASE/bin/ioniq-carinfo.sh" start >/dev/null 2>&1 || true
+    # Fuel is only read on petrol cars, so it has to look at the type again
+    [ -x "$BASE/bin/ioniq-drivedata.sh" ] && /bin/sh "$BASE/bin/ioniq-drivedata.sh" restart >/dev/null 2>&1 || true
     return 0
 }
 
@@ -774,6 +776,7 @@ do_start() {
     [ -x "$BASE/bin/ioniq-evpanel.sh" ] && /bin/sh "$BASE/bin/ioniq-evpanel.sh" restart >/dev/null 2>&1 || true
     # After ioniq-evpanel.sh, whose restart clears /tmp/ioniq_panel on every car
     [ -x "$BASE/bin/ioniq-carinfo.sh" ] && /bin/sh "$BASE/bin/ioniq-carinfo.sh" restart >/dev/null 2>&1 || true
+    [ -x "$BASE/bin/ioniq-drivedata.sh" ] && /bin/sh "$BASE/bin/ioniq-drivedata.sh" restart >/dev/null 2>&1 || true
     log_took "$_start_up" "start done, the launcher can go on"
     return 0
 }
@@ -814,6 +817,7 @@ do_stop() {
     [ -x "$BASE/bin/ioniq-autoproj.sh" ] && /bin/sh "$BASE/bin/ioniq-autoproj.sh" stop >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-carinfo.sh" ] && /bin/sh "$BASE/bin/ioniq-carinfo.sh" stop >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-evpanel.sh" ] && /bin/sh "$BASE/bin/ioniq-evpanel.sh" stop >/dev/null 2>&1 || true
+    [ -x "$BASE/bin/ioniq-drivedata.sh" ] && /bin/sh "$BASE/bin/ioniq-drivedata.sh" stop >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-fastboot.sh" ] && /bin/sh "$BASE/bin/ioniq-fastboot.sh" release >/dev/null 2>&1 || true
     unbind_all_home
     photo_layer unhook
