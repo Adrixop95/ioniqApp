@@ -435,6 +435,19 @@ for first in 10 25 12 ERR; do
 done
 connects case27; wait_case case27 '25\n25\n11\n1\n'		# and then the driver goes to the radio
 opened case27 ''
+# a second press while the first one waits: the last one counts, and there is one opening
+again() {  # name, screens, app of the first press, app of the second one
+    WAIT_N=3000 wait_case "$1" "$2" "$3" & first=$!
+    n=0; while [ ! -s "$TMP/$1/run/autoproj.wait" ] && [ $n -lt 50 ]; do sleep 0.1 2>/dev/null || sleep 1; n=$((n + 1)); done
+    one=$(cat "$TMP/$1/run/autoproj.wait"); printf '1\n' > "$TMP/$1/dbus/cp_en.later"
+    ( sleep 1; mv "$TMP/$1/dbus/cp_en.later" "$TMP/$1/dbus/cp_en" ) &
+    WAIT_N=3000 wait_case "$1" "$2" "$4"
+    wait "$first" || true
+    if kill -0 "$one" 2>/dev/null; then fail "$1: the first one still waits"; fi
+}
+mkdir -p "$TMP/case28"; printf '44.6 tunnel_start\n' > "$TMP/case28/iap2.state"
+again case28 '11\n' 111 110			# Android Auto was the wrong tile
+opened case28 'int32:304 int32:110 int32:41 int32:1 int32:0'
 # the car gives up while we wait: then it is our turn
 connects case22; am case22 110 "$now"
 ( sleep 1; back case22 "$now" ) & IONIQ_T=$!
