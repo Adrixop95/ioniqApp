@@ -110,6 +110,7 @@ Rectangle {
     property bool cpHudshimEnabled: true
     property string cpApSsid: "IONIQ6-CarPlay"
     property bool cpRebootPending: false
+    property bool cpWaitingAdapter: false
     property string cpEvSoc: ""
     property string cpWirelessMode: "both"
     property string cpModeArmed: ""     // a mode that leaves one kind of phone out waits for a second tap
@@ -748,6 +749,7 @@ Rectangle {
                 cpHudshimEnabled = (d.carplay.hudshim_enabled !== false);
                 cpApSsid = d.carplay.ap_ssid || "IONIQ6-CarPlay";
                 cpRebootPending = !!d.carplay.reboot_pending;
+                cpWaitingAdapter = !!d.carplay.waiting_adapter;
                 cpEvSoc = d.carplay.ev_soc || "";
                 cpWirelessMode = d.carplay.wireless_mode || "both";
                 cpEvPack = d.carplay.ev_pack || "auto";
@@ -2712,7 +2714,9 @@ Rectangle {
                                      ? tr("Starting CarPlay AP...")
                                      : (cpWiredboot
                                         ? tr("Wiredboot mode active — tap to resume Wireless CarPlay")
-                                        : tr("Paused — tap to resume AP & iap2bt without reboot")))
+                                        : (cpWaitingAdapter
+                                           ? tr("Waiting for 5 GHz USB Wi-Fi adapter — wired projection active")
+                                           : tr("Paused — tap to resume AP & iap2bt without reboot"))))
                             color: cpWiredboot ? cWarn : cTextSub
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: fs(22)
@@ -2799,10 +2803,12 @@ Rectangle {
                         }
                         Text {
                             text: cpStartStopped ? tr("Stopped after several failed starts — switch on to try again")
+                                  : (cpWaitingAdapter && cpAutostart && !cpShimLoaded)
+                                  ? tr("Waiting for 5 GHz USB Wi-Fi adapter — wired projection active")
                                   : cpShimLoaded
                                   ? tr("AAC audio shim loaded — switch CarPlay & Wi-Fi/SSH without reboot")
                                   : tr("Booted without AAC shim: enable and reboot once for wireless audio")
-                            color: cpShimLoaded && !cpStartStopped ? cTextSub : cWarn
+                            color: (cpShimLoaded || (cpWaitingAdapter && cpAutostart)) && !cpStartStopped ? cTextSub : cWarn
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: fs(21)
                             height: 32; verticalAlignment: Text.AlignVCenter

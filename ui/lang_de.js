@@ -735,6 +735,7 @@ var strings = {
     "Vehicle Type": "Fahrzeugtyp",
     "View": "Anzeige",
     "WPA3-only is unsupported on Gen5W. On iPhone enable 'Maximize Compatibility' in Personal Hotspot.": "Reines WPA3 wird auf Gen5W nicht unterstützt. Aktivieren Sie am iPhone „Kompatibilität maximieren“ unter Persönlicher Hotspot.",
+    "Waiting for 5 GHz USB Wi-Fi adapter — wired projection active": "Warte auf 5-GHz-USB-WLAN-Adapter — Kabel-Projektion aktiv",
     "Waiting for CAN data": "Warte auf CAN-Daten",
     "Wheel": "Lenkrad",
     "Wi-Fi Client": "WLAN-Client",

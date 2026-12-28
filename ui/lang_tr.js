@@ -735,6 +735,7 @@ var strings = {
     "Vehicle Type": "Araç Tipi",
     "View": "Görünüm",
     "WPA3-only is unsupported on Gen5W. On iPhone enable 'Maximize Compatibility' in Personal Hotspot.": "Yalnızca WPA3, Gen5W üzerinde desteklenmez. iPhone'da Kişisel Erişim Noktası altında 'Uyumluluğu En Üst Düzeye Çıkar' seçeneğini açın.",
+    "Waiting for 5 GHz USB Wi-Fi adapter — wired projection active": "5 GHz USB Wi-Fi adaptörü bekleniyor — kablolu yansıtma etkin",
     "Waiting for CAN data": "CAN verisi bekleniyor",
     "Wheel": "Direksiyon",
     "Wi-Fi Client": "Wi-Fi İstemcisi",

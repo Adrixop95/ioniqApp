@@ -4,6 +4,25 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.50] — 2026-12-28 — Clear USB Wi-Fi Adapter Status on No-Wi-Fi Cars (EV6, `addioCable#160`)
+
+- **No more false *"Reboot (required)"* warning on Kia EV6 / cars without built-in Wi-Fi (`addioCable#160`):**
+  - On cars without built-in Wi-Fi (such as `vbtd-63` Kia EV6) when no 5 GHz USB Wi-Fi adapter is plugged in yet, `addioCable` intentionally keeps wired projection stock until you plug in a USB Wi-Fi adapter.
+  - Previously, IONIQ / Kia Control permanently showed a yellow **Reboot (required)** button and *"Booted without AAC shim: enable and reboot once for wireless audio"* warning even though rebooting without an adapter could never clear it.
+  - IONIQ / Kia Control now detects when a USB Wi-Fi adapter is not plugged in yet (`waiting_adapter`), suppresses the false reboot prompt, and shows **"Waiting for 5 GHz USB Wi-Fi adapter — wired projection active"** across all 9 languages (`de, en, es, fr, it, pl, sk, sv, tr`).
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniqapp-ctl.sh`, `tests/no-wifi-adapter.sh`:
+  - Uses `SYS_NET=${IONIQ_SYS_CLASS_NET:-/sys/class/net}` in `first_wl()` / `first_wl_into()` and `$OM_IAP2_DIR` in `cmd_status()`, computes `cp_waiting_adapter=true` when `cp_installed=true`, `has_radio=false`, and either `has_wifi_hw=false` or `$OM_IAP2_DIR/usb-wifi` exists, suppresses `cp_reboot_pending` while `cp_waiting_adapter=true`, and exposes `"waiting_adapter": true|false` inside `/api/status`'s `"carplay"` object.
+  - Adds `tests/no-wifi-adapter.sh` verifying all 5 matrix cases (`no wlan0 + usb-wifi`, `no built-in Wi-Fi`, `wlan0 + shim=false`, `wlan0 + shim=true`, `built-in Broadcom + shim=false`).
+- `ui/IoniqControlApp.qml`, `ui/lang_*.js`:
+  - Adds `property bool cpWaitingAdapter: false` and displays `"Waiting for 5 GHz USB Wi-Fi adapter — wired projection active"` in all 9 languages (`773` UI texts, strict ES5 Qt 5.4 QML).
+</details>
+
+---
+
 ## [v2.8.49] — 2026-12-28 — Configurable Auto-Preconditioning Min SoC (`addioCable#140`), Storage Write Checks (`#90`), Boot-Trial Status (`#91`) & Call-List Redaction (`#92`)
 
 - **Configurable Auto-Preconditioning Minimum SoC (`15% / 17% / 20% / 25% / 30%`, `addioCable#140`):**
