@@ -32,7 +32,7 @@ jobs:
                 backend/ioniq-canlog.sh backend/ioniq-ota.sh backend/ioniq-popup.sh \
                 backend/ioniq-precond.sh backend/ioniq-rclimate.sh backend/ioniq-sli.sh backend/ioniq-autoheat.sh \
                 backend/ioniq-starkey.sh backend/ioniq-vehicle.sh \
-                backend/ioniq-autoproj.sh backend/ioniq-fastboot.sh backend/ioniq-evpanel.sh backend/ioniq-carinfo.sh \
+                backend/ioniq-autoproj.sh backend/ioniq-fastboot.sh backend/ioniq-evpanel.sh backend/ioniq-carinfo.sh backend/ioniq-drivedata.sh \
                 systemd/ioniqapp-boot.sh deploy/payload.sh
           bash -n install.sh uninstall.sh scripts/make-release.sh deploy/make_usb.sh deploy/install_ssh.sh
           sh tests/redact.sh
@@ -44,6 +44,7 @@ jobs:
           sh tests/brand-lang.sh
           sh tests/home-wait.sh
           sh tests/carinfo.sh
+          sh tests/drive-data.sh
           sh tests/drives.sh
           sh tests/evpanel.sh
           sh tests/starkey.sh
@@ -68,6 +69,7 @@ jobs:
           test -f "$TI/ioniqapp/bin/ioniq-autoheat.sh"
           test -f "$TI/ioniqapp/bin/ioniq-carinfo"
           test -f "$TI/ioniqapp/bin/ioniq-carinfo.sh"
+          test -f "$TI/ioniqapp/bin/ioniq-drivedata.sh"
           test -f "$TI/ioniqapp/bin/collect_logs.sh"
           grep -q . "$TI/ioniqapp/bin/version.txt"
           test ! -d "$TI/ioniqapp/qml"

@@ -614,6 +614,42 @@ static int read_http_request(int cfd, char *req, size_t req_cap,
     return 0;
 }
 
+/* The file of "ioniq-carinfo drive" (key=value lines) as {"ok":true,"age":seconds,"data":{...}}; age -1 = no file.
+ * Only plain numbers, and "cur" with three letters, go into the answer. */
+static void drive_data_json(char *out, size_t cap) {
+    const char *path = getenv("IONIQAPP_DRIVE_FILE");
+    char line[64], data[768] = "";
+    double age = -1, up = 0;
+    size_t len = 0;
+    FILE *f = fopen(path ? path : "/run/ioniqapp/drive-data", "r");
+    while (f && fgets(line, sizeof(line), f)) {
+        char *v = strchr(line, '='), *end;
+        if (!v || !strchr(v, '\n')) continue;
+        *v++ = '\0';
+        v[strcspn(v, "\n")] = '\0';
+        if (!line[0] || line[strspn(line, "abcdefghijklmnopqrstuvwxyz0123456789_")] || !v[0]) continue;
+        int text = strcmp(line, "cur") == 0;
+        if (text ? strlen(v) != 3 || strspn(v, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") != 3 : v[strspn(v, "-.0123456789")] != 0) continue;
+        double n = strtod(v, &end);
+        if (!text && *end) continue;
+        if (strcmp(line, "up") == 0) {
+            FILE *u = fopen("/proc/uptime", "r");
+            if (u && fscanf(u, "%lf", &up) == 1) age = up > n / 100 ? up - n / 100 : 0;
+            if (u) fclose(u);
+            continue;
+        }
+        int k = text ? snprintf(data + len, sizeof(data) - len, "%s\"%s\":\"%s\"", len ? "," : "", line, v)
+                     : snprintf(data + len, sizeof(data) - len, "%s\"%s\":%.2f", len ? "," : "", line, n);
+        if (k < 0 || (size_t)k >= sizeof(data) - len) {
+            data[len] = '\0';
+            break;
+        }
+        len += (size_t)k;
+    }
+    if (f) fclose(f);
+    snprintf(out, cap, "{\"ok\":true,\"age\":%.1f,\"data\":{%s}}", age, data);
+}
+
 /* How far the phone is, from iap2bt's milestones ("9.1 tunnel_start"): 0 = no phone, 1 = found, 2 = it gets the
  * Wi-Fi details, 3 = the session is on. A start that has not moved for 45 s is given up. */
 static int link_stage(void)
@@ -837,6 +873,17 @@ static void handle_client(int cfd) {
         return;
     }
 
+    if (strcmp(path, "/api/drive-data/live") == 0) {    /* zero-fork: the page asks every second */
+        if (!is_get) {
+            send_json(cfd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}");
+            return;
+        }
+        char dbuf[1024];
+        drive_data_json(dbuf, sizeof(dbuf));
+        send_json(cfd, 200, "OK", dbuf);
+        return;
+    }
+
     const char *action = NULL;
     int requires_post = 1;
     if (strcmp(path, "/api/status") == 0) {
@@ -1009,6 +1056,10 @@ static void handle_client(int cfd) {
         action = "drives_export";
     } else if (strcmp(path, "/api/drives/clear") == 0) {
         action = "drives_clear";
+    } else if (strcmp(path, "/api/drive-data/set") == 0) {
+        action = "drivedata_set";
+    } else if (strcmp(path, "/api/drive-data/price") == 0) {
+        action = "drivedata_price";
     } else if (strcmp(path, "/api/popup/test") == 0) {
         action = "popup_test";
     } else if (strcmp(path, "/api/canlog/start") == 0) {

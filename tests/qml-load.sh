@@ -565,6 +565,103 @@ Item {
 }
 EOF2
 show "Control, display scale" 6
+
+# ---- IONIQ Control, drive data (beta): off, on, what a car does not send, and a price that is saved or not ----
+cat > "$TMP/drive.py" <<'EOF2'
+import json, os, sys, threading, urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+dd = {"on": False, "running": False, "fuel": True, "price": "6.49:PLN"}; car = {"asked": 0, "full": False}
+FULL = {"ax": 4.9, "ay": -2.45, "axmax": 5.89, "axmin": -8.83, "aymax": 4.91, "t100": 5.6, "lh": 7.2, "l100": 6.4, "trip_l": 0.77, "trip_cost": 5, "cur": "PLN", "brakes": 1, "accels": 2}
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def answer(self, d):
+        b = json.dumps(d).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        if "/live" in self.path: car["asked"] += 1; return self.answer({"ok": True, "age": 0.4, "data": FULL if car["full"] else {}})
+        if "/asked" in self.path: return self.answer(car)
+        if "/full" in self.path: car["full"] = True
+        self.answer({"ok": True, "settings": {"lang": "en"}, "vehicle": {"ev": False}, "drivedata": dd})
+    def do_POST(self):
+        b = urllib.parse.unquote_plus(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())[6:]
+        if "/set" in self.path: dd["on"] = b == "on"
+        elif b.startswith("7"): return self.answer({"ok": False, "message": "disk full"})
+        else: dd["price"] = b
+        self.answer({"ok": True, "message": "saved"})
+s = ThreadingHTTPServer(("127.0.0.1", 0), H)
+with open(sys.argv[1] + ".new", "w") as f: f.write(str(s.server_port))
+os.rename(sys.argv[1] + ".new", sys.argv[1])
+threading.Timer(60, lambda: os._exit(0)).start()
+s.serve_forever()
+EOF2
+python3 "$TMP/drive.py" "$TMP/drive.port" & drive=$!
+trap 'kill "$server" "$drive" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+n=0; while [ ! -s "$TMP/drive.port" ] && [ "$n" -lt 20 ]; do sleep 1; n=$((n + 1)); done
+sed "s|127\.0\.0\.1:8787|127.0.0.1:$(cat "$TMP/drive.port")|g" "$UI/IoniqControlApp.qml" > "$TMP/app/IoniqControlApp.qml"
+sed "s|PORT|$(cat "$TMP/drive.port")|" > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+Item {
+    width: 1920; height: 720
+    property var a: app.item
+    property int step: 0
+    property int asked: -1
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    function count(it, text) {  // shown items with this text
+        var n = 0
+        for (var i = 0; i < it.children.length; i++) {
+            var c = it.children[i]
+            if (c.visible) n += (c.text === text ? 1 : 0) + count(c, text)
+        }
+        return n
+    }
+    function get(path) {
+        var x = new XMLHttpRequest(); x.open("GET", "http://127.0.0.1:PORT" + path)
+        x.onreadystatechange = function() { if (x.readyState === 4) asked = JSON.parse(x.responseText).asked === undefined ? asked : JSON.parse(x.responseText).asked }
+        x.send()
+    }
+    Loader { id: app; source: "IoniqControlApp.qml" }
+    Timer {
+        interval: 1300; repeat: true; running: true
+        onTriggered: {
+            step = step + 1
+            if (step === 1) {
+                a.currentTab = 2
+                check(count(a, "Off — acceleration, 0–100 km/h and fuel use") === 1, "the row, off")
+                a.openDriveData()
+            } else if (step === 2) {
+                check(count(a, "Nothing is read or calculated.") === 1 && count(a, "0–100 km/h") === 1 && !count(a, "Drive history"), "the page, off")
+                get("/asked")
+            } else if (step === 3) {
+                check(asked === 0, "nothing is asked while it is off: " + asked)
+                a.runAction("", "/api/drive-data/set", "extra=on")
+            } else if (step === 5) {
+                check(a.ddOn && a.ddFresh && count(a, "--") === 8 && count(a, "The car is sending data.") === 1, "on, no values yet")
+                a.ddCount = 20
+                check(count(a, "Not available in this car") === 8, "a car that sends none of it")
+                get("/full")
+            } else if (step === 7) {
+                check(!count(a, "Not available in this car") && count(a, "5.6") === 1 && count(a, "0.60") === 1 && count(a, "0.90") === 1 && count(a, "6.4") === 1 && count(a, "5.00") === 1 && count(a, "PLN") === 2, "the values")
+                check(count(a, "Hard: 2") === 1 && count(a, "Hard: 1") === 1 && count(a, "--") === 1, "counts, and no 80-120 yet")
+                a.ddFuel = false
+                check(count(a, "Not available in this car") === 3 && !count(a, "Save") && !count(a, "Fuel price per litre: tap a digit to change it"), "an electric car: no fuel")
+                a.ddFuel = true
+                check(a.ddDigits.join("") === "00649" && !count(a, "Save"), "the stored price")
+                a.ddTapDigit(2); check(count(a, "Save") === 1, "changed"); a.ddSavePrice()
+            } else if (step === 8) {
+                check(a.toastIsError && a.ddPriceEdited && a.ddDigits.join("") === "00749", "not saved: it stays and says so")
+                a.ddTapDigit(2); a.ddSavePrice()
+            } else if (step === 9) {
+                check(!a.toastIsError && !a.ddPriceEdited && a.ddDigits.join("") === "00849", "saved")
+                a.currentTab = 3; check(!a.ddOpen, "another tab closes it")
+                Qt.quit()
+            }
+        }
+    }
+}
+EOF2
+show "Control, drive data" 13
+kill "$drive" 2>/dev/null || true
+trap 'kill "$server" 2>/dev/null || true; rm -rf "$TMP"' EXIT
 grep -q '^/api/autoheat/set extra=drv_t1=12,' "$TMP/posts" || fail "a temperature changed just before the page closed is lost"
 grep -q '^/api/rclimate/set extra=min_min=7,' "$TMP/posts" || fail "a time changed just before the page closed is lost"
 [ "$(grep -c autoheat "$TMP/posts")" = 2 ] || fail "temperatures saved more than once"

@@ -83,6 +83,7 @@ Rectangle {
     onCurrentTabChanged: {
         helpTopic = "";
         drivesOpen = false;
+        ddOpen = false;
         if (ahThreshDirty) flushAhThresholds(null);
         if (rcDurDirty) flushRcDuration(null);
     }
@@ -257,6 +258,19 @@ Rectangle {
     property bool drivesShown: drivesOpen && !evFeatures
     property var driveRows: []          // from /api/drives/list, newest first
     property string drivesState: ""     // "loading" | "error" | ""
+    // Drive data (beta). ddKnown stays false with an older backend, which hides the row
+    property bool ddKnown: false
+    property bool ddOn: false
+    property bool ddFuel: false         // a petrol car, the only kind with a known fuel signal
+    property bool ddOpen: false
+    property var ddLive: ({})           // the values; one that is not known is missing
+    property bool ddFresh: false        // the car sends right now
+    property int ddCount: 0             // answers with fresh values since the page was opened
+    property bool ddAsked: false
+    property var ddDigits: [0, 0, 0, 0, 0]      // price of a litre: 006.49
+    property string ddCur: ""
+    property bool ddPriceEdited: false
+    property var ddCurs: ["EUR", "PLN", "GBP", "CZK", "SEK", "NOK", "DKK", "CHF", "HUF", "RON", "TRY", "USD"]
     property bool canLogRunning: false
     property string canLogFile: ""
     property int canLogLines: 0
@@ -768,6 +782,12 @@ Rectangle {
                 drivesRecord = d.fuelpanel.drives === "on";
                 serviceLeft = (typeof d.fuelpanel.svc === "number") ? d.fuelpanel.svc : null;
             }
+            if (d.drivedata) {
+                ddKnown = true;
+                ddOn = !!d.drivedata.on;
+                ddFuel = !!d.drivedata.fuel;
+                if (!ddPriceEdited) setDdPrice(d.drivedata.price || "");
+            }
             if (d.canlog) {
                 canLogRunning = !!d.canlog.running;
                 canLogFile = d.canlog.file || "";
@@ -1196,6 +1216,85 @@ Rectangle {
             }
         });
     }
+
+    // "6.49:PLN"
+    function setDdPrice(text) {
+        var m = /^(\d{1,3})\.(\d\d):([A-Z]{3})$/.exec(text), n = m ? ("00" + m[1]).slice(-3) + m[2] : "00000", l = [];
+        for (var i = 0; i < 5; i++) l.push(parseInt(n.charAt(i), 10));
+        ddDigits = l;
+        ddCur = m ? m[3] : appLang === "pl" ? "PLN" : appLang === "sv" ? "SEK" : appLang === "tr" ? "TRY" : "EUR";
+    }
+
+    function ddTapDigit(i) {
+        var l = ddDigits.slice(0);
+        l[i] = (l[i] + 1) % 10;
+        ddDigits = l;
+        ddPriceEdited = true;
+    }
+
+    function ddTapCur() {
+        ddCur = ddCurs[(ddCurs.indexOf(ddCur) + 1) % ddCurs.length];
+        ddPriceEdited = true;
+    }
+
+    // Not saved: the digits stay as they are, and so does the button
+    function ddSavePrice() {
+        var v = parseInt(ddDigits.slice(0, 3).join(""), 10) + "." + ddDigits.slice(3).join("") + ":" + ddCur;
+        runAction(tr("Saving..."), "/api/drive-data/price", "extra=" + v, function(err, d) {
+            if (!err && d && d.ok) ddPriceEdited = false;
+        });
+    }
+
+    function openDriveData() {
+        helpTopic = "";
+        ddLive = ({});
+        ddFresh = false;
+        ddCount = 0;
+        ddPriceEdited = false;
+        ddOpen = true;
+        refreshStatus();
+    }
+
+    function fetchDriveData() {
+        if (ddAsked) return;
+        ddAsked = true;
+        apiRequest("GET", "/api/drive-data/live", null, function(err, d) {
+            ddAsked = false;
+            var ok = !err && d && d.ok && d.data;
+            ddFresh = !!ok && ddOn && d.age >= 0 && d.age <= 5;
+            ddLive = ok && ddOn ? d.data : ({});
+            if (ddFresh) ddCount += 1;
+        }, "", 5000);
+    }
+
+    // What a tile shows: the value, "--" while it can still come, or that this car does not send it
+    function ddValue(key, dec) {
+        var v = ddLive[key];
+        return typeof v === "number" ? v.toFixed(dec) : "--";
+    }
+    function ddG(key) {
+        var v = ddLive[key];
+        return typeof v === "number" ? Math.abs(v / 9.81).toFixed(2) : "--";
+    }
+    property bool ddNoMotion: ddCount >= 15 && ddLive.brakes === undefined
+    property bool ddNoFuel: !ddFuel || (ddCount >= 15 && ddLive.trip_l === undefined)
+    property var ddTiles: [
+        { k: "0–100 km/h", v: ddValue("t100", 1), u: "s", no: ddNoMotion },
+        { k: "80–120 km/h", v: ddValue("t80120", 1), u: "s", no: ddNoMotion },
+        { k: tr("Acceleration, peak"), v: ddG("axmax"), u: "g", no: ddNoMotion, n: ddLive.accels },
+        { k: tr("Braking, peak"), v: ddG("axmin"), u: "g", no: ddNoMotion, n: ddLive.brakes },
+        { k: tr("Cornering, peak"), v: ddG("aymax"), u: "g", no: ddNoMotion },
+        { k: tr("Fuel now"), v: ddValue(ddLive.l100 !== undefined ? "l100" : "lh", 1), u: ddLive.l100 !== undefined ? "L/100 km" : "L/h", no: ddNoFuel },
+        { k: tr("Fuel, this drive"), v: ddValue("trip_l", 2), u: "L", no: ddNoFuel },
+        { k: tr("Fuel cost, this drive"), v: ddValue("trip_cost", 2), u: ddLive.cur || "", no: ddNoFuel }
+    ]
+
+    Timer {
+        interval: 1000; repeat: true; triggeredOnStart: true
+        running: ddOpen && ddOn && backendOnline && appRoot.visible && !(typeof AppHomeModel !== "undefined" && AppHomeModel.isAtOtherApp)
+        onTriggered: fetchDriveData()
+    }
+    onDdOnChanged: if (!ddOn) { ddLive = ({}); ddFresh = false; ddCount = 0; }
 
     function openDrives() {
         helpTopic = "";
@@ -2225,6 +2324,16 @@ Rectangle {
                     { name: tr("Compass") + " / " + tr("Clock"), desc: tr("Chooses the card that shows the panel. Turn that card on in the car's Split Screen settings and reboot once after switching.") }
                 ],
                 note: ""
+            };
+        }
+        if (key === "drivedata") {
+            return {
+                title: tr("Drive data (beta)"),
+                summary: tr("Shows acceleration, 0–100 and 80–120 km/h times and, on petrol cars, fuel use. It only reads what the car already sends."),
+                options: [
+                    { name: tr("Off"), desc: tr("Nothing is read or calculated.") }
+                ],
+                note: tr("Decoded from the car's CAN data and checked on one recording of a drive in an Inster. Not yet confirmed on other cars.")
             };
         }
         if (key === "service") {
@@ -6308,7 +6417,7 @@ Rectangle {
         // TAB 2: VEHICLE & CONTROLS (Pre-conditioning, Star Buttons, SLI, Status Bar)
         // =====================================================================
         Item {
-            visible: appRoot.currentTab === 2 && !drivesShown
+            visible: appRoot.currentTab === 2 && !drivesShown && !ddOpen
             anchors.fill: parent
 
             Flickable {
@@ -7830,6 +7939,71 @@ Rectangle {
                         }
                     }
 
+                    // Row 5d: drive data (beta), on every kind of car
+                    Rectangle {
+                        visible: ddKnown
+                        width: parent.width; height: 112
+                        color: appRoot.helpTopic === "drivedata" ? cRailActiveBg : (ddHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "drivedata"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: ddHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("drivedata") }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: ddShowBtn.left; anchors.rightMargin: 16
+                            spacing: 4
+
+                            Text {
+                                text: tr("Drive data (beta)")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 30
+                                elide: Text.ElideRight
+                                width: parent.width
+                                height: 40; verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                text: ddOn ? tr("On — acceleration, 0–100 km/h and fuel use") : tr("Off — acceleration, 0–100 km/h and fuel use")
+                                color: ddOn ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                elide: Text.ElideRight
+                                width: parent.width
+                                height: 32; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                            }
+                        }
+
+                        Rectangle {
+                            id: ddShowBtn
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 160; height: 56; radius: 12
+                            color: ddShowMa.pressed ? cBtnPressed : cBtnBg
+                            border.color: cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: tr("Show")
+                                color: cText
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(21)
+                                width: parent.width - 14; height: parent.height
+                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                            }
+                            MouseArea { id: ddShowMa; anchors.fill: parent; onClicked: { playBeep(); openDriveData(); } }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
                     // Row 6: EU UNECE Speed Limit Info on Ignition (SLI)
                     Rectangle {
                         width: parent.width; height: 112
@@ -8512,7 +8686,7 @@ Rectangle {
         // TAB 2b: DRIVE HISTORY (petrol, diesel & hybrid, opened from the Vehicle tab)
         // =====================================================================
         Item {
-            visible: appRoot.currentTab === 2 && drivesShown
+            visible: appRoot.currentTab === 2 && drivesShown && !ddOpen
             anchors.fill: parent
 
             ListView {
@@ -8765,6 +8939,285 @@ Rectangle {
                         MouseArea {
                             id: drExpMa; anchors.fill: parent
                             onClicked: { playBeep(); runAction(tr("Exporting to USB..."), "/api/drives/export", ""); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
+        // TAB 2c: DRIVE DATA (beta, opened from the Vehicle tab)
+        // =====================================================================
+        Item {
+            visible: appRoot.currentTab === 2 && ddOpen
+            anchors.fill: parent
+
+            // G meter: the dot goes up when the car speeds up, down when it brakes, and to the side it turns to
+            Item {
+                id: ddMeter
+                x: 36; y: 70; width: 380; height: 380
+                property bool live: ddFresh && typeof ddLive.ax === "number" && typeof ddLive.ay === "number"
+                property real gx: live ? -ddLive.ay / 9.81 : 0
+                property real gy: live ? -ddLive.ax / 9.81 : 0
+                property real over: Math.max(1, Math.sqrt(gx * gx + gy * gy))   // the edge is 1 g
+
+                Rectangle { anchors.fill: parent; radius: width / 2; color: cCardBg; border.color: cDividerStrong; border.width: 2 }
+                Rectangle { anchors.centerIn: parent; width: parent.width / 2; height: width; radius: width / 2; color: "transparent"; border.color: cDivider; border.width: 2 }
+                Rectangle { anchors.centerIn: parent; width: parent.width - 4; height: 1; color: cDivider }
+                Rectangle { anchors.centerIn: parent; width: 1; height: parent.height - 4; color: cDivider }
+                Text { x: parent.width * 0.75 + 6; y: parent.height / 2; text: "0.5"; color: cTextSub; font.family: "HKMC_FONT_R"; font.pixelSize: 18 }
+                Text { x: parent.width - 24; y: parent.height / 2; text: "1"; color: cTextSub; font.family: "HKMC_FONT_R"; font.pixelSize: 18 }
+                Rectangle {
+                    visible: ddMeter.live
+                    width: 40; height: 40; radius: 20
+                    color: cAccent
+                    x: parent.width / 2 * (1 + ddMeter.gx / ddMeter.over) - 20
+                    y: parent.height / 2 * (1 + ddMeter.gy / ddMeter.over) - 20
+                    Behavior on x { NumberAnimation { duration: 300 } }
+                    Behavior on y { NumberAnimation { duration: 300 } }
+                }
+            }
+            Text {
+                x: 36; y: 28; width: 380; height: 36
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                text: tr("Acceleration"); color: cTextSub
+                font.family: "HKMC_FONT_R"; font.pixelSize: fs(22); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
+            }
+            Text {
+                x: 36; y: 456; width: 380; height: 36
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                text: tr("Braking"); color: cTextSub
+                font.family: "HKMC_FONT_R"; font.pixelSize: fs(22); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
+            }
+
+            Grid {
+                x: 446; y: 22; columns: 2; spacing: 12
+
+                Repeater {
+                    model: 8
+                    Rectangle {
+                        property var t: ddTiles[index]
+                        width: 232; height: 115; radius: 14
+                        color: cCardBg
+                        border.color: cDividerStrong; border.width: 1
+                        Text {
+                            x: 16; y: 8; width: parent.width - 32; height: 28
+                            text: parent.t.k; color: cTextSub
+                            font.family: "HKMC_FONT_R"; font.pixelSize: fs(20)
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; elide: Text.ElideRight
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        Text {
+                            id: ddVal
+                            visible: !parent.t.no
+                            x: 16; y: 36; height: 48; verticalAlignment: Text.AlignVCenter
+                            text: parent.t.v; color: cTextStrong
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 42
+                        }
+                        Text {
+                            visible: ddVal.visible && parent.t.v !== "--"
+                            anchors.left: ddVal.right; anchors.leftMargin: 8; anchors.baseline: ddVal.baseline
+                            text: parent.t.u; color: cTextSub
+                            font.family: "HKMC_FONT_R"; font.pixelSize: 21
+                        }
+                        Text {
+                            visible: !parent.t.no && typeof parent.t.n === "number"
+                            x: 16; y: 83; width: parent.width - 32; height: 24
+                            text: tr("Hard: %1", parent.t.n); color: cTextSub
+                            font.family: "HKMC_FONT_R"; font.pixelSize: 18
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        Text {
+                            visible: !!parent.t.no
+                            x: 16; y: 38; width: parent.width - 32; height: 68
+                            text: tr("Not available in this car"); color: cTextSub
+                            font.family: "HKMC_FONT_R"; font.pixelSize: fs(20)
+                            wrapMode: Text.WordWrap; verticalAlignment: Text.AlignVCenter
+                            fontSizeMode: Text.Fit; minimumPixelSize: 16
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                x: 950; y: 0; width: 1; height: parent.height
+                color: cDivider
+            }
+
+            Item {
+                x: 951; y: 0; width: 589; height: parent.height
+
+                Column {
+                    anchors.top: parent.top; anchors.topMargin: 14
+                    anchors.left: parent.left; anchors.leftMargin: 32
+                    anchors.right: parent.right; anchors.rightMargin: 32
+                    spacing: 12
+
+                    Item {
+                        width: parent.width; height: 52
+
+                        Text {
+                            anchors.left: parent.left
+                            anchors.right: ddBackBtn.left; anchors.rightMargin: 12
+                            height: parent.height; verticalAlignment: Text.AlignVCenter
+                            text: tr("Drive data (beta)")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_B"
+                            font.pixelSize: fs(26)
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 20
+                            elide: Text.ElideRight
+                        }
+                        Rectangle {
+                            id: ddBackBtn
+                            anchors.right: parent.right
+                            width: 160; height: 52; radius: 12
+                            color: ddBackMa.pressed ? cBtnPressed : cBtnBg
+                            border.color: ddBackMa.pressed ? cAccent : cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: "‹  " + tr("Back")
+                                color: ddBackMa.pressed ? cAccent : cText
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(22)
+                                width: parent.width - 16; height: parent.height
+                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 18
+                            }
+                            MouseArea { id: ddBackMa; anchors.fill: parent; onClicked: { playBeep(); ddOpen = false; } }
+                        }
+                    }
+
+                    Rectangle {
+                        width: parent.width; height: 64; radius: 14
+                        color: ddSwMa.pressed ? cBtnPressed : cCardBg
+                        border.color: cDividerStrong
+                        border.width: 1
+
+                        Text {
+                            anchors.left: parent.left; anchors.leftMargin: 18
+                            anchors.right: ddSwitch.left; anchors.rightMargin: 12
+                            height: parent.height; verticalAlignment: Text.AlignVCenter
+                            text: tr("Read drive data")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: fs(24)
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 18
+                            elide: Text.ElideRight
+                        }
+                        Rectangle {
+                            id: ddSwitch
+                            anchors.right: parent.right; anchors.rightMargin: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 92; height: 44; radius: 22
+                            color: ddOn ? cAccent : cSwitchOff
+                            Rectangle {
+                                width: 34; height: 34; radius: 17
+                                y: 5
+                                x: ddOn ? 53 : 5
+                                color: "#FFFFFF"
+                                Behavior on x { NumberAnimation { duration: 150 } }
+                            }
+                        }
+                        MouseArea {
+                            id: ddSwMa; anchors.fill: parent
+                            onClicked: {
+                                playBeep();
+                                runAction(tr("Drive data (beta)") + "...", "/api/drive-data/set", "extra=" + (ddOn ? "off" : "on"));
+                            }
+                        }
+                    }
+
+                    Text {
+                        width: parent.width
+                        text: !ddOn ? tr("Nothing is read or calculated.") : ddFresh ? tr("The car is sending data.") : tr("Waiting for CAN data")
+                        color: ddOn && !ddFresh ? cWarn : cText
+                        font.family: "HKMC_FONT_R"
+                        font.pixelSize: fs(20)
+                        wrapMode: Text.WordWrap
+                    }
+                    Text {
+                        width: parent.width
+                        text: tr("Decoded from the car's CAN data and checked on one recording of a drive in an Inster. Not yet confirmed on other cars.")
+                        color: cText
+                        font.family: "HKMC_FONT_R"
+                        font.pixelSize: fs(19)
+                        wrapMode: Text.WordWrap
+                    }
+                    Text {
+                        visible: ddFuel
+                        width: parent.width
+                        text: tr("Fuel is an estimate. The peaks and times are those of this drive.")
+                        color: cTextSub
+                        font.family: "HKMC_FONT_R"
+                        font.pixelSize: fs(19)
+                        wrapMode: Text.WordWrap
+                    }
+                    Rectangle {
+                        visible: ddFuel
+                        width: parent.width; height: 146; radius: 14
+                        color: cCardBg
+                        border.color: ddPriceEdited ? cWarn : cDividerStrong
+                        border.width: 1
+
+                        Text {
+                            x: 18; y: 8; width: parent.width - 36; height: 30
+                            text: tr("Fuel price per litre: tap a digit to change it")
+                            color: cTextSub
+                            font.family: "HKMC_FONT_R"; font.pixelSize: fs(20)
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; elide: Text.ElideRight
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        Row {
+                            x: 18; y: 48; spacing: 6
+
+                            Repeater {
+                                model: 5
+                                Item {
+                                    width: index === 3 ? 66 : 54; height: 80
+                                    Text {
+                                        visible: index === 3
+                                        x: 0; y: 34; text: "."; color: cTextStrong
+                                        font.family: "HKMC_FONT_B"; font.pixelSize: 34
+                                    }
+                                    Rectangle {
+                                        anchors.right: parent.right
+                                        width: 54; height: 80; radius: 10
+                                        color: ddDigMa.pressed ? cBtnPressed : cBtnBg
+                                        border.color: cBtnBorder; border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "" + ddDigits[index]; color: cTextStrong
+                                            font.family: "HKMC_FONT_B"; font.pixelSize: 34
+                                        }
+                                        MouseArea { id: ddDigMa; anchors.fill: parent; onClicked: { playBeep(); ddTapDigit(index); } }
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                width: 78; height: 80; radius: 10
+                                color: ddCurMa.pressed ? cBtnPressed : cBtnBg
+                                border.color: cBtnBorder; border.width: 1
+                                Text { anchors.centerIn: parent; text: ddCur; color: cText; font.family: "HKMC_FONT_R"; font.pixelSize: 24 }
+                                MouseArea { id: ddCurMa; anchors.fill: parent; onClicked: { playBeep(); ddTapCur(); } }
+                            }
+                            Rectangle {
+                                visible: ddPriceEdited
+                                width: 100; height: 80; radius: 10
+                                color: ddSaveMa.pressed ? cAccentPressed : cAccent
+                                Text {
+                                    anchors.centerIn: parent; text: tr("Save"); color: "#FFFFFF"
+                                    font.family: "HKMC_FONT_B"; font.pixelSize: fs(22)
+                                    width: parent.width - 12; height: parent.height
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15
+                                }
+                                MouseArea { id: ddSaveMa; anchors.fill: parent; onClicked: { playBeep(); ddSavePrice(); } }
+                            }
                         }
                     }
                 }
