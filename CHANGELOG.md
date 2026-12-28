@@ -9,6 +9,7 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 - **CarPlay / Android Auto presses during cold boot or reversing are no longer lost (`#85`):**
   - Pressing ★ (mapped to CarPlay / Android Auto) or the Status Bar CarPlay button right after starting the car — while the wireless bridge is still coming up or already queueing dials — now remembers your press and opens CarPlay / Android Auto automatically as soon as your phone connects, instead of showing a premature *"No phone connected"* message.
   - Pressing CarPlay while on the startup disclaimer screen or while reversing (rear/surround camera active) waits patiently until the disclaimer or camera closes, then opens CarPlay / Android Auto cleanly without ever covering the camera or disclaimer.
+  - If you press again from another screen or tap the other projection tile (e.g. CarPlay after tapping Android Auto by mistake), the latest press cleanly takes over with a fresh wait window.
   - If you intentionally switch to another app (like Radio or Navigation) after leaving Reverse, IONIQ Tools respects your choice and stays out of the way.
 
 <details>
@@ -17,7 +18,8 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 - `backend/ioniqapp-ctl.sh`, `backend/ioniq-autoproj.sh`, `tests/autoproj.sh`, `tests/home-wait.sh` (`PR #85`):
   - Deduplicates `bridge_starting()` (`$IAP2_RUN/bootrun.pid` liveness check) between `cmd_status()` and `cmd_carplay_front()`. When `127.0.0.1:7099/connect` returns `BUSY*`, or returns empty while `bridge_starting` is active, `cmd_carplay_front()` now keeps the press (`open_when_ready`) instead of failing with *"no phone"*.
   - In `open_when_ready()`, treats transient screens `0` (boot placeholder), `10` (`APP_STANDBY` disclaimer), `12` (SVM camera), and `25` (RVM reverse camera) — as well as an initial unanswered `ask_drawing_application` — as transient: never transitions over them, latches `_from` to the first normal screen that follows, and still stands down cleanly if the driver navigates away (`case27`) or cancels via `autoproj.cancel`.
-  - Extends `tests/autoproj.sh` (`case23..27`) and `tests/home-wait.sh` (with `$TMP/fake` prepended to the temp `ioniqapp-ctl.sh` copy's `PATH` so mocked `wget`/`dbus-send` take precedence on Linux CI).
+  - Deduplicates `stop_waiting()` between `open_cancel` and `open_when_ready()` so a newer press cleanly replaces an older waiting process (`$WAITF` PID check) without race or double-open (`case28`).
+  - Extends `tests/autoproj.sh` (`case23..28`) and `tests/home-wait.sh` (with `$TMP/fake` prepended to the temp `ioniqapp-ctl.sh` copy's `PATH` so mocked `wget`/`dbus-send` take precedence on Linux CI).
 </details>
 
 ---
