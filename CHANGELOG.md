@@ -2,6 +2,10 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.8.65 (2026-12-28)
+
+- Fixed a battery preconditioning regression on Hyundai E-GMP models (IONIQ 5, IONIQ 6) introduced in `v2.8.56` where `is_inster()` in `ioniq-vehicle.sh` matched the shared Gen5W_L Bluetooth hardware code `SWN05LGH` in `VBTConfig.json` and transmitted Inster `0x558 + 0x227` frames instead of E-GMP `0x4ED + 0x0C7` frames (#118).
+
 ## v2.8.64 (2026-12-28)
 
 - Added **Lane Safety on Ignition** (`Stock`, `Warning Only`, `Off`) in `Vehicle & Controls` via the native `AppSetup` TopBar `modelUsm` bridge (`sli_bridge_v4`), automatically supporting both multi-option (`usmDALaneSafety`) and GSR2 2-state (`usmDADSLaneSafety`) layouts while respecting the GSR2 vehicle-motion guard (`usmADASInhbtOffDispSta`), shared `m_settingTimer` arbitration, manual mid-drive steering-wheel overrides, and automatic restart prompts (`lka.boot`) across all 9 languages (#116).

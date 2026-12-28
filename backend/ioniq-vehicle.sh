@@ -5,7 +5,7 @@
 
 # launch_arg NAME: value of "-NAME:value" in the command line of Hyundai's apps, empty when they are not running
 launch_arg() {
-    for _p in $(pidof AppHomeScreen 2>/dev/null) $(pidof ApplicationManager 2>/dev/null); do
+    for _p in $(pidof AppHomeScreen 2>/dev/null) $(pidof ApplicationManager 2>/dev/null) $(pidof AppNavi 2>/dev/null); do
         _la=$(tr '\0' '\n' 2>/dev/null < "/proc/$_p/cmdline" | sed -n "s/^-$1:\([0-9][0-9.x]*\)$/\1/p" | sed -n '1p')
         [ -n "$_la" ] && { echo "$_la"; return; }
     done
@@ -37,14 +37,18 @@ vehicle_vv() {
     echo "${_vv:-$_seen}"
 }
 
-# Strict gate for Hyundai Inster (car_type=85 / SWN05LGH / AX_E), which uses 0x558 + 0x227
+# Strict gate for Hyundai Inster / Casper Electric (car_type=85 / AX_E), which uses 0x558 + 0x227
 # for navigation-to-charger preconditioning instead of E-GMP's 0x4ED + 0x0C7.
+# Note: VBTConfig.json "Model Code": "SWN05LGH" is shared across Hyundai Gen5W_L head units
+# (including IONIQ 5 and IONIQ 6) and must never be used to identify Inster (#118).
 is_inster() {
-    if [ "$(vehicle_vv)" = "85" ]; then
-        return 0
+    _vv=$(vehicle_vv)
+    if [ -n "$_vv" ]; then
+        [ "$_vv" = "85" ] && return 0
+        return 1
     fi
     _vbt="${IONIQ_VBT_JSON:-/app/data/vbt/VBTConfig.json}"
-    if [ -r "$_vbt" ] && grep -qiE 'SWN05LGH|"Default Device Name"[[:space:]]*:[[:space:]]*"Inster"' "$_vbt" 2>/dev/null; then
+    if [ -r "$_vbt" ] && grep -qiE '"Default Device Name"[[:space:]]*:[[:space:]]*"[^"]*(Inster|Casper)[^"]*"' "$_vbt" 2>/dev/null; then
         return 0
     fi
     _ver="${IONIQAPP_ETC_VER:-/etc/version.txt}"

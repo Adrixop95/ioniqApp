@@ -2,7 +2,7 @@
 # ioniq-precond.sh - On-demand manual battery pre-conditioning for Gen5W_L (E-GMP & Hyundai Inster).
 # Emulates stock navigation-to-charger CAN frames via micom UART (/dev/ttyS1):
 #   - E-GMP (IONIQ 5/6, EV6, etc.): 0x4ED (9 km, 18 min), 10ms, 0x0C7=(2,3), 130ms, 0x0C7=(7,7), refresh 0x4ED every 2s.
-#   - Hyundai Inster (car_type=85 / SWN05LGH / AX_E): 0x558 active (ff 00 00 00 00 00 60 60), 10ms,
+#   - Hyundai Inster (car_type=85 / AX_E): 0x558 active (ff 00 00 00 00 00 60 60), 10ms,
 #     0x227 active (ff 00 00 02 60 00 00 00), refresh 0x558 every 5s; stop sends 0x558 idle + 0x227 zero.
 # Auto-cancels after configured manual limit (30 / 45 / 60 min; maps sessions stay at 30 min).
 # Usage: ioniq-precond.sh {start [maps|ui|bar|star]|stop|toggle [bar|star|ui|maps]|state|elapsed|session}
@@ -54,7 +54,7 @@ EVT_START='\252\004\000\013\000\307\010\377\000\000\100\003\000\000\000\326'
 EVT_INVALID='\252\004\000\013\000\307\010\377\000\000\340\007\000\000\000\162'
 EVT_CANCEL='\252\004\000\013\000\307\010\377\000\000\000\000\000\000\000\225'
 
-# Hyundai Inster (car_type=85 / SWN05LGH / AX_E, verified from real 260128 stock AppNavi trace): 0x0558 + 0x0227
+# Hyundai Inster (car_type=85 / AX_E, verified from real 260128 stock AppNavi trace): 0x0558 + 0x0227
 INSTER_META_ON='\252\004\000\013\005\130\010\377\000\000\000\000\000\140\140\017'
 INSTER_META_OFF='\252\004\000\013\005\130\010\377\000\000\000\000\377\377\370\367'
 INSTER_EVT_ON='\252\004\000\013\002\047\010\377\000\000\002\140\000\000\000\025'

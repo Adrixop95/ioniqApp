@@ -1,5 +1,5 @@
 #!/bin/sh
-# tests/precond-inster.sh - Verify Hyundai Inster (car_type=85 / SWN05LGH / AX_E)
+# tests/precond-inster.sh - Verify Hyundai Inster (car_type=85 / AX_E)
 # vs E-GMP battery preconditioning UART wire frames and strict safety gating (#17).
 set -eu
 
@@ -26,12 +26,13 @@ INSTER_227_ON="aa 04 00 0b 02 27 08 ff 00 00 02 60 00 00 00 15"
 INSTER_558_OFF="aa 04 00 0b 05 58 08 ff 00 00 00 00 ff ff f8 f7"
 INSTER_227_OFF="aa 04 00 0b 02 27 08 ff 00 00 00 00 00 00 00 77"
 
-# 1. E-GMP car (vv=62, IONIQ 6) MUST transmit 0x4ED + 0x0C7 and NEVER 0x558 / 0x227
+# 1. E-GMP car (vv=38 IONIQ 5 & vv=62 IONIQ 6, WITH shared "Model Code": "SWN05LGH" in VBTConfig.json, #118)
+# MUST transmit 0x4ED + 0x0C7 and NEVER 0x558 / 0x227, both with vehicle_vv cached and without vehicle_vv!
 mkdir -p "$TMP/egmp/base" "$TMP/egmp/run"
 printf '8\n' > "$TMP/egmp/base/vehicle_et"
-printf '62\n' > "$TMP/egmp/base/vehicle_vv"
-printf 'CE_E.EUR.S5W_L.001.001.260820\n' > "$TMP/egmp/ver.txt"
-printf '{"Default Device Name":"IONIQ 6"}\n' > "$TMP/egmp/vbt.json"
+printf '38\n' > "$TMP/egmp/base/vehicle_vv"
+printf '5W.XXX.S5W_L.001.001.260128\n' > "$TMP/egmp/ver.txt"
+printf '{"Model Code" : "SWN05LGH", "Default Device Name" : "Ioniq 5"}\n' > "$TMP/egmp/vbt.json"
 : > "$TMP/egmp/tty.bin"
 
 IONIQAPP_BASE="$TMP/egmp/base" IONIQAPP_RUNDIR="$TMP/egmp/run" \
@@ -42,7 +43,19 @@ IONIQAPP_BASE="$TMP/egmp/base" IONIQAPP_RUNDIR="$TMP/egmp/run" \
 
 GOT_EGMP=$(hex_dump "$TMP/egmp/tty.bin")
 WANT_EGMP="$EGMP_ON $EGMP_EVT_START $EGMP_EVT_INVAL $EGMP_ON $EGMP_OFF $EGMP_EVT_CANCEL $EGMP_EVT_INVAL"
-[ "$GOT_EGMP" = "$WANT_EGMP" ] || fail "E-GMP frames mismatch:\ngot : $GOT_EGMP\nwant: $WANT_EGMP"
+[ "$GOT_EGMP" = "$WANT_EGMP" ] || fail "E-GMP (vv=38 SWN05LGH) frames mismatch:\ngot : $GOT_EGMP\nwant: $WANT_EGMP"
+
+# 1b. E-GMP car WITHOUT cached vehicle_vv (e.g. headless before HMI cache) and shared "Model Code": "SWN05LGH"
+rm -f "$TMP/egmp/base/vehicle_vv"
+: > "$TMP/egmp/tty.bin"
+IONIQAPP_BASE="$TMP/egmp/base" IONIQAPP_RUNDIR="$TMP/egmp/run" \
+    IONIQAPP_PRECOND_OWN="$TMP/egmp/own" IONIQAPP_TTY_FILE="$TMP/egmp/tty.bin" \
+    IONIQ_VBT_JSON="$TMP/egmp/vbt.json" IONIQAPP_ETC_VER="$TMP/egmp/ver.txt" \
+    IONIQAPP_PRECOND_TICKS=1 IONIQAPP_PRECOND_SLEEP=0 IONIQAPP_PRECOND_STOP_DELAY=0 \
+    sh "$PC" session
+GOT_EGMP_NOVV=$(hex_dump "$TMP/egmp/tty.bin")
+[ "$GOT_EGMP_NOVV" = "$WANT_EGMP" ] || fail "E-GMP (no vv, SWN05LGH + Ioniq 5) frames mismatch:\ngot : $GOT_EGMP_NOVV\nwant: $WANT_EGMP"
+printf '62\n' > "$TMP/egmp/base/vehicle_vv"
 
 # 2. Inster detected via car_type=85 (vehicle_vv=85), even with generic 5W.XXX version.txt
 mkdir -p "$TMP/ins1/base" "$TMP/ins1/run"
@@ -62,7 +75,7 @@ GOT_INS1=$(hex_dump "$TMP/ins1/tty.bin")
 WANT_INS1="$INSTER_558_ON $INSTER_227_ON $INSTER_558_ON $INSTER_558_ON $INSTER_558_OFF $INSTER_227_OFF"
 [ "$GOT_INS1" = "$WANT_INS1" ] || fail "Inster (vv=85) frames mismatch:\ngot : $GOT_INS1\nwant: $WANT_INS1"
 
-# 3. Inster detected via VBTConfig.json Model Code SWN05LGH (without vehicle_vv cache)
+# 3. Inster detected via VBTConfig.json Default Device Name "Inster" (without vehicle_vv cache)
 mkdir -p "$TMP/ins2/base" "$TMP/ins2/run"
 printf '8\n' > "$TMP/ins2/base/vehicle_et"
 printf '5W.XXX.S5W_L.001.001.260128\n' > "$TMP/ins2/ver.txt"
@@ -77,7 +90,7 @@ IONIQAPP_BASE="$TMP/ins2/base" IONIQAPP_RUNDIR="$TMP/ins2/run" \
 
 GOT_INS2=$(hex_dump "$TMP/ins2/tty.bin")
 WANT_INS2="$INSTER_558_ON $INSTER_227_ON $INSTER_558_ON $INSTER_558_OFF $INSTER_227_OFF"
-[ "$GOT_INS2" = "$WANT_INS2" ] || fail "Inster (SWN05LGH) frames mismatch:\ngot : $GOT_INS2\nwant: $WANT_INS2"
+[ "$GOT_INS2" = "$WANT_INS2" ] || fail "Inster (Default Device Name Inster) frames mismatch:\ngot : $GOT_INS2\nwant: $WANT_INS2"
 
 # 4. Inster detected via /etc/version.txt AX_E.*
 mkdir -p "$TMP/ins3/base" "$TMP/ins3/run"
