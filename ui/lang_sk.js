@@ -752,5 +752,13 @@ var strings = {
     "Custom: %1 DPI": "Vlastné: %1 DPI",
     "Hyundai/Kia factory 240 DPI density.": "Továrenská hustota Hyundai/Kia 240 DPI.",
     "Stock (240 DPI — Hyundai/Kia default)": "Továrenské (240 DPI — predvolené Hyundai/Kia)",
-    "Updating Android Auto scale...": "Aktualizuje sa mierka Android Auto..."
+    "Updating Android Auto scale...": "Aktualizuje sa mierka Android Auto...",
+    "Auto Preconditioning (Google / Apple Maps)": "Auto predohrev (Google / Apple Mapy)",
+    "Automatically starts and stops HV battery pre-conditioning when navigating to a >= 50 kW DC fast charger in Google Maps (Android Auto) or Apple Maps EV Routing (CarPlay).": "Automaticky spúšťa a zastavuje predohrev HV batérie pri navigácii k rýchlonabíjačke DC >= 50 kW v Google Maps (Android Auto) alebo Apple Mapy EV (CarPlay).",
+    "Enabled — heats automatically on routes to >= 50 kW DC chargers (< 20 °C, >= 20% SoC)": "Zapnuté — ohrieva automaticky na trase k DC nabíjačkám >= 50 kW (< 20 °C, >= 20% SoC)",
+    "Off — start battery heating manually or via built-in Navigation": "Vypnuté — spúšťajte ohrev batérie ručne alebo cez vstavanú navigáciu",
+    "Only manual battery pre-conditioning or stock Hyundai Navigation triggers battery heating.": "Ohrev batérie spúšťa len manuálny predohrev alebo továrenská navigácia Hyundai.",
+    "Requires addioCable installed (writes /rw_data/om/aa-precond; takes effect live with no reboot).": "Vyžaduje nainštalovaný addioCable (zapisuje /rw_data/om/aa-precond; platí hneď bez reštartu).",
+    "Triggers heating automatically when approaching a DC fast charger with battery temp < 20 °C and SoC >= 20%, and stops when leaving the route or arriving.": "Spustí ohrev automaticky pri priblížení k DC rýchlonabíjačke pri teplote batérie < 20 °C a SoC >= 20% a zastaví po príchode alebo opustení trasy.",
+    "Updating auto preconditioning...": "Aktualizuje sa auto predohrev..."
 };

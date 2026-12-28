@@ -267,3 +267,5 @@ modekey_carplay_home=Wheel MODE -> open CarPlay Home / Apps.
 modekey_carplay_nowplaying=Wheel MODE -> open CarPlay Now Playing.
 aa_dpi_stock=Android Auto scale reset to stock (240 DPI).
 aa_dpi_set=Android Auto scale set to %s DPI.
+precond_auto_on=Auto preconditioning enabled for Google Maps & Apple Maps.
+precond_auto_off=Auto preconditioning disabled.

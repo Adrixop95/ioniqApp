@@ -30,6 +30,7 @@ LOG_FILE="/tmp/ioniqapp.log"
 LOCK_DIR="/tmp/ioniqapp-wifi.lock"
 WPA_CTRL="/tmp/wpa_ctrl"
 IAP2_RUN=${IONIQAPP_IAP2_RUN:-/run/iap2bt}
+OM_DIR=${IONIQAPP_OM_DIR:-/rw_data/om}
 OM_IAP2_DIR=${IONIQAPP_OM_IAP2_DIR:-/rw_data/om/iap2}
 WT_ITZ_PATH=${IONIQAPP_WT_ITZ:-/Data/mnt-wt/shared/public/wt.itz}
 SSH_PORT=2222
@@ -1011,7 +1012,15 @@ build_tier12_status_json() {
     [ "${PROC_MOUNTS_LOADED:-0}" = "1" ] || load_proc_mounts
     fast_read_settings_and_vehicle
 
-    pc_run=false; pc_el=0
+    pc_run=false; pc_el=0; pc_auto=false
+    if [ "$VEHICLE_EV" = "true" ]; then
+        if [ -f "$OM_DIR/aa-precond" ]; then
+            pc_auto=true
+        elif [ -r "$BASE/auto_precond" ]; then
+            read_token "$BASE/auto_precond" _pca
+            [ "$_pca" = "1" ] && pc_auto=true
+        fi
+    fi
     if pidfile_running "$RUN_IQ/precond.pid" "ioniq-precond"; then
         pc_run=true
         read_token "$RUN_IQ/precond.ts" _pc_t0
@@ -1232,9 +1241,9 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
-        "$pc_run" "$pc_el" \
+        "$pc_run" "$pc_auto" "$pc_el" \
         "$fb_en" "$fb_act" \
         "$ap_en" "$ap_w" \
         "$ota_en" "$ota_w" "$ota_cl" "$ota_last" \
@@ -2246,6 +2255,34 @@ cmd_precond_toggle() {
     else
         printf '{"ok":true,"running":false,"message":"%s"}\n' "$(msg precond_stopped)"
     fi
+}
+
+cmd_precond_auto() {
+    require_ev || return
+    _v=$(printf '%s' "${IQ_EXTRA:-}" | tr 'A-Z' 'a-z' | tr -d '\r\n ')
+    case "$_v" in
+        1|on|true)
+            mkdir -p "$BASE" "$OM_DIR" 2>/dev/null || true
+            printf '1\n' > "$BASE/auto_precond.tmp"
+            chmod 644 "$BASE/auto_precond.tmp" 2>/dev/null || true
+            chsmack -a '_' "$BASE/auto_precond.tmp" 2>/dev/null || true
+            mv -f "$BASE/auto_precond.tmp" "$BASE/auto_precond"
+            : > "$OM_DIR/aa-precond.tmp" 2>/dev/null && \
+                chmod 644 "$OM_DIR/aa-precond.tmp" 2>/dev/null && \
+                { chsmack -a '*' "$OM_DIR/aa-precond.tmp" 2>/dev/null || true; } && \
+                mv -f "$OM_DIR/aa-precond.tmp" "$OM_DIR/aa-precond" 2>/dev/null || true
+            sync 2>/dev/null || true
+            printf '{"ok":true,"auto":true,"message":"%s"}\n' "$(msg precond_auto_on)"
+            ;;
+        0|off|false)
+            rm -f "$OM_DIR/aa-precond" "$BASE/auto_precond" 2>/dev/null || true
+            sync 2>/dev/null || true
+            printf '{"ok":true,"auto":false,"message":"%s"}\n' "$(msg precond_auto_off)"
+            ;;
+        *)
+            printf '{"ok":false,"error":"invalid_mode"}\n'
+            ;;
+    esac
 }
 
 cmd_ota_enable() {
@@ -3829,6 +3866,7 @@ run_mock() {
         precond_start)     cmd_precond_start ;;
         precond_stop)      cmd_precond_stop ;;
         precond_toggle)    cmd_precond_toggle ;;
+        precond_auto)      cmd_precond_auto ;;
         ota_enable)        cmd_ota_enable ;;
         ota_disable)       cmd_ota_disable ;;
         starkey_mode)      cmd_starkey_mode ;;
@@ -5392,6 +5430,7 @@ case "$ACTION" in
     precond_start)         cmd_precond_start ;;
     precond_stop)          cmd_precond_stop ;;
     precond_toggle)        cmd_precond_toggle ;;
+    precond_auto)          cmd_precond_auto ;;
     ota_enable)            cmd_ota_enable ;;
     ota_disable)           cmd_ota_disable ;;
     starkey_mode)          cmd_starkey_mode ;;

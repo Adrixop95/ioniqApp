@@ -919,6 +919,8 @@ static void handle_client(int cfd) {
         action = "precond_stop";
     } else if (strcmp(path, "/api/precond/toggle") == 0) {
         action = "precond_toggle";
+    } else if (strcmp(path, "/api/precond/auto") == 0) {
+        action = "precond_auto";
     } else if (strcmp(path, "/api/ota/enable") == 0) {
         action = "ota_enable";
     } else if (strcmp(path, "/api/ota/disable") == 0) {

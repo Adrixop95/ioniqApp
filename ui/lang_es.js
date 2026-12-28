@@ -752,5 +752,13 @@ var strings = {
     "Custom: %1 DPI": "Personalizado: %1 DPI",
     "Hyundai/Kia factory 240 DPI density.": "Densidad de fábrica Hyundai/Kia de 240 DPI.",
     "Stock (240 DPI — Hyundai/Kia default)": "Fábrica (240 DPI — predeterminado Hyundai/Kia)",
-    "Updating Android Auto scale...": "Actualizando escala de Android Auto..."
+    "Updating Android Auto scale...": "Actualizando escala de Android Auto...",
+    "Auto Preconditioning (Google / Apple Maps)": "Preacond. automático (Google / Apple Maps)",
+    "Automatically starts and stops HV battery pre-conditioning when navigating to a >= 50 kW DC fast charger in Google Maps (Android Auto) or Apple Maps EV Routing (CarPlay).": "Inicia y detiene automáticamente el preacondicionamiento de la batería HV al navegar a un cargador rápido DC >= 50 kW en Google Maps (Android Auto) o Apple Maps EV Routing (CarPlay).",
+    "Enabled — heats automatically on routes to >= 50 kW DC chargers (< 20 °C, >= 20% SoC)": "Activado — calienta automáticamente en rutas a cargadores DC >= 50 kW (< 20 °C, >= 20% SoC)",
+    "Off — start battery heating manually or via built-in Navigation": "Desactivado — inicia el calentamiento manualmente o con la navegación integrada",
+    "Only manual battery pre-conditioning or stock Hyundai Navigation triggers battery heating.": "Solo el preacondicionamiento manual o la navegación Hyundai de serie activa el calentamiento.",
+    "Requires addioCable installed (writes /rw_data/om/aa-precond; takes effect live with no reboot).": "Requiere addioCable instalado (escribe /rw_data/om/aa-precond; efecto inmediato sin reiniciar).",
+    "Triggers heating automatically when approaching a DC fast charger with battery temp < 20 °C and SoC >= 20%, and stops when leaving the route or arriving.": "Activa el calentamiento automáticamente al acercarse a un cargador rápido DC con batería < 20 °C y SoC >= 20%, y se detiene al salir de la ruta o llegar.",
+    "Updating auto preconditioning...": "Actualizando preacondicionamiento automático..."
 };

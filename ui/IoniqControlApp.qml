@@ -135,6 +135,7 @@ Rectangle {
 
     // Tier 1 + Tier 2 vehicle, OTA, star key, remote climate, statusbar, CAN & logs state
     property bool precondRunning: false
+    property bool precondAuto: false
     property int precondElapsed: 0
     property int precondMax: 1800
     property bool otaEnabled: false
@@ -587,6 +588,7 @@ Rectangle {
             }
             if (d.precond) {
                 precondRunning = !!d.precond.running;
+                precondAuto = !!d.precond.auto;
                 precondElapsed = d.precond.elapsed_s || 0;
                 precondMax = d.precond.max_s || 1800;
             }
@@ -1939,6 +1941,17 @@ Rectangle {
                     { name: tr("Off"), desc: tr("Stops manual battery heating immediately.") }
                 ],
                 note: tr("Requires Battery Conditioning Mode enabled in the car's EV Settings and sufficient HV battery SoC.")
+            };
+        }
+        if (key === "auto_precond") {
+            return {
+                title: tr("Auto Preconditioning (Google / Apple Maps)"),
+                summary: tr("Automatically starts and stops HV battery pre-conditioning when navigating to a >= 50 kW DC fast charger in Google Maps (Android Auto) or Apple Maps EV Routing (CarPlay)."),
+                options: [
+                    { name: tr("Enabled"), desc: tr("Triggers heating automatically when approaching a DC fast charger with battery temp < 20 °C and SoC >= 20%, and stops when leaving the route or arriving.") },
+                    { name: tr("Disabled"), desc: tr("Only manual battery pre-conditioning or stock Hyundai Navigation triggers battery heating.") }
+                ],
+                note: tr("Requires addioCable installed (writes /rw_data/om/aa-precond; takes effect live with no reboot).")
             };
         }
         if (key === "star_console") {
@@ -5790,6 +5803,86 @@ Rectangle {
                                         tr("Pre-conditioning requested (starts in ~1 min if < 21 C).")
                                     );
                                 }
+                            }
+                        }
+                    }
+
+                    // Row 1b: Auto Preconditioning (Google Maps / Apple Maps)
+                    Rectangle {
+                        visible: evFeatures
+                        width: parent.width; height: 112
+                        color: appRoot.helpTopic === "auto_precond" ? cRailActiveBg : ((rowPcAutoHelpMa.pressed || rowPcAutoMa.pressed) ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "auto_precond"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: pcAutoSwitch.left; anchors.rightMargin: 24
+                            spacing: 4
+
+                            Text {
+                                text: tr("Auto Preconditioning (Google / Apple Maps)")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 31
+                                height: 40; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
+                                elide: Text.ElideRight; width: parent.width
+                            }
+                            Text {
+                                text: precondAuto
+                                      ? tr("Enabled — heats automatically on routes to >= 50 kW DC chargers (< 20 °C, >= 20% SoC)")
+                                      : tr("Off — start battery heating manually or via built-in Navigation")
+                                color: precondAuto ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(21)
+                                elide: Text.ElideRight
+                                width: parent.width
+                                height: 34; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 16
+                            }
+                        }
+
+                        Rectangle {
+                            id: pcAutoSwitch
+                            anchors.right: parent.right; anchors.rightMargin: 36
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 104; height: 50; radius: 25
+                            color: precondAuto ? cAccent : cSwitchOff
+
+                            Rectangle {
+                                width: 40; height: 40; radius: 20
+                                y: 5
+                                x: precondAuto ? 59 : 5
+                                color: "#FFFFFF"
+                                Behavior on x { NumberAnimation { duration: 150 } }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+
+                        MouseArea {
+                            id: rowPcAutoHelpMa
+                            anchors.left: parent.left; anchors.right: rowPcAutoMa.left
+                            anchors.top: parent.top; anchors.bottom: parent.bottom
+                            onClicked: appRoot.selectHelp("auto_precond")
+                        }
+
+                        MouseArea {
+                            id: rowPcAutoMa
+                            width: 168
+                            anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            onClicked: {
+                                playBeep();
+                                runAction(
+                                    tr("Updating auto preconditioning..."),
+                                    "/api/precond/auto", "extra=" + (precondAuto ? "off" : "on")
+                                );
                             }
                         }
                     }

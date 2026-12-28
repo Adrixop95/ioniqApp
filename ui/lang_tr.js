@@ -752,5 +752,13 @@ var strings = {
     "Custom: %1 DPI": "Özel: %1 DPI",
     "Hyundai/Kia factory 240 DPI density.": "Hyundai/Kia fabrika 240 DPI yoğunluğu.",
     "Stock (240 DPI — Hyundai/Kia default)": "Fabrika (240 DPI — Hyundai/Kia varsayılanı)",
-    "Updating Android Auto scale...": "Android Auto ölçeği güncelleniyor..."
+    "Updating Android Auto scale...": "Android Auto ölçeği güncelleniyor...",
+    "Auto Preconditioning (Google / Apple Maps)": "Otomatik Ön Isıtma (Google / Apple Haritalar)",
+    "Automatically starts and stops HV battery pre-conditioning when navigating to a >= 50 kW DC fast charger in Google Maps (Android Auto) or Apple Maps EV Routing (CarPlay).": "Google Haritalar (Android Auto) veya Apple Haritalar EV Rotalama (CarPlay) ile >= 50 kW DC hızlı şarj cihazına giderken HV batarya ön ısıtmasını otomatik başlatır ve durdurur.",
+    "Enabled — heats automatically on routes to >= 50 kW DC chargers (< 20 °C, >= 20% SoC)": "Etkin — >= 50 kW DC şarj rotalarında otomatik ısıtır (< 20 °C, >= 20% SoC)",
+    "Off — start battery heating manually or via built-in Navigation": "Kapalı — batarya ısıtmayı elle veya yerleşik Navigasyon ile başlatın",
+    "Only manual battery pre-conditioning or stock Hyundai Navigation triggers battery heating.": "Batarya ısıtmayı yalnızca manuel ön ısıtma veya fabrika Hyundai Navigasyon başlatır.",
+    "Requires addioCable installed (writes /rw_data/om/aa-precond; takes effect live with no reboot).": "addioCable kurulu olmasını gerektirir (/rw_data/om/aa-precond yazar; yeniden başlatmadan anında etkinleşir).",
+    "Triggers heating automatically when approaching a DC fast charger with battery temp < 20 °C and SoC >= 20%, and stops when leaving the route or arriving.": "Batarya sıcaklığı < 20 °C ve SoC >= 20% iken DC hızlı şarj cihazına yaklaşırken ısıtmayı otomatik başlatır; rotadan çıkınca veya varınca durdurur.",
+    "Updating auto preconditioning...": "Otomatik ön ısıtma güncelleniyor..."
 };

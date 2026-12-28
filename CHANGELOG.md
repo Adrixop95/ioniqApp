@@ -4,6 +4,26 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.44] — 2026-12-28 — Auto Preconditioning Toggle (Google Maps / Apple Maps)
+
+- **On-screen Auto Preconditioning (Google / Apple Maps) switch (EV models):**
+  - New **Auto Preconditioning (Google / Apple Maps)** toggle right below manual **Battery Preconditioning** under **Vehicle & Controls** — no USB stick marker (`aa-precond-on`) needed.
+  - When enabled, navigating to a `≥ 50 kW` DC fast charger in **Google Maps (Android Auto)** or **Apple Maps EV Routing (CarPlay)** automatically starts and stops battery preconditioning whenever the battery is below `20 °C` and state of charge is at least `20%`.
+  - Automatically detects any existing `/rw_data/om/aa-precond` USB marker and keeps your on-screen choice synced across bridge updates.
+- **Full 9-language support:** Toggle label, Option Guide, and confirmation toasts translated across all 9 languages (`de, en, es, fr, it, pl, sk, sv, tr`).
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniqappd.c`, `backend/ioniqapp-ctl.sh`, `systemd/ioniqapp-boot.sh`, `backend/collect_logs.sh`, `tests/precond-auto.sh`:
+  - Adds `POST /api/precond/auto` (`cmd_precond_auto`, gated by `require_ev`): ON persists `1` in `$BASE/auto_precond` (`0644`, Smack `_`) and creates `/rw_data/om/aa-precond` (`0644`, Smack `*`); OFF removes both files cleanly regardless of whether the feature was enabled from the UI or via USB marker.
+  - Exposes `"auto": true|false` inside `/api/status`'s `"precond"` object (reporting `false` on non-EV vehicles), restores `/rw_data/om/aa-precond` from `$BASE/auto_precond` during boot (`sync_nav_flags()` in `systemd/ioniqapp-boot.sh`), records `auto_precond` in `collect_logs.sh`, and adds `tests/precond-auto.sh` covering defaults, USB marker readback, ON/OFF toggle, boot sync, and non-EV rejection.
+- `ui/IoniqControlApp.qml`, `ui/lang_*.js`, `backend/lang_*.txt`:
+  - Adds the EV-only **Auto Preconditioning (Google / Apple Maps)** toggle row (`Row 1b`, `visible: evFeatures`) directly below Row 1 in `Vehicle & Controls`, Option Guide (`auto_precond`), and 9-language translations (`766` UI / `270` backend keys, strict ES5 Qt 5.4 QML).
+</details>
+
+---
+
 ## [v2.8.43] — 2026-12-28 — Android Auto Display Scale (DPI) Selector (`addioCable#148`)
 
 - **Android Auto Display Scale (DPI) Selector (`addioCable#148`):**

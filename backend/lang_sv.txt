@@ -267,3 +267,5 @@ modekey_carplay_home=Ratt-MODE -> öppna CarPlay Hem / Appar.
 modekey_carplay_nowplaying=Ratt-MODE -> öppna Spelas nu i CarPlay.
 aa_dpi_stock=Android Auto-skala återställd till standard (240 DPI).
 aa_dpi_set=Android Auto-skala inställd på %s DPI.
+precond_auto_on=Automatisk förvärmning aktiverad för Google Maps och Apple Kartor.
+precond_auto_off=Automatisk förvärmning inaktiverad.

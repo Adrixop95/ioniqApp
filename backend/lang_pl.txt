@@ -267,3 +267,5 @@ modekey_carplay_home=MODE kierownicy -> otwórz Ekran główny / Aplikacje CarPl
 modekey_carplay_nowplaying=MODE kierownicy -> otwórz Odtwarzane w CarPlay.
 aa_dpi_stock=Skala Android Auto przywrócona do fabrycznej (240 DPI).
 aa_dpi_set=Skala Android Auto ustawiona na %s DPI.
+precond_auto_on=Automatyczne przygotowanie baterii włączone dla Google Maps i Apple Maps.
+precond_auto_off=Automatyczne przygotowanie baterii wyłączone.

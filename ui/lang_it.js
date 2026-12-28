@@ -752,5 +752,13 @@ var strings = {
     "Custom: %1 DPI": "Personalizzato: %1 DPI",
     "Hyundai/Kia factory 240 DPI density.": "Densità di serie Hyundai/Kia da 240 DPI.",
     "Stock (240 DPI — Hyundai/Kia default)": "Serie (240 DPI — predefinito Hyundai/Kia)",
-    "Updating Android Auto scale...": "Aggiornamento scala Android Auto..."
+    "Updating Android Auto scale...": "Aggiornamento scala Android Auto...",
+    "Auto Preconditioning (Google / Apple Maps)": "Precond. automatico (Google / Apple Mappe)",
+    "Automatically starts and stops HV battery pre-conditioning when navigating to a >= 50 kW DC fast charger in Google Maps (Android Auto) or Apple Maps EV Routing (CarPlay).": "Avvia e arresta automaticamente il precondizionamento della batteria HV quando navighi verso una colonnina rapida DC >= 50 kW in Google Maps (Android Auto) o Apple Mappe EV (CarPlay).",
+    "Enabled — heats automatically on routes to >= 50 kW DC chargers (< 20 °C, >= 20% SoC)": "Attivo — riscalda automaticamente verso colonnine DC >= 50 kW (< 20 °C, >= 20% SoC)",
+    "Off — start battery heating manually or via built-in Navigation": "Spento — avvia il riscaldamento manualmente o tramite navigatore di serie",
+    "Only manual battery pre-conditioning or stock Hyundai Navigation triggers battery heating.": "Solo il precondizionamento manuale o il navigatore Hyundai di serie avvia il riscaldamento.",
+    "Requires addioCable installed (writes /rw_data/om/aa-precond; takes effect live with no reboot).": "Richiede addioCable installato (scrive /rw_data/om/aa-precond; effetto immediato senza riavvio).",
+    "Triggers heating automatically when approaching a DC fast charger with battery temp < 20 °C and SoC >= 20%, and stops when leaving the route or arriving.": "Avvia automaticamente il riscaldamento avvicinandosi a una colonnina DC con batteria < 20 °C e SoC >= 20%, e si ferma all'arrivo o uscendo dal percorso.",
+    "Updating auto preconditioning...": "Aggiornamento precondizionamento automatico..."
 };

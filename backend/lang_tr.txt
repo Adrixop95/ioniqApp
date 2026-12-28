@@ -267,3 +267,5 @@ modekey_carplay_home=Direksiyon MODE -> CarPlay Ana Ekran / Uygulamalar aç.
 modekey_carplay_nowplaying=Direksiyon MODE -> CarPlay Şimdi Çalınan aç.
 aa_dpi_stock=Android Auto ölçeği fabrikaya (240 DPI) sıfırlandı.
 aa_dpi_set=Android Auto ölçeği %s DPI olarak ayarlandı.
+precond_auto_on=Google Haritalar ve Apple Haritalar için otomatik ön ısıtma etkinleştirildi.
+precond_auto_off=Otomatik ön ısıtma devre dışı bırakıldı.

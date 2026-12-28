@@ -267,3 +267,5 @@ modekey_carplay_home=MODE volante -> apri Home / App di CarPlay.
 modekey_carplay_nowplaying=MODE volante -> apri In riproduzione di CarPlay.
 aa_dpi_stock=Scala Android Auto ripristinata a serie (240 DPI).
 aa_dpi_set=Scala Android Auto impostata a %s DPI.
+precond_auto_on=Precondizionamento automatico attivato per Google Maps e Apple Mappe.
+precond_auto_off=Precondizionamento automatico disattivato.

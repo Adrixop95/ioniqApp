@@ -654,7 +654,7 @@ rm -f "$STAGE/problems.tmp"
     echo ""
 
     echo "== IONIQ Tools Feature Configuration =="
-    for cf in settings.conf boot_attempts skip_confirm fast_boot auto_projection ota_block no_statusbar no_evpanel evpanel_slot fuelpanel_slot fuelpanel.conf carinfo.state carinfo.reminded vehicle_et panel.conf starkey_mode wheelkey_mode mapkey_mode navkey_mode mediakey_mode modekey_mode star_toggle swrc_swap dual_nav tbt_onboard aa_dpi sli_mode autoheat.conf rclimate.conf rclimate_seats rclimate_extend rclimate_log boot_logo mock disabled; do
+    for cf in settings.conf boot_attempts skip_confirm fast_boot auto_projection ota_block no_statusbar no_evpanel evpanel_slot fuelpanel_slot fuelpanel.conf carinfo.state carinfo.reminded vehicle_et panel.conf starkey_mode wheelkey_mode mapkey_mode navkey_mode mediakey_mode modekey_mode star_toggle swrc_swap dual_nav tbt_onboard aa_dpi auto_precond sli_mode autoheat.conf rclimate.conf rclimate_seats rclimate_extend rclimate_log boot_logo mock disabled; do
         if [ -f "$RW_IQ/$cf" ]; then
             printf '%s=%s\n' "$cf" "$(tr '\n' ' ' < "$RW_IQ/$cf" 2>/dev/null)"
         fi

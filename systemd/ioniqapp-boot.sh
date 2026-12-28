@@ -706,6 +706,16 @@ do_start() {
                 esac
             fi
         fi
+        _om=${IONIQAPP_OM_DIR:-/rw_data/om}
+        if [ -r "$BASE/auto_precond" ] && [ "$(tr -d '\r\n ' < "$BASE/auto_precond" 2>/dev/null || echo "")" = "1" ] && has_ev_features; then
+            mkdir -p "$_om" 2>/dev/null || true
+            if [ ! -f "$_om/aa-precond" ]; then
+                : > "$_om/aa-precond.tmp" 2>/dev/null && \
+                    chmod 644 "$_om/aa-precond.tmp" 2>/dev/null && \
+                    { chsmack -a '*' "$_om/aa-precond.tmp" 2>/dev/null || true; } && \
+                    mv -f "$_om/aa-precond.tmp" "$_om/aa-precond" 2>/dev/null || true
+            fi
+        fi
     }
     sync_nav_flags
 
