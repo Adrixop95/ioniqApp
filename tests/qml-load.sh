@@ -641,15 +641,11 @@ EOF2
 show "IoniqSplitPanel hd=2 advisor" 9
 
 # ---- AppSetup Q_Appsetting_TopBar_New.qml shared SLI + FAW bridge (#96) ----
-rm -rf "$TMP/app"; mkdir -p "$TMP/app" "$TMP/import/AppSetting_Enum" "$TMP/sli_share/qml_eco3.0/components/mainComponents" "$TMP/sli_run" "$TMP/sli_base"
-printf 'module AppSetting_Enum\nsingleton AppSetting_Enum 1.0 AppSetting_Enum.qml\n' > "$TMP/import/AppSetting_Enum/qmldir"
-cat > "$TMP/import/AppSetting_Enum/AppSetting_Enum.qml" <<'EOF2'
-pragma Singleton
-import QtQuick 2.0
-QtObject {
-    readonly property int E_DA_SPEED_LIMIT_ASSIST: 100
-    readonly property int E_DA_DAW_GAZE_ON_THE_ROAD_WARING: 490
-}
+rm -rf "$TMP/app"; mkdir -p "$TMP/app" "$TMP/sli_share/qml_eco3.0/components/mainComponents" "$TMP/sli_run" "$TMP/sli_base"
+cat > "$TMP/app/AppSetting_Enum.js" <<'EOF2'
+.pragma library
+var E_DA_SPEED_LIMIT_ASSIST = 100;
+var E_DA_DAW_GAZE_ON_THE_ROAD_WARING = 490;
 EOF2
 cat > "$TMP/sli_share/qml_eco3.0/components/mainComponents/Q_Appsetting_TopBar_New.qml" <<'EOF2'
 import QtQuick 2.0
@@ -672,7 +668,8 @@ IONIQAPP_BASE="$TMP/sli_base" IONIQAPP_RUNDIR="$TMP/sli_run" IONIQAPP_APPSETUP_S
     IONIQAPP_MOUNT_CMD="$TMP/mock-mount" IONIQAPP_UMOUNT_CMD=true IONIQAPP_MOUNTS_FILE="$TMP/sli_mounts" \
     IONIQAPP_MOCK=1 sh "$ROOT/backend/ioniq-sli.sh" stop >/dev/null 2>&1 || true
 printf '{"target":"disabled","mode":"off","fallback_off_on_3mode":true,"settle_ms":200,"max_retries":3,"retry_interval_ms":1500,"seq":0,"faw_off":true,"faw_seq":0}\n' > "$TMP/sli_cfg.json"
-sed "s|file:///run/ioniqapp/sli.json|file://$TMP/sli_cfg.json|g" \
+sed -e "s|file:///run/ioniqapp/sli.json|file://$TMP/sli_cfg.json|g" \
+    -e 's|import AppSetting_Enum 1\.0|import "AppSetting_Enum.js" as AppSetting_Enum|' \
     "$TMP/sli_share/qml_eco3.0/components/mainComponents/Q_Appsetting_TopBar_New.qml" > "$TMP/app/TopBar.qml"
 cat > "$TMP/app/main.qml" <<'EOF2'
 import QtQuick 2.0
