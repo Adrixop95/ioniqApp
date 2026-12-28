@@ -1212,12 +1212,18 @@ static char *patch_statusbar(char *src, const char *ui_base, int with_precond) {
     int is_eco3 = count_substr(src, "TextColorEco3DayNormal") > 0;
     int is_new2 = !is_eco3 && (count_substr(src, "TextColorNewDayNormal") > 0);
 
+    static const char *host_guard =
+        "\n"
+        "    // MOD ioniqapp: AppNavi statically links OpenSSL 1.1.x while Qt5Network links libssl.so.1.0.2;\n"
+        "    // any XMLHttpRequest inside AppNavi SIGSEGVs in SSL_CTX_new -> never instantiate XHR there.\n"
+        "    property bool iqBarSafeHost: ((typeof ImageProviderID === \"undefined\") || ((\"\" + ImageProviderID).toLowerCase().indexOf(\"navi\") < 0)) && ((typeof Qt === \"undefined\") || !Qt.application || !Qt.application.name || ((\"\" + Qt.application.name).toLowerCase().indexOf(\"navi\") < 0))\n";
+
     static const char *btn_fmt =
         "\n"
         "    // MOD ioniqapp statusbar button: %s\n"
         "    Item {\n"
         "        id: iqBar%s\n"
-        "        visible: ST_DEVICE_WIDTH === 1920\n"
+        "        visible: iqBarSafeHost && ST_DEVICE_WIDTH === 1920\n"
         "        width: 84\n"
         "        height: SttBar_ConstantModel.STATUS_BAR_HEIGHT\n"
         "        x: %s\n"
@@ -1243,7 +1249,7 @@ static char *patch_statusbar(char *src, const char *ui_base, int with_precond) {
         "            id: iqBar%sArea\n"
         "            anchors.fill: parent\n"
         "            onClicked: {\n"
-        "                if (iqBar%s.busy) return\n"
+        "                if (!iqBarSafeHost || iqBar%s.busy) return\n"
         "                iqBar%s.busy = true\n"
         "                iqBar%sBusy.restart()\n"
         "                var xhr = new XMLHttpRequest()\n"
@@ -1298,10 +1304,11 @@ static char *patch_statusbar(char *src, const char *ui_base, int with_precond) {
         "        interval: iqBarOpening.phase > 0 ? 1000 : 2000\n"
         "        repeat: true\n"
         "        property bool bridgeInstalled: true\n"
-        "        running: iqBarCarplay.visible && bridgeInstalled\n"
+        "        running: iqBarSafeHost && iqBarCarplay.visible && bridgeInstalled\n"
         "        property var asked: null\n"
         "        property int age: 0\n"
         "        onTriggered: {\n"
+        "            if (!iqBarSafeHost) return\n"
         "            if (asked) {    // one at a time, given up after 5 rounds\n"
         "                age = age + 1\n"
         "                if (age < 5) return\n"
@@ -1359,7 +1366,11 @@ static char *patch_statusbar(char *src, const char *ui_base, int with_precond) {
         free(src);
         return NULL;
     }
-    snprintf(both, sizeof(both), "%s%s%s", with_precond ? b1 : "", b2, opening);
+    int nb = snprintf(both, sizeof(both), "%s%s%s%s", host_guard, with_precond ? b1 : "", b2, opening);
+    if (nb <= 0 || nb >= (int)sizeof(both)) {
+        free(src);
+        return NULL;
+    }
     return replace_last_brace(src, both, 1, "Statusbar/main.qml");
 }
 
@@ -1771,7 +1782,7 @@ int main(int argc, char **argv) {
 
     char meta[1024];
     int mlen = snprintf(meta, sizeof(meta),
-                        "QMLPATCH_VER=4\n"
+                        "QMLPATCH_VER=5\n"
                         "STOCK_MENU_SHA=%s\n"
                         "STOCK_HOME_SHA=%s\n",
                         menu_sha, home_sha);

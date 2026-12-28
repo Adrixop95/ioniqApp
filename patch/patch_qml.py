@@ -956,7 +956,7 @@ def patch_statusbar(src, ui_base="file:///rw_data/ioniqapp/ui", with_precond=Tru
     // MOD ioniqapp statusbar button: {name}
     Item {{
         id: iqBar{name}
-        visible: ST_DEVICE_WIDTH === 1920
+        visible: iqBarSafeHost && ST_DEVICE_WIDTH === 1920
         width: 84
         height: SttBar_ConstantModel.STATUS_BAR_HEIGHT
         x: {x_expr}
@@ -982,7 +982,7 @@ def patch_statusbar(src, ui_base="file:///rw_data/ioniqapp/ui", with_precond=Tru
             id: iqBar{name}Area
             anchors.fill: parent
             onClicked: {{
-                if (iqBar{name}.busy) return
+                if (!iqBarSafeHost || iqBar{name}.busy) return
                 iqBar{name}.busy = true
                 iqBar{name}Busy.restart()
                 var xhr = new XMLHttpRequest()
@@ -1005,7 +1005,11 @@ def patch_statusbar(src, ui_base="file:///rw_data/ioniqapp/ui", with_precond=Tru
 
     first_x = "Math.min(date.x + date.paintedWidth + 100 - width / 2, rightList.x - width - 8)"
     second_x = "Math.min(iqBarPrecond.x + width, rightList.x - width - 8)"
-    bar_qml = ""
+    bar_qml = """
+    // MOD ioniqapp: AppNavi statically links OpenSSL 1.1.x while Qt5Network links libssl.so.1.0.2;
+    // any XMLHttpRequest inside AppNavi SIGSEGVs in SSL_CTX_new -> never instantiate XHR there.
+    property bool iqBarSafeHost: ((typeof ImageProviderID === "undefined") || (("" + ImageProviderID).toLowerCase().indexOf("navi") < 0)) && ((typeof Qt === "undefined") || !Qt.application || !Qt.application.name || (("" + Qt.application.name).toLowerCase().indexOf("navi") < 0))
+"""
     if with_precond:
         bar_qml += bar_btn("Precond", first_x, "bar_precond.png", "/api/precond/toggle", "extra=bar")
     bar_qml += bar_btn(
@@ -1032,10 +1036,11 @@ def patch_statusbar(src, ui_base="file:///rw_data/ioniqapp/ui", with_precond=Tru
         interval: iqBarOpening.phase > 0 ? 1000 : 2000
         repeat: true
         property bool bridgeInstalled: true
-        running: iqBarCarplay.visible && bridgeInstalled
+        running: iqBarSafeHost && iqBarCarplay.visible && bridgeInstalled
         property var asked: null
         property int age: 0
         onTriggered: {
+            if (!iqBarSafeHost) return
             if (asked) {    // one at a time, given up after 5 rounds
                 age = age + 1
                 if (age < 5) return
@@ -1366,7 +1371,7 @@ def main():
         f.write(home_patched)
 
     meta_lines = [
-        "QMLPATCH_VER=4",
+        "QMLPATCH_VER=5",
         f"STOCK_MENU_SHA={menu_sha}",
         f"STOCK_HOME_SHA={home_sha}",
     ]

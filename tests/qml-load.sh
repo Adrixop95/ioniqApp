@@ -545,4 +545,45 @@ EOF2
         show "$theme ${bar% *}" 9
     done
 done
+
+# ---- AppNavi OpenSSL 1.1.x vs libssl.so.1.0.2 safety (addioCable#146): zero XHR inside AppNavi ----
+rm -rf "$TMP/app"; mkdir -p "$TMP/app"
+sed -e 's/ST_DEVICE_WIDTH/1920/g' -e 's/127\.0\.0\.1:8787/127.0.0.1:9/g' \
+    -e 's/^    property bool voice: false$/&; property string ImageProviderID: "appnavi"; property var pollTimer: iqBarOpeningTimer/' \
+    "$TMP/out/Statusbar_main.qml" > "$TMP/app/BarNavi.qml"
+sed -e 's/ST_DEVICE_WIDTH/1920/g' -e 's/127\.0\.0\.1:8787/127.0.0.1:9/g' \
+    -e 's/^    property bool voice: false$/&; property string ImageProviderID: "AppHomeScreen"; property var pollTimer: iqBarOpeningTimer/' \
+    "$TMP/out/Statusbar_main.qml" > "$TMP/app/BarHome.qml"
+cat > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+import Stock 1.0
+Item {
+    width: 1920; height: 72
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    function btns(root) {
+        var r = []
+        for (var i = 0; i < root.children.length; i++) if (root.children[i].busy !== undefined) r.push(root.children[i])
+        return r
+    }
+    Loader { id: naviBar; source: "BarNavi.qml" }
+    Loader { id: homeBar; source: "BarHome.qml" }
+    Timer {
+        interval: 300; repeat: false; running: true
+        onTriggered: {
+            check(naviBar.status === Loader.Ready && homeBar.status === Loader.Ready, "both host statusbars load")
+            var nb = btns(naviBar.item)
+            check(!naviBar.item.iqBarSafeHost, "AppNavi host marked unsafe for XHR")
+            check(nb.length === 2 && !nb[0].visible && !nb[1].visible, "buttons hidden inside AppNavi")
+            check(!naviBar.item.pollTimer.running, "opening poll timer stopped inside AppNavi")
+            nb[0].children[2].clicked(null); nb[1].children[2].clicked(null)
+            naviBar.item.pollTimer.triggered()
+            check(!nb[0].busy && !nb[1].busy && naviBar.item.pollTimer.asked === null, "zero XHR inside AppNavi even if triggered")
+            var hb = btns(homeBar.item)
+            check(homeBar.item.iqBarSafeHost && hb[0].visible && hb[1].visible && homeBar.item.pollTimer.running, "AppHomeScreen host stays active")
+            Qt.quit()
+        }
+    }
+}
+EOF2
+show "Statusbar AppNavi XHR safety" 6
 echo "qml-load.sh: ALL PASS ($QML)"

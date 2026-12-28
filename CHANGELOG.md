@@ -4,6 +4,34 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.48] — 2026-12-28 — Fix Built-in Navigation Crash (`addioCable#146`), Live UI Sync (`#88`) & Stale Key / Language Sync Fixes (`#89`)
+
+- **Fixed crash when opening Hyundai / Kia built-in Navigation (`AppNavi`, `addioCable#146`):**
+  - On Gen5W_L, the built-in Navigation app (`AppNavi`) renders the shared top Status Bar inside its own process, which statically links a different OpenSSL version (`1.1.x`) than `libQt5Network.so.5` (`1.0.2`). Any `XMLHttpRequest` fired from the Status Bar inside `AppNavi` triggered an immediate `SIGSEGV` ~2 seconds after opening Navigation.
+  - IONIQ Tools now detects `AppNavi` (`iqBarSafeHost`) and keeps all Status Bar quick-action buttons and opening-poll timers completely dormant inside `AppNavi` while keeping them active everywhere else (Home, Radio, Media, CarPlay, etc.), and bumps `QMLPATCH_VER=5` so upgrading from any older version automatically regenerates the safe Status Bar overlay on first boot.
+- **IONIQ Control always reflects real backend state & never loses last-second edits (`#88`):**
+  - Switching a toggle or changing a temperature while a background status refresh is already in flight no longer flashes back to the old value.
+  - Temperatures and durations adjusted just before switching away from IONIQ Control are now saved immediately on exit instead of waiting for the debounce timer.
+  - Refresh buttons (*Status*, *Wi-Fi details*, *USB drive*) now confirm only after the backend responds (or report an error), networks without a DHCP IP show the real backend warning, and tapping rapidly between logs always shows the last log you tapped.
+- **No delayed ghost IONIQ Control opens & reliable auto-language switching (`#89`):**
+  - Pressing ★ (mapped to IONIQ Control) while IONIQ Control or Terminal is already open no longer re-opens IONIQ Control later when you tap *< Home*, and presses older than 10 seconds are ignored.
+  - Changing the vehicle's system language now re-syncs cleanly even if the car updates its localized texts mid-request.
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniq-qmlpatch.c`, `patch/patch_qml.py`, `systemd/ioniqapp-boot.sh`, `tests/qmlpatch-addons.sh`, `tests/qml-load.sh` (`addioCable#146`):
+  - Injects `property bool iqBarSafeHost` checking both `ImageProviderID` and `Qt.application.name` for `"navi"`, gating every Status Bar quick-action button (`visible:` + `onClicked:` early return) and `iqBarOpeningTimer` (`running:` + `onTriggered:` early return) across both C and Python patchers with 100% byte-identical output.
+  - Bumps `QMLPATCH_VER` from `4` to `5` in `ioniq-qmlpatch.c`, `patch_qml.py`, and `systemd/ioniqapp-boot.sh` so upgrading automatically regenerates `Statusbar_main.qml` and `Statusbar_main_noev.qml` from genuine stock QML.
+  - Extends `tests/qmlpatch-addons.sh` (C/Python parity + `QMLPATCH_VER=5`) and `tests/qml-load.sh` (Qt 5 `qmlscene` test confirming `ImageProviderID: "appnavi"` hides buttons, disables `iqBarOpeningTimer`, and fires zero `XMLHttpRequest` calls while `"AppHomeScreen"` stays active).
+- `ui/IoniqControlApp.qml`, `tests/qml-load.sh` (`PR #88`):
+  - Adds `refreshStatus()` (invalidates in-flight status polls and schedules one follow-up), `saveAndForget()` in `Component.onDestruction` for pending `ahThreshDirty`/`rcDurDirty`, `refreshByDriver()` + log request sequence gating, and 12 s first-load cover handling with 10 new Qt 5 `qmlscene` checks.
+- `backend/ioniq-qmlpatch.c`, `patch/patch_qml.py`, `tests/qml-load.sh` (`PR #89`):
+  - Adds `ioniqStarOld` + `ioniqPageClosed()` + 10 s press age guard and `ioniqLangAgain` re-sync on mid-flight `languageChanged`/`textUpdate` signals across both patchers with 7 new Qt 5 `qmlscene` checks.
+</details>
+
+---
+
 ## [v2.8.47] — 2026-12-28 — IONIQ Control Button Fix Outside Home (`#86`) & Reliable Wi-Fi Retry (`#87`)
 
 - **Physical buttons set to IONIQ Control now work from CarPlay, Radio, and any other screen (`#86`):**

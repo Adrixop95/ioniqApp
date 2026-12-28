@@ -178,7 +178,12 @@ for f in Statusbar_main.qml Statusbar_main_noev.qml; do
         fail "statusbar C/Python mismatch in $f"
     }
     grep -q 'property bool bridgeInstalled: true' "$TMP/out_c_bar/$f" || fail "missing bridgeInstalled backoff in $f"
+    grep -q 'property bool iqBarSafeHost:' "$TMP/out_c_bar/$f" || fail "missing AppNavi iqBarSafeHost guard in $f"
+    grep -q 'visible: iqBarSafeHost && ST_DEVICE_WIDTH === 1920' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost visible gate in $f"
+    grep -q 'running: iqBarSafeHost && iqBarCarplay.visible && bridgeInstalled' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost timer gate in $f"
+    grep -q 'if (!iqBarSafeHost) return' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost onTriggered guard in $f"
 done
+grep -q '^QMLPATCH_VER=5$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=5 in qml_stock.sha256"
 
 # Bottom pill sanity (non-blocking, no full-screen black cover)
 grep -q 'objectName: "openingPill"' "$REPO/ui/IoniqOpening.qml" || fail "missing openingPill in IoniqOpening.qml"
