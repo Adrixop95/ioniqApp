@@ -526,7 +526,7 @@ write_sli_snippet() {
                 typeof AppSetting_Enum.E_DA_DAW_GAZE_ON_THE_ROAD_WARING === "number") {
                 return AppSetting_Enum.E_DA_DAW_GAZE_ON_THE_ROAD_WARING
             }
-            return 490
+            return 2
         }
 
         function fawItemState() {
@@ -599,6 +599,8 @@ write_sli_snippet() {
 
             var st = fawItemState()
             if (st === "hidden") {
+                // Before SetUSMInitialRequest / 0x02E7 arrives at boot, DAW items can start hidden.
+                if (sourceTag === "init") return
                 disarm("DONE_SKIPPED", "faw_unequipped")
                 return
             }
@@ -611,8 +613,13 @@ write_sli_snippet() {
             }
 
             if (modelUsm.usmGazeOnTheRoadWarning === false) {
+                // Unlike usmSpeedLimit (-1), usmGazeOnTheRoadWarning is a bool defaulting to false
+                // before CAN 0x02E7 arrives. Only confirm OFF when usmGazeOnTheRoadWarningChanged
+                // actually fired (or after we wrote false in APPLYING), never on init/listModelChanged.
                 if (fsmState === "IGN_REARM_WAIT") return
-                disarm("DONE_CONFIRMED", "confirmed_via_" + sourceTag)
+                if (sourceTag === "usmGazeOnTheRoadWarningChanged" || fsmState === "APPLYING") {
+                    disarm("DONE_CONFIRMED", "confirmed_via_" + sourceTag)
+                }
                 return
             }
 
@@ -715,24 +722,28 @@ write_sli_snippet() {
             }
         }
 
+        function checkManualOrEvaluate(sourceTag) {
+            if (fsmState === "DONE_CONFIRMED" || fsmState === "DONE_SKIPPED") {
+                loadConfig(function(manualBump) {
+                    if (manualBump && cfgFawOff) {
+                        stopTimers()
+                        attempts = 0
+                        fsmState = "WAIT_FEEDBACK"
+                        evaluate("manualSeq")
+                    }
+                })
+                return
+            }
+            evaluate(sourceTag)
+        }
+
         Connections {
             target: modelUsm
             onUsmGazeOnTheRoadWarningChanged: {
-                ioniqFawBridge.evaluate("usmGazeOnTheRoadWarningChanged")
+                ioniqFawBridge.checkManualOrEvaluate("usmGazeOnTheRoadWarningChanged")
             }
             onListModelUsmDriveAssistDAWChanged: {
-                if (ioniqFawBridge.fsmState === "DONE_CONFIRMED" || ioniqFawBridge.fsmState === "DONE_SKIPPED") {
-                    ioniqFawBridge.loadConfig(function(manualBump) {
-                        if (manualBump && ioniqFawBridge.cfgFawOff) {
-                            ioniqFawBridge.stopTimers()
-                            ioniqFawBridge.attempts = 0
-                            ioniqFawBridge.fsmState = "WAIT_FEEDBACK"
-                            ioniqFawBridge.evaluate("manualSeq")
-                        }
-                    })
-                    return
-                }
-                ioniqFawBridge.evaluate("listModelChanged")
+                ioniqFawBridge.checkManualOrEvaluate("listModelChanged")
             }
             onIgnOnChanged: {
                 if (typeof modelUsm === "undefined" || modelUsm === null) return
@@ -1163,57 +1174,66 @@ apply_faw() {
     prime_usm_initial_request
     _prime_rc=$?
 
-    if sli_topbar_is_live; then
-        log_sli "applied FAW via native AppSetup QML bridge (reason=$_reason prime=$_prime_rc)"
+    _tb_live=0
+    sli_topbar_is_live && _tb_live=1
+
+    _fam_ver=$(detect_faw_can_family)
+    _fam=${_fam_ver%%:*}
+    _can_rc="skip"
+    if [ "$_fam" = "00db" ] || [ "$_fam" = "04c2" ]; then
+        if ensure_busctl_stage; then
+            case "$_fam" in
+                00db)
+                    # 2D/3DLow (Inster / IONIQ 5 / Kona): 0x00DB d3=0x40 (val=1 OFF) -> 120 ms -> 00..00
+                    "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
+                        ay 11 0 219 8 0 0 0 64 0 0 0 0 >/dev/null 2>&1
+                    _rc1=$?
+                    pause_ms 120
+                    "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
+                        ay 11 0 219 8 0 0 0 0 0 0 0 0 >/dev/null 2>&1
+                    _rc2=$?
+                    _can_rc="${_rc1}/${_rc2}"
+                    ;;
+                04c2)
+                    # 3DHigh/H3rd (IONIQ 6 / EV6): 0x04C2 d3=0x01 (val=1 OFF) -> 120 ms -> 00..00
+                    "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
+                        ay 11 4 194 8 0 0 0 1 0 0 0 0 >/dev/null 2>&1
+                    _rc1=$?
+                    pause_ms 120
+                    "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
+                        ay 11 4 194 8 0 0 0 0 0 0 0 0 >/dev/null 2>&1
+                    _rc2=$?
+                    _can_rc="${_rc1}/${_rc2}"
+                    ;;
+            esac
+        else
+            _can_rc="no_busctl"
+        fi
+
+        log_sli "applied FAW CAN (reason=$_reason prime=$_prime_rc topbar_live=$_tb_live can($_fam)=$_can_rc)"
+        if [ "$_can_rc" = "0/0" ]; then
+            set_faw_last "$_reason"
+            echo "ok:can_${_fam}"
+            return 0
+        fi
+        if [ "$_tb_live" = "1" ]; then
+            set_faw_last "$_reason"
+            echo "ok:oem_bridge"
+            return 0
+        fi
+        echo "err:not_sent"
+        return 1
+    fi
+
+    if [ "$_tb_live" = "1" ]; then
+        log_sli "applied FAW via native AppSetup QML bridge (reason=$_reason prime=$_prime_rc fam=$_fam_ver)"
         set_faw_last "$_reason"
         echo "ok:oem_bridge"
         return 0
     fi
 
-    _fam_ver=$(detect_faw_can_family)
-    _fam=${_fam_ver%%:*}
-    _can_rc="skip"
-    if ensure_busctl_stage; then
-        case "$_fam" in
-            00db)
-                # 2D/3DLow (Inster / IONIQ 5 / Kona): 0x00DB d3=0x40 (val=1 OFF) -> 120 ms -> 00..00
-                "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
-                    ay 11 0 219 8 0 0 0 64 0 0 0 0 >/dev/null 2>&1
-                _rc1=$?
-                pause_ms 120
-                "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
-                    ay 11 0 219 8 0 0 0 0 0 0 0 0 >/dev/null 2>&1
-                _rc2=$?
-                _can_rc="${_rc1}/${_rc2}"
-                ;;
-            04c2)
-                # 3DHigh/H3rd (IONIQ 6 / EV6): 0x04C2 d3=0x01 (val=1 OFF) -> 120 ms -> 00..00
-                "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
-                    ay 11 4 194 8 0 0 0 1 0 0 0 0 >/dev/null 2>&1
-                _rc1=$?
-                pause_ms 120
-                "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
-                    ay 11 4 194 8 0 0 0 0 0 0 0 0 >/dev/null 2>&1
-                _rc2=$?
-                _can_rc="${_rc1}/${_rc2}"
-                ;;
-            *)
-                log_sli "FAW pre-reboot CAN skipped: unknown vehicle family ($_fam_ver); reboot once for AppSetup native QML bridge"
-                echo "ok:needs_reboot"
-                return 0
-                ;;
-        esac
-    else
-        _can_rc="no_busctl"
-    fi
-
-    log_sli "applied FAW pre-reboot CAN fallback (reason=$_reason prime=$_prime_rc can($_fam)=$_can_rc)"
-    if [ "$_can_rc" != "0/0" ]; then
-        echo "err:not_sent"
-        return 1
-    fi
-    set_faw_last "$_reason"
-    echo "ok:can_${_fam}"
+    log_sli "FAW CAN skipped: unknown vehicle family ($_fam_ver); reboot once for AppSetup native QML bridge"
+    echo "ok:needs_reboot"
     return 0
 }
 
@@ -1406,10 +1426,12 @@ case "${1:-state}" in
                     faw_enabled && apply_faw "boot_ign_on" >/dev/null 2>&1 || true
                 fi
                 sleep 14
-                if ! sli_topbar_is_live && [ "$(query_ign_status)" = "1" ]; then
-                    _cm2=$(get_mode)
-                    if [ "$_cm2" = "oem" ] || [ "$_cm2" = "can4ae" ]; then
-                        apply_sli "boot_confirm" "$_cm2" >/dev/null 2>&1 || true
+                if [ "$(query_ign_status)" = "1" ]; then
+                    if ! sli_topbar_is_live; then
+                        _cm2=$(get_mode)
+                        if [ "$_cm2" = "oem" ] || [ "$_cm2" = "can4ae" ]; then
+                            apply_sli "boot_confirm" "$_cm2" >/dev/null 2>&1 || true
+                        fi
                     fi
                     faw_enabled && apply_faw "boot_confirm" >/dev/null 2>&1 || true
                 fi
@@ -1428,6 +1450,10 @@ case "${1:-state}" in
                             _cm=$(get_mode)
                             [ "$_cm" != "off" ] && apply_sli "ign_on" "$_cm" >/dev/null 2>&1 || true
                             faw_enabled && apply_faw "ign_on" >/dev/null 2>&1 || true
+                        fi
+                        sleep 10
+                        if [ "$(query_ign_status)" = "1" ]; then
+                            faw_enabled && apply_faw "ign_confirm" >/dev/null 2>&1 || true
                         fi
                     ) </dev/null >/dev/null 2>&1 &
                 elif [ "$_cur" = "0" ]; then
@@ -1468,6 +1494,10 @@ case "${1:-state}" in
                                     _cm=$(get_mode)
                                     [ "$_cm" != "off" ] && apply_sli "ign_on" "$_cm" >/dev/null 2>&1 || true
                                     faw_enabled && apply_faw "ign_on" >/dev/null 2>&1 || true
+                                fi
+                                sleep 10
+                                if [ "$(query_ign_status)" = "1" ]; then
+                                    faw_enabled && apply_faw "ign_confirm" >/dev/null 2>&1 || true
                                 fi
                             ) </dev/null >/dev/null 2>&1 &
                         elif [ "$_t2" = "0" ]; then

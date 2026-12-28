@@ -2,6 +2,12 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.8.60 (2026-12-28)
+
+- Fixed Forward Attention Warning (FAW) Auto-Disable and manual Test button in `ioniq-sli.sh` by always transmitting the idempotent `SetCANMicomRecv` OFF pulse (`0x00DB` on Inster / IONIQ 5 / Kona, `0x04C2` on IONIQ 6 / EV6) even when the `AppSetup` TopBar overlay is active, and running follow-up `boot_confirm` (+21 s) and `ign_confirm` (+16 s) pulses for slower-waking ADAS camera ECUs while preserving manual mid-drive re-enable (#96).
+- Fixed `ioniqFawBridge` in `Q_Appsetting_TopBar_New.qml` not to self-disarm at `init` when `usmGazeOnTheRoadWarning` starts at its default `false` or DAW items start hidden before CAN `0x02E7` arrives, corrected the `E_DA_DAW_GAZE_ON_THE_ROAD_WARING` fallback index to `2`, and checked `faw_seq` manual triggers on `usmGazeOnTheRoadWarningChanged` as well.
+- Expanded `tests/sli-faw.sh` and `tests/qml-load.sh` to verify `topbar_live=1` direct CAN transmission and realistic cold-boot `usmGazeOnTheRoadWarning=false` initialization.
+
 ## v2.8.59 (2026-12-28)
 
 - Added a live **Day / Night Mode** 5-pill selector (`Hyundai UI` / `Light Sensor` / `Dark if Either` / `Dark` / `Light`) in `IONIQ Control` (`CarPlay & SSH` tab) backed by `POST /api/carplay/theme`, `/rw_data/om/iap2/theme.conf`, and `/run/iap2bt/cpaac.theme` with checked `keep`/`gone` error reporting and zero reboot (#166).

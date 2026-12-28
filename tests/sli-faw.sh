@@ -118,14 +118,32 @@ RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" faw_trigger --force)
 grep -q 'SetCANMicomRecv ay 11 4 194 8 0 0 0 1 0 0 0 0' "$BUS_LOG" || fail "missing 0x04C2 OFF pulse: $(cat "$BUS_LOG")"
 grep -q 'SetCANMicomRecv ay 11 4 194 8 0 0 0 0 0 0 0 0' "$BUS_LOG" || fail "missing 0x04C2 zero-release pulse: $(cat "$BUS_LOG")"
 
-# 5c. Unknown model -> zero SetCANMicomRecv frames, returns ok:needs_reboot
+# 5c. TopBar LIVE + known Inster (AX_E) MUST STILL transmit direct 0x00DB OFF CAN pulse (#96)
+: > "$BUS_LOG"
+printf 'AX_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
+printf '1\n' > "$IONIQAPP_RUNDIR/sli.topbar_live"
+echo "$TB" >> "$IONIQAPP_MOUNTS_FILE"
+RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" faw_trigger --force)
+[ "$RES" = "ok:can_00db" ] || fail "topbar_live Inster expected ok:can_00db, got $RES"
+grep -q 'SetCANMicomRecv ay 11 0 219 8 0 0 0 64 0 0 0 0' "$BUS_LOG" || fail "topbar_live skipped 0x00DB OFF pulse: $(cat "$BUS_LOG")"
+grep -q 'SetCANMicomRecv ay 11 0 219 8 0 0 0 0 0 0 0 0' "$BUS_LOG" || fail "topbar_live skipped 0x00DB zero-release pulse: $(cat "$BUS_LOG")"
+
+# 5d. Unknown model + TopBar LIVE -> zero SetCANMicomRecv frames, returns ok:oem_bridge
 : > "$BUS_LOG"
 printf 'ZZ_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
+RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" faw_trigger --force)
+[ "$RES" = "ok:oem_bridge" ] || fail "unknown model with topbar_live expected ok:oem_bridge, got $RES"
+! grep -q 'SetCANMicomRecv' "$BUS_LOG" || fail "unknown model must not transmit raw CAN: $(cat "$BUS_LOG")"
+
+# 5e. Unknown model + TopBar NOT live -> zero SetCANMicomRecv frames, returns ok:needs_reboot
+rm -f "$IONIQAPP_RUNDIR/sli.topbar_live"
+: > "$IONIQAPP_MOUNTS_FILE"
+: > "$BUS_LOG"
 RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" faw_trigger --force)
 [ "$RES" = "ok:needs_reboot" ] || fail "unknown model expected ok:needs_reboot, got $RES"
 ! grep -q 'SetCANMicomRecv' "$BUS_LOG" || fail "unknown model must not transmit raw CAN: $(cat "$BUS_LOG")"
 
-# 5d. the car refuses the frames -> not "ok", and not remembered as sent
+# 5f. the car refuses the frames -> not "ok", and not remembered as sent
 printf 'AX_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
 printf '#!/bin/sh\nexit 1\n' > "$TMP/mock-busctl"
 cp "$TMP/mock-busctl" "$IONIQAPP_RUNDIR/AppHomeScreen"; rm -f "$IONIQAPP_RUNDIR/faw.last"

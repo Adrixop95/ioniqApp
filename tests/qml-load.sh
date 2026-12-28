@@ -811,7 +811,7 @@ rm -rf "$TMP/app"; mkdir -p "$TMP/app" "$TMP/sli_share/qml_eco3.0/components/mai
 cat > "$TMP/app/AppSetting_Enum.js" <<'EOF2'
 .pragma library
 var E_DA_SPEED_LIMIT_ASSIST = 100;
-var E_DA_DAW_GAZE_ON_THE_ROAD_WARING = 490;
+var E_DA_DAW_GAZE_ON_THE_ROAD_WARING = 2;
 EOF2
 cat > "$TMP/sli_share/qml_eco3.0/components/mainComponents/Q_Appsetting_TopBar_New.qml" <<'EOF2'
 import QtQuick 2.0
@@ -849,8 +849,9 @@ Item {
         property int usmSpeedLimit: -1
         property bool usmDASpeedLimitWarningSound: false
         property var listModelUsmDriveAssistSpeedLimit: []
-        property bool usmGazeOnTheRoadWarning: true
-        property var listModelUsmDriveAssistDAW: []
+        // Real AppSetup starts with bool false and hidden item BEFORE CAN 0x02E7 arrives!
+        property bool usmGazeOnTheRoadWarning: false
+        property var listModelUsmDriveAssistDAW: [{ idx: 2, itemVisible: false, itemEnabled: false }]
         property bool ignOn: true
         function isSettingTimerRunning() { return false }
         onUsmGazeOnTheRoadWarningChanged: {
@@ -864,9 +865,10 @@ Item {
         onTriggered: {
             host.step = host.step + 1
             if (host.step === 1) {
-                check(bar1.status === Loader.Ready, "Patched TopBar loads")
-                // Equipped car: FAW visible + enabled + ON -> bridge settles & writes false
-                modelUsm.listModelUsmDriveAssistDAW = [{ idx: 490, itemVisible: true, itemEnabled: true }]
+                check(bar1.status === Loader.Ready && bar1.item.fawBridge.fsmState === "WAIT_FEEDBACK", "Patched TopBar loads and waits for real CAN feedback on init")
+                // CAN 0x02E7 arrives: FAW visible + enabled + ON -> bridge settles & writes false
+                modelUsm.listModelUsmDriveAssistDAW = [{ idx: 2, itemVisible: true, itemEnabled: true }]
+                modelUsm.usmGazeOnTheRoadWarning = true
             } else if (host.step === 3) {
                 check(modelUsm.usmGazeOnTheRoadWarning === false && host.writes === 1 && bar1.item.fawBridge.fsmState === "DONE_CONFIRMED", "FAW auto-disabled and confirmed once")
                 // Driver manually turns FAW back ON mid-drive -> bridge MUST NOT override
@@ -878,20 +880,22 @@ Item {
                 modelUsm.ignOn = true
             } else if (host.step === 7) {
                 check(modelUsm.usmGazeOnTheRoadWarning === false && host.writes === 2 && bar1.item.fawBridge.fsmState === "DONE_CONFIRMED", "Ignition cycle rearms and disables FAW again")
-                // Unequipped car check (itemVisible: false) -> DONE_SKIPPED with zero extra writes
+                // Unequipped car check (starts hidden on init -> stays WAIT_FEEDBACK; CAN feedback arrives hidden -> DONE_SKIPPED with zero extra writes)
+                modelUsm.listModelUsmDriveAssistDAW = [{ idx: 2, itemVisible: false, itemEnabled: false }]
                 modelUsm.usmGazeOnTheRoadWarning = true
-                modelUsm.listModelUsmDriveAssistDAW = [{ idx: 490, itemVisible: false, itemEnabled: false }]
                 bar2.active = true
-            } else if (host.step === 9) {
+            } else if (host.step === 8) {
+                modelUsm.listModelUsmDriveAssistDAW = [{ idx: 2, itemVisible: false, itemEnabled: false }]
+            } else if (host.step === 10) {
                 check(bar2.status === Loader.Ready && bar2.item.fawBridge.fsmState === "DONE_SKIPPED" && host.writes === 2, "Unequipped car skips with zero writes")
-                modelUsm.listModelUsmDriveAssistDAW = [{ idx: 490, itemVisible: true, itemEnabled: true }]
-            } else if (host.step === 11) {
+                modelUsm.listModelUsmDriveAssistDAW = [{ idx: 2, itemVisible: true, itemEnabled: true }]
+            } else if (host.step === 12) {
                 // switched off in IONIQ Tools while the bridge waits to write
                 var x = new XMLHttpRequest(); x.open("PUT", cfgFile, false); x.send(cfgOff)
                 bar1.item.fawBridge.fsmState = "WAIT_FEEDBACK"
                 bar1.item.fawBridge.evaluate("test")
                 check(bar1.item.fawBridge.fsmState === "SETTLING", "The bridge waits to write")
-            } else if (host.step === 13) {
+            } else if (host.step === 14) {
                 check(modelUsm.usmGazeOnTheRoadWarning === true && host.writes === 2, "Switched off meanwhile: nothing is written")
                 Qt.quit()
             }
