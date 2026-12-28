@@ -271,12 +271,13 @@ Item {
     }
     Loader {
         id: app; source: "IoniqControlApp.qml"
-        onLoaded: { item.initialLoadPending = true; check(cover() !== null && cover().visible && cover().y === 180, "covered before the first answer") }
+        onLoaded: { check(cover() !== null && cover().visible && cover().y === 180, "covered before the first answer") }
     }
     Timer {
         interval: 1500; running: true
         onTriggered: {
-            app.item.initialLoadPending = true; app.item.readLangFallback()
+            check(cover().visible, "still covered when the backend does not listen yet")
+            app.item.readLangFallback(); app.item.refreshByDriver("fresh")
             after.start()
         }
     }
@@ -284,6 +285,7 @@ Item {
         id: after; interval: 200
         onTriggered: {
             check(app.item.appLang === "pl", "the language of the last time")
+            check(app.item.toastIsError && app.item.toastText !== "fresh", "nothing was refreshed, and it says so")
             app.item.initialLoadPending = false
             check(!cover().visible, "free after the answer")
             Qt.quit()
@@ -291,7 +293,91 @@ Item {
     }
 }
 EOF2
-show "Control, first frame" 3
+show "Control, first frame" 5
+
+# ---- Control with a slow backend: what it shows is what the backend has, also when an old answer comes late ----
+cat > "$TMP/server.py" <<'EOF2'
+import json, sys, threading, time, urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+car = {"type": "auto", "t1": 10}
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def answer(self, d):
+        b = json.dumps(d).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        q = urllib.parse.unquote(self.path)
+        d = {"ok": True}
+        if "/api/status" in q:      # what was true when the question came, a good while later
+            d.update(vehicle={"setting": car["type"]}, autoheat={"drv_t1": car["t1"]}); time.sleep(0.8)
+        elif "/api/logs/read" in q:
+            d["content"] = "text of " + q.split("=")[1]; time.sleep(0.8 if "big" in q else 0.1)
+        self.answer(d)
+    def do_POST(self):
+        b = urllib.parse.unquote_plus(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
+        with open(sys.argv[2], "a") as f: f.write(self.path + " " + b + "\n")
+        d = {"ok": True, "message": "saved"}
+        if "vehicle" in self.path: car["type"] = b.split("=")[1]
+        if "autoheat" in self.path: car["t1"] = int(b.split("drv_t1=")[1].split(",")[0])
+        if "wifi" in self.path: d.update(ipv4="", message="no address")
+        time.sleep(0.1); self.answer(d)
+s = ThreadingHTTPServer(("127.0.0.1", 0), H)
+with open(sys.argv[1] + ".new", "w") as f: f.write(str(s.server_port))
+import os; os.rename(sys.argv[1] + ".new", sys.argv[1])
+threading.Timer(60, lambda: os._exit(0)).start()
+s.serve_forever()
+EOF2
+python3 "$TMP/server.py" "$TMP/port" "$TMP/posts" & server=$!
+trap 'kill "$server" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+n=0; while [ ! -s "$TMP/port" ] && [ "$n" -lt 20 ]; do sleep 1; n=$((n + 1)); done
+sed -e "s|file:///rw_data|file://$TMP/rw_data|g" -e "s|127\.0\.0\.1:8787|127.0.0.1:$(cat "$TMP/port")|g" "$UI/IoniqControlApp.qml" > "$TMP/app/IoniqControlApp.qml"
+cat > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+Item {
+    width: 1920; height: 720
+    property int step: 0
+    property var a: app.item
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    Loader { id: app; source: "IoniqControlApp.qml" }
+    Timer {
+        interval: 1200; repeat: true; running: true
+        onTriggered: {
+            step = step + 1
+            if (step === 1) {
+                check(a.backendOnline && a.vehicleSetting === "auto" && a.ahDrvT1 === 10, "the first answer")
+                a.currentTab = 6                // no polling there
+                a.fetchStatus(false); a.runAction("", "/api/vehicle/set", "extra=other")
+            } else if (step === 3) {
+                check(a.vehicleSetting === "other", "a change while a status is on its way")
+                a.fetchStatus(false); a.ahDrvT1 = 15; a.ahThreshDirty = true; a.flushAhThresholds(null)
+            } else if (step === 4) {
+                check(a.ahDrvT1 === 15, "the old answer does not bring the old value back")
+            } else if (step === 5) {
+                check(a.ahDrvT1 === 15 && !a.ahThreshDirty, "the new answer")
+                a.readLogFile("big", "big"); a.readLogFile("small", "small")
+            } else if (step === 6) {
+                check(a.selectedLogName === "small" && a.selectedLogContent === "text of small", "the log that was tapped last")
+                a.connectToNetwork("Home", "12345678", false)
+            } else if (step === 7) {
+                check(a.toastIsError && a.toastText === "no address", "a network without an address")
+            } else if (step === 8) {
+                a.refreshByDriver("fresh")
+                check(a.toastText !== "fresh", "not refreshed before there is an answer")
+            } else if (step === 9) {
+                check(a.toastText === "fresh" && !a.toastIsError, "refreshed")
+                a.ahDrvT1 = 12; a.ahThreshDirty = true; a.rcMinMin = 7; a.rcDurDirty = true
+                app.active = false              // another app comes in front
+            } else if (step === 10) {
+                Qt.quit()
+            }
+        }
+    }
+}
+EOF2
+show "Control, slow backend" 8
+grep -q '^/api/autoheat/set extra=drv_t1=12,' "$TMP/posts" || fail "a temperature changed just before the page closed is lost"
+grep -q '^/api/rclimate/set extra=min_min=7,' "$TMP/posts" || fail "a time changed just before the page closed is lost"
+[ "$(grep -c autoheat "$TMP/posts")" = 2 ] || fail "temperatures saved more than once"
 
 # ---- the status bar: both buttons, in the colours of each theme, on electric and other cars ----
 cat > "$M/ColorOverlay.qml" <<'EOF2'
