@@ -196,6 +196,75 @@ printf 'NAME=Sample App\nPAGE=Main.qml\nICON=icon.png\n' > "$TMP/addons/sample/a
 printf 'import QtQuick 2.0\nItem {}\n' > "$TMP/addons/sample/Main.qml"; printf 'PNG' > "$TMP/addons/sample/icon.png"
 run "with an add-on" "$TMP/addons"
 
+# ---- the key set to IONIQ Control, and the language of the car, with a backend that takes its time ----
+cat > "$TMP/home.py" <<'EOF2'
+import json, os, sys, threading, time, urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+key = {"count": 3, "ts": 1, "toggle": False}
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def answer(self, d):
+        b = json.dumps(d).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        if "/press" in self.path: key.update(count=key["count"] + 1, ts=int(time.time()))
+        self.answer(dict(ok=True, armed=True, **key))
+    def do_POST(self):
+        b = urllib.parse.unquote_plus(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
+        with open(sys.argv[2], "a") as f: f.write(b + "\n")
+        time.sleep(0.5); self.answer({"ok": True})
+s = ThreadingHTTPServer(("127.0.0.1", 0), H)
+with open(sys.argv[1] + ".new", "w") as f: f.write(str(s.server_port))
+os.rename(sys.argv[1] + ".new", sys.argv[1])
+threading.Timer(60, lambda: os._exit(0)).start()
+s.serve_forever()
+EOF2
+python3 "$TMP/home.py" "$TMP/home.port" "$TMP/langs" & home=$!
+trap 'kill "$home" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+n=0; while [ ! -s "$TMP/home.port" ] && [ "$n" -lt 20 ]; do sleep 1; n=$((n + 1)); done
+printf 'pragma Singleton\nimport QtQuick 2.0\nQtObject { property string setup: "Ustawienia"; function getDefineLocalize(s) { return setup } }\n' > "$M/TranslationsModel.qml"
+cp "$M/qmldir" "$TMP/qmldir"; echo 'singleton TranslationsModel 1.0 TranslationsModel.qml' >> "$M/qmldir"
+"$TMP/patcher" "$TMP/stock" "$TMP/out" "" "" "file://$UI" "$TMP/none" > "$TMP/log" 2>&1 || fail "patcher"
+cp "$TMP/out/QMenuPageNoDrag.qml" "$TMP/app/component/"
+sed "s/127\.0\.0\.1:8787/127.0.0.1:$(cat "$TMP/home.port")/g" "$TMP/out/QHMI_HomeScreenMain_Advanced.qml" > "$TMP/app/HomeScreen/QHMI_HomeScreenMain_Advanced.qml"
+cat > "$TMP/app/main.qml" <<EOF2
+import QtQuick 2.0
+import Stock 1.0
+Item {
+    width: 1920; height: 720
+    property int step: 0
+    property var home: loader.item
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    function press() { var x = new XMLHttpRequest(); x.open("GET", "http://127.0.0.1:$(cat "$TMP/home.port")/press"); x.send() }
+    Loader { id: loader; source: "HomeScreen/QHMI_HomeScreenMain_Advanced.qml" }
+    Timer {
+        interval: 1500; repeat: true; running: true
+        onTriggered: {
+            step = step + 1
+            if (step === 1) { check(!home.ioniqControlOpen, "an old press does nothing"); press() }
+            else if (step === 2) { check(home.ioniqControlOpen, "the key opens Control"); press() }
+            else if (step === 3) home.ioniqControlOpen = false      // "< Home"
+            else if (step === 4) { check(!home.ioniqControlOpen, "Control stays closed"); press() }
+            else if (step === 5) { check(home.ioniqControlOpen, "the next press opens it"); home.ioniqControlOpen = false; home.ioniqTerminalOpen = true; press() }
+            else if (step === 6) home.ioniqTerminalOpen = false
+            else if (step === 7) { check(!home.ioniqControlOpen, "closing Terminal does not open Control"); AppHomeModel.isAtOtherApp = true; press() }
+            else if (step === 8) AppHomeModel.isAtOtherApp = false  // the key brings Home first
+            else if (step === 9) {
+                check(home.ioniqControlOpen, "a press that brings Home to the front")
+                home.ioniqControlOpen = false
+                AppHomeModel.language = "de_DE"                     // first the signal, then the texts
+                TranslationsModel.setup = "Einstellungen"; AppHomeModel.textUpdate++
+            } else if (step === 10) { check(home.ioniqLangSynced, "the language is settled"); Qt.quit() }
+        }
+    }
+}
+EOF2
+show "key and language" 7
+[ "$(tail -n 1 "$TMP/langs")" = "extra=de" ] || fail "the new language of the car did not arrive: $(cat "$TMP/langs")"
+[ "$(wc -l < "$TMP/langs")" -le 4 ] || fail "the language is sent again and again: $(cat "$TMP/langs")"
+cp "$TMP/qmldir" "$M/qmldir"; kill "$home" 2>/dev/null || true
+trap 'rm -rf "$TMP"' EXIT
+
 # ---- the "connecting" bottom pill: when it is there, when it stays hidden, and standalone backoff ----
 cat > "$TMP/app/main.qml" <<EOF2
 import QtQuick 2.0

@@ -318,6 +318,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "    }\n"
             "    property bool ioniqStarArmed: true\n"
             "    property int ioniqStarLastCount: -1\n"
+            "    property bool ioniqStarOld: false\n"
             "    property bool ioniqStarToggle: false\n"
             "    property double ioniqBgTransitionTs: 0\n"
             "    function ioniqRefreshBrand() {\n"
@@ -332,6 +333,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "    }\n"
             "    property bool ioniqLangSynced: false\n"
             "    property bool ioniqLangSyncBusy: false\n"
+            "    property bool ioniqLangAgain: false\n"
             "    function ioniqDetectCarLang() {\n"
             "        var tSetup = \"\"\n"
             "        if (typeof TranslationsModel !== \"undefined\" && TranslationsModel) {\n"
@@ -386,6 +388,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "    }\n"
             "    function ioniqSyncCarLangOnce() {\n"
             "        if (ioniqLangSynced || ioniqLangSyncBusy) return\n"
+            "        ioniqLangAgain = false\n"
             "        var det = ioniqDetectCarLang()\n"
             "        if (!det.length) return\n"
             "        ioniqLangSyncBusy = true\n"
@@ -394,6 +397,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
             "            ioniqLangSyncBusy = false\n"
             "            if (xhr.status === 200) ioniqLangSynced = true\n"
+            "            if (ioniqLangAgain) { ioniqLangSynced = false; ioniqSyncCarLangOnce() }    // the car changed its texts meanwhile\n"
             "        }\n"
             "        try {\n"
             "            xhr.open(\"POST\", \"http://127.0.0.1:8787/api/settings/syslang\", true)\n"
@@ -401,7 +405,12 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "            xhr.send(\"extra=\" + encodeURIComponent(det))\n"
             "        } catch (e) { ioniqLangSyncBusy = false }\n"
             "    }\n"
-            "    onIoniqControlOpenChanged: { if (!ioniqControlOpen) { ioniqRefreshBrand(); ioniqStarArmed = true } }\n"
+            "    onIoniqControlOpenChanged: { if (!ioniqControlOpen) { ioniqRefreshBrand(); ioniqStarArmed = true; if (!ioniqStarToggle) ioniqPageClosed() } }\n"
+            "    onIoniqTerminalOpenChanged: { if (!ioniqControlOpen && !ioniqTerminalOpen) ioniqPageClosed() }\n"
+            "    // Nobody asks for the key while one of our pages is open. What was pressed there is over when the driver closes it.\n"
+            "    function ioniqPageClosed() {\n"
+            "        if (!(typeof AppHomeModel !== \"undefined\" && AppHomeModel.isAtOtherApp)) ioniqStarOld = true\n"
+            "    }\n"
             "    function ioniqCountEmptySlots(p) {\n"
             "        var m = getPageDisplayListModel(p);\n"
             "        if (!m) return 0;\n"
@@ -527,8 +536,8 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
                 ioniqTerminalOpen = false
             }}
         }}
-        onLanguageChanged: {{ ioniqLangSynced = false; ioniqSyncCarLangOnce() }}
-        onTextUpdateChanged: {{ ioniqLangSynced = false; ioniqSyncCarLangOnce() }}
+        onLanguageChanged: {{ ioniqLangSynced = false; ioniqLangAgain = true; ioniqSyncCarLangOnce() }}
+        onTextUpdateChanged: {{ ioniqLangSynced = false; ioniqLangAgain = true; ioniqSyncCarLangOnce() }}
     }}
 
     Connections {{
@@ -552,6 +561,8 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
                 var ts = parseInt(d.ts, 10)
                 if (isNaN(cnt)) return
                 var nowS = Math.floor(Date.now() / 1000)
+                var old = ioniqStarOld || Math.abs(nowS - ts) > 10
+                ioniqStarOld = false
                 if (ioniqStarLastCount === -1) {{
                     ioniqStarLastCount = cnt
                     if (cnt > 0 && ts > 0 && Math.abs(nowS - ts) <= 4) {{
@@ -560,7 +571,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
                     }}
                 }} else if (cnt !== ioniqStarLastCount) {{
                     ioniqStarLastCount = cnt
-                    if (cnt > 0) {{
+                    if (cnt > 0 && !old) {{
                         ioniqTerminalOpen = false
                         ioniqControlOpen = !(ioniqStarToggle && ioniqControlOpen)
                     }}
