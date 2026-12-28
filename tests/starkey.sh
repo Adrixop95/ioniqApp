@@ -178,6 +178,18 @@ control 1 25 '' 5; control 1 12 '' 5				# a camera
 control 0 110 '' 6						# without the shim the car goes Home itself
 grep -q 'panel pressed (#6)' "$BASE/logs/starkey.log" || fail "the log does not name the button"
 
+# CarPlay came up with the first press; the second one half a second later goes back. Only without the shim can the
+# change be the car's own answer to this very press.
+echo carplay > "$BASE/starkey_mode"; sk toggle on; echo '100.08 1.00' > "$TMP/uptime"
+quick() {
+    front 110 11 9960; printf 110 > "$TMP/front"; : > "$TMP/calls"
+    /bin/sh -c '_taken=$1; . "$0"; handle_press panel' "$BASE/bin/fns.sh" "$1" > /dev/null
+    n=0; while [ ! -s "$TMP/calls" ] && [ "$n" -lt 30 ]; do sleep 0.1 2>/dev/null || sleep 1; n=$((n + 1)); done
+    [ "$(cat "$TMP/calls")" = "$2" ] || fail "a quick second press (taken=$1): $(cat "$TMP/calls")"
+}
+quick 1 "$HOME_REQ"; quick 0 'ctl carplay_front'
+rm -f "$TMP/run/starkey.front"; sk toggle off
+
 # Live hwkey.fifo dispatch test when setsid + /proc are available
 if [ "$real" = 1 ]; then
     rm -f "$TMP/press"

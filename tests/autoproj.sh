@@ -455,4 +455,47 @@ connects case22; am case22 110 "$now"
 WAIT_N=400 wait_case case22 '11\n' 110; wait "$IONIQ_T"
 opened case22 'int32:304 int32:110 int32:41 int32:1 int32:0'
 
+# ---- Cases 30-39: found by the audit of 2026-12-28 ----
+trip() {  # name, screens
+    run_case "$1"
+    # shellcheck disable=SC2059
+    printf "$2" > "$CASE_DIR/dbus/draw_seq"
+    PATH="$MOCKBIN:$PATH" DBUS_SESSION_BUS_ADDRESS="unix:abstract=/tmp/dbus-mock" MOCK_DBUS_DIR="$CASE_DIR/dbus" \
+        IONIQAPP_IAP2_STATE="$CASE_DIR/iap2.state" IONIQAPP_BASE="$CASE_DIR/base" IONIQAPP_RUNDIR="$CASE_DIR/run" \
+        IONIQAPP_AA_ACTIVE="$CASE_DIR/aa.active" IONIQAPP_TCP_PROC="$CASE_DIR/tcp" IONIQ_AUTOPROJ_POLL_SLEEP="${POLL:-0.01}" \
+        IONIQ_AUTOPROJ_SETTLE_SLEEP=0.01 IONIQ_AUTOPROJ_STABILIZE_STEPS="${STAB:-1}" IONIQ_AUTOPROJ_MAX_STEPS="${MAX:-14}" \
+        sh "$SCRIPT" trip_once boot
+}
+CP_OPEN='int32:304 int32:110 int32:41 int32:1 int32:0'
+# reversing out of the garage right after the start, before and after Home was seen
+connects case30; trip case30 '11\n25\n25\n25\n25\n25\n25\n11\n'
+opened case30 "$CP_OPEN"
+connects case31; trip case31 '25\n12\n12\n25\n25\n25\n11\n'
+opened case31 "$CP_OPEN"
+# the driver closes the box while the trip waits; the mark of an earlier drive does not count
+connects case32; printf '0\n' > "$TMP/case32/dbus/cp_en"; rm -f "$TMP/case32/dbus/cp_en_seq"
+( sleep 1; : > "$TMP/case32/run/autoproj.cancel"; printf '1\n' > "$TMP/case32/dbus/cp_en" ) & closer=$!
+POLL=0.1 MAX=60 trip case32 '11\n'; wait "$closer"
+opened case32 ''; grep -q 'closed the page' "$CASE_DIR/base/logs/autoproj.log" || fail "case32: log"
+connects case33; mkdir -p "$TMP/case33/run"; : > "$TMP/case33/run/autoproj.cancel"; trip case33 '11\n'
+opened case33 "$CP_OPEN"
+# what Bluetooth notes beside a running session does not end it
+connects case34; printf '23.2 tunnel_start\n23.3 tap_event 5\n24.0 session_closed\n' > "$TMP/case34/iap2.state"
+wait_case case34 '11\n' 110; opened case34 "$CP_OPEN"
+connects case35; printf '23.2 tunnel_start\n60.0 tunnel_end\n60.2 tap_event 5\n' > "$TMP/case35/iap2.state"
+wait_case case35 '11\n' 110; opened case35 ''
+# a press for Maps: the wish is repeated when CarPlay opens late, and only then
+export IONIQAPP_IAP2_RUN="$TMP/iap2run" IONIQ_CP_PAGE=maps:; mkdir -p "$IONIQAPP_IAP2_RUN"
+mkdir -p "$TMP/case36/dbus"; printf '0\n0\n0\n0\n0\n1\n' > "$TMP/case36/dbus/cp_en_seq"; printf '44.6 tunnel_start\n' > "$TMP/case36/iap2.state"
+WAIT_N=12 wait_case case36 '11\n'; opened case36 "$CP_OPEN"
+[ "$(cat "$IONIQAPP_IAP2_RUN/cpaac.requi" 2>/dev/null)" = maps: ] || fail "case36: the page is lost"
+rm -f "$IONIQAPP_IAP2_RUN/cpaac.requi"; mkdir -p "$TMP/case37/dbus"; printf '1\n' > "$TMP/case37/dbus/cp_en"; printf '44.6 tunnel_start\n' > "$TMP/case37/iap2.state"
+wait_case case37 '11\n'; opened case37 "$CP_OPEN"
+[ ! -e "$IONIQAPP_IAP2_RUN/cpaac.requi" ] || fail "case37: asked twice"
+unset IONIQ_CP_PAGE
+# reversing after the opening is not the driver leaving CarPlay
+connects case38; : > "$TMP/case38/dbus/no_auto_draw_update"; STAB=6 trip case38 '11\n11\n11\n11\n11\n25\n25\n110\n'
+opened case38 "$CP_OPEN"
+! grep -q 'standing down\|another app' "$CASE_DIR/base/logs/autoproj.log" || fail "case38: $(cat "$CASE_DIR/base/logs/autoproj.log")"
+
 echo "autoproj.sh tests: ALL PASSED"

@@ -14,7 +14,8 @@ BASE=/rw_data/ioniqapp
 STAGE=/run/ioniqapp/qml
 ALT_STAGE=/tmp/ioniqapp-qml
 LOG=/tmp/ioniqapp-boot.log
-PIDFILE=/run/ioniqappd.pid
+PIDFILE=${IONIQAPP_PIDFILE:-/run/ioniqappd.pid}
+KEEPF=${IONIQAPP_KEEPF:-/run/ioniqapp-keep.pid}
 TERMPID=/run/ioniqtermd.pid
 THEMES="eco3.0 new2.0 genesis"
 AW_COMP_DIR=/app/share/AssistantWindow/qml/components
@@ -200,6 +201,58 @@ safe_bind_qml() {
     else
         log "ERROR [$_th] $name: failed to stage onto tmpfs"
         return 1
+    fi
+}
+
+# --- the backend and who looks after it
+start_backend() {
+    if [ ! -f "$PIDFILE" ] || ! kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
+        pkill -x ioniqappd 2>/dev/null || true
+        MOCK_ARG=""
+        [ -f "$BASE/mock" ] && MOCK_ARG="--mock"
+        if command -v setsid >/dev/null 2>&1; then
+            setsid "$BASE/bin/ioniqappd" -p 8787 -c "$BASE/bin/ioniqapp-ctl.sh" $MOCK_ARG </dev/null >> "$LOG" 2>&1 &
+        else
+            nohup "$BASE/bin/ioniqappd" -p 8787 -c "$BASE/bin/ioniqapp-ctl.sh" $MOCK_ARG </dev/null >> "$LOG" 2>&1 &
+        fi
+        echo $! > "$PIDFILE"
+        log "started ioniqappd pid=$! mock=[$MOCK_ARG]"
+    fi
+}
+
+# Nothing else looks after ioniqappd and the watchers of the Star button and the automatic opening: when one of them
+# dies, the tiles, the settings or the button stay dead until the next start of the car. A look every 20 s; after 5
+# restarts of ioniqappd without 10 quiet minutes only every 10 minutes.
+keep_running() {
+    _kn=0; _kq=0
+    while :; do
+        if [ "$_kn" -ge 5 ]; then sleep "${KEEP_SLOW:-600}"; else sleep "${KEEP_WAIT:-20}"; fi
+        [ "$(cat "$KEEPF" 2>/dev/null)" = "$$" ] || return 0        # stopped, or another one has taken over
+        if ! kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
+            _kn=$((_kn + 1)); _kq=0
+            log "ioniqappd is gone - starting it again (#$_kn)"
+            start_backend
+        else
+            _kq=$((_kq + 1))
+            if [ "$_kq" -ge 30 ]; then _kn=0; _kq=0; fi
+        fi
+        for _kw in ioniq-starkey.sh ioniq-autoproj.sh; do
+            [ ! -x "$BASE/bin/$_kw" ] || /bin/sh "$BASE/bin/$_kw" ensure >/dev/null 2>&1 || true
+        done
+    done
+}
+stop_keeper() {
+    _kp=$(cat "$KEEPF" 2>/dev/null)
+    rm -f "$KEEPF"
+    case "$_kp" in ''|*[!0-9]*) return 0 ;; esac
+    if tr '\0' ' ' < "/proc/$_kp/cmdline" 2>/dev/null | grep -q 'ioniqapp-boot.sh keep'; then kill "$_kp" 2>/dev/null || true; fi
+}
+start_keeper() {
+    stop_keeper
+    if command -v setsid >/dev/null 2>&1; then
+        setsid /bin/sh "$BASE/bin/ioniqapp-boot.sh" keep </dev/null >/dev/null 2>&1 &
+    else
+        nohup /bin/sh "$BASE/bin/ioniqapp-boot.sh" keep </dev/null >/dev/null 2>&1 &
     fi
 }
 
@@ -513,18 +566,7 @@ do_start() {
 
     # Start ioniqappd (:8787) and ioniqtermd (:8788) early so the backend is already listening
     # and pre-warming its status snapshot in parallel while QML bind-mounts & AppHomeScreen start.
-    if [ ! -f "$PIDFILE" ] || ! kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
-        pkill -x ioniqappd 2>/dev/null || true
-        MOCK_ARG=""
-        [ -f "$BASE/mock" ] && MOCK_ARG="--mock"
-        if command -v setsid >/dev/null 2>&1; then
-            setsid "$BASE/bin/ioniqappd" -p 8787 -c "$BASE/bin/ioniqapp-ctl.sh" $MOCK_ARG </dev/null >> "$LOG" 2>&1 &
-        else
-            nohup "$BASE/bin/ioniqappd" -p 8787 -c "$BASE/bin/ioniqapp-ctl.sh" $MOCK_ARG </dev/null >> "$LOG" 2>&1 &
-        fi
-        echo $! > "$PIDFILE"
-        log "started ioniqappd pid=$! mock=[$MOCK_ARG]"
-    fi
+    start_backend
     if [ -x "$BASE/bin/ioniqtermd" ]; then
         if [ ! -f "$TERMPID" ] || ! kill -0 "$(cat "$TERMPID" 2>/dev/null)" 2>/dev/null; then
             pkill -x ioniqtermd 2>/dev/null || true
@@ -696,7 +738,7 @@ do_start() {
             mkdir -p "$_ir" 2>/dev/null || true
             chmod 777 "$_ir" 2>/dev/null || true
             chsmack -a '*' "$_ir" 2>/dev/null || true
-            if [ -f "$BASE/dual_nav" ]; then
+            if [ -f "$BASE/dual_nav" ] || [ -f "${IONIQAPP_ADDIO_DUAL_NAV:-/rw_data/om/iap2/dual_nav}" ]; then
                 printf '1\n' > "$_ir/cpaac.dual_nav.tmp" 2>/dev/null && \
                     chmod 644 "$_ir/cpaac.dual_nav.tmp" 2>/dev/null && \
                     { chsmack -a '*' "$_ir/cpaac.dual_nav.tmp" 2>/dev/null || true; } && \
@@ -777,11 +819,13 @@ do_start() {
     # After ioniq-evpanel.sh, whose restart clears /tmp/ioniq_panel on every car
     [ -x "$BASE/bin/ioniq-carinfo.sh" ] && /bin/sh "$BASE/bin/ioniq-carinfo.sh" restart >/dev/null 2>&1 || true
     [ -x "$BASE/bin/ioniq-drivedata.sh" ] && /bin/sh "$BASE/bin/ioniq-drivedata.sh" restart >/dev/null 2>&1 || true
+    start_keeper
     log_took "$_start_up" "start done, the launcher can go on"
     return 0
 }
 
 do_stop() {
+    stop_keeper         # first, or it starts again what is stopped here
     run_addons stop
     for pf in "$PIDFILE" "$TERMPID"; do
         if [ -f "$pf" ]; then
@@ -833,6 +877,7 @@ case "${1:-start}" in
     start)            do_start ;;
     stop)             do_stop ;;
     restart)          do_stop; sleep 1; do_start ;;
+    keep)             echo $$ > "$KEEPF"; keep_running ;;
     bind-confirm)     do_bind_confirm ;;
     unbind-confirm)   do_unbind_confirm ;;
     bind-statusbar)   photo_layer unhook; do_bind_statusbar; photo_layer boot_apply ;;

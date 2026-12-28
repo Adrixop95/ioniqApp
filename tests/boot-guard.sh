@@ -16,6 +16,24 @@ log() { echo "$*" >> "$LOG"; }
 sync() { :; }
 . "$tmp/boot.sh"
 
+# 00. ioniqappd dies: started again, at most 5 times in a row at that pace; after a stop nothing comes back
+(
+    for f in start_backend keep_running stop_keeper; do grab systemd/ioniqapp-boot.sh $f; done > "$tmp/keep.sh"
+    . "$tmp/keep.sh"
+    BASE=$tmp; PIDFILE=$tmp/d.pid; KEEPF=$tmp/keep.pid; KEEP_WAIT=0; KEEP_SLOW=slow; mkdir -p "$tmp/bin"
+    for f in ioniq-starkey.sh ioniq-autoproj.sh; do printf '#!/bin/sh\necho "$0 $1" >> "%s/ensured"\n' "$tmp" > "$tmp/bin/$f"; chmod +x "$tmp/bin/$f"; done
+    start_backend() { echo x >> "$tmp/starts"; }                      # it dies at once, every time
+    sleep() { [ "$1" != slow ] || rm -f "$KEEPF"; }                   # the slow pace: the test ends here
+    echo $$ > "$KEEPF"; keep_running
+    [ "$(wc -l < "$tmp/starts" | tr -d ' ')" = 5 ] || fail "restarts in a row: $(wc -l < "$tmp/starts")"
+    [ "$(grep -c 'ensure$' "$tmp/ensured")" = 10 ] || fail "the watchers are not looked after"
+    echo $$ > "$PIDFILE"; echo $$ > "$KEEPF"; : > "$tmp/starts"; n=0
+    sleep() { n=$((n + 1)); [ $n -lt 40 ] || rm -f "$KEEPF"; }
+    keep_running; [ ! -s "$tmp/starts" ] || fail "restarted while it runs"
+    echo $$ > "$KEEPF"; stop_keeper; [ ! -e "$KEEPF" ] || fail "the keeper goes on after a stop"
+)
+: > "$LOG"
+
 # 0. a log line has the clock and the uptime, and a step its duration
 for f in uptime_s log log_took; do grab systemd/ioniqapp-boot.sh $f; done > "$tmp/log.sh"
 (
