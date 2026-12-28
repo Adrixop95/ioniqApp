@@ -23,6 +23,19 @@ chmod 755 "$tmp/collect_logs.sh"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 no_temp_files() { [ -z "$(find "$tmp/usb" -name '.ioniqApp-*')" ] || fail "temporary files left on the stick"; }
 
+# the phone on the hotspot, and a report of addioCable from the moment of a dropout
+cat > "$tmp/bin/wl" <<'EOF'
+#!/bin/sh
+case "$3" in
+    assoclist) echo 'assoclist 02:00:00:00:00:0A' ;;
+    rssi) [ "$4" = 02:00:00:00:00:0A ] && echo -61 ;;
+    sta_info) printf 'STA 02:00:00:00:00:0A:\n\t aid:1\n\t idle 1 seconds\n\t tx failures: 12\n' ;;
+esac
+EOF
+chmod 755 "$tmp/bin/wl"
+mkdir -p "$tmp/om/iap2"; : > "$tmp/om/iap2/no_vht"
+echo '[16:00:01 up 300] radio: phone at -72 dBm; idle 0 seconds;' > "$tmp/om/flight-recorder.log"
+
 # 1. A normal run writes all three files.
 echo v1.2.3-4-gabc1234 > "$tmp/iq/bin/version.txt"
 sh "$tmp/collect_logs.sh" "$tmp/usb" > /dev/null 2>&1 || fail "normal run"
@@ -30,6 +43,10 @@ grep -q '=== IONIQ Tools (ioniqApp) Diagnostic Summary ===' "$tmp/usb/ioniqApp-b
 grep -qx 'Version: v1.2.3-4-gabc1234' "$tmp/usb/ioniqApp-bugreport.txt" || fail "no version in the report"
 grep -qx 'Version:   v1.2.3-4-gabc1234' "$tmp/usb/IONIQAPP-LOGS-READY.txt" || fail "no version in the READY file"
 grep -q 'keepalive 1 to port 5020' "$tmp/usb/ioniqApp-bugreport.txt" || fail "no cpaac-ultra.log"
+for l in 'phone: -61 dBm' 'tx failures: 12' 'no_vht is set' 'radio: phone at -72 dBm'; do
+    grep -q -- "$l" "$tmp/usb/ioniqApp-bugreport.txt" || fail "no '$l' in the report"
+done
+if grep -q '02:00:00:00:00:0A' "$tmp/usb/ioniqApp-bugreport.txt"; then fail "address of the phone in the report"; fi
 tar -tzf "$tmp/usb/ioniqApp-logs.tar.gz" | grep -q '01-summary.txt' || fail "archive has no summary"
 [ -s "$tmp/usb/IONIQAPP-LOGS-READY.txt" ] || fail "no READY file"
 no_temp_files

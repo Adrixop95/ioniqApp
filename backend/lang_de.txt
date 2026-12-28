@@ -298,3 +298,7 @@ cp_theme_either=Tag-/Nacht-Modus auf Dunkel bei einem gesetzt (wirkt sofort).
 cp_theme_dark=Tag-/Nacht-Modus auf Dunkel gesetzt (wirkt sofort).
 cp_theme_light=Tag-/Nacht-Modus auf Hell gesetzt (wirkt sofort).
 cp_theme_invalid=Ungültiger Tag-/Nacht-Modus.
+cp_hotspot_auto=Hotspot des Autos: automatisch. Bildschirm neu starten, damit es gilt.
+cp_hotspot_20=Hotspot des Autos: 5 GHz, schmaler Kanal. Bildschirm neu starten, damit es gilt.
+cp_hotspot_24=Hotspot des Autos: 2,4 GHz. Bildschirm neu starten, damit es gilt.
+cp_hotspot_invalid=Ungültige Hotspot-Einstellung.

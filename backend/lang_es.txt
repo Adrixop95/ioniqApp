@@ -298,3 +298,7 @@ cp_theme_either=Modo Día / Noche ajustado a Oscuro si alguno (en vivo).
 cp_theme_dark=Modo Día / Noche ajustado a Oscuro (en vivo).
 cp_theme_light=Modo Día / Noche ajustado a Claro (en vivo).
 cp_theme_invalid=Modo Día / Noche no válido.
+cp_hotspot_auto=Wi-Fi del coche: automático. Reinicia la pantalla para aplicarlo.
+cp_hotspot_20=Wi-Fi del coche: 5 GHz, canal estrecho. Reinicia la pantalla para aplicarlo.
+cp_hotspot_24=Wi-Fi del coche: 2,4 GHz. Reinicia la pantalla para aplicarlo.
+cp_hotspot_invalid=Ajuste de Wi-Fi del coche no válido.

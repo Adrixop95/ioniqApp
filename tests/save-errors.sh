@@ -87,6 +87,10 @@ iap2/corners.conf carplay_corners rounded
 iap2/autostart carplay_autostart_off
 iap2/nohudshim carplay_hudshim_on
 iap2/no_aa_ev carplay_ev pack=auto
+iap2/no_vht carplay_hotspot auto
+iap2/band_24 carplay_hotspot 20
+iap2/vht80 carplay_hotspot 20
+iap2/boot-ap.conf carplay_hotspot 24
 EOF
 }
 sw > "$tmp/sw"

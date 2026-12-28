@@ -298,3 +298,7 @@ cp_theme_either=Gündüz / Gece modu Herhangi Biri Koyu olarak ayarlandı (anlı
 cp_theme_dark=Gündüz / Gece modu Koyu olarak ayarlandı (anlık).
 cp_theme_light=Gündüz / Gece modu Açık olarak ayarlandı (anlık).
 cp_theme_invalid=Geçersiz Gündüz / Gece modu.
+cp_hotspot_auto=Aracın Wi-Fi ağı: otomatik. Kullanmak için ekranı yeniden başlatın.
+cp_hotspot_20=Aracın Wi-Fi ağı: 5 GHz, dar kanal. Kullanmak için ekranı yeniden başlatın.
+cp_hotspot_24=Aracın Wi-Fi ağı: 2,4 GHz. Kullanmak için ekranı yeniden başlatın.
+cp_hotspot_invalid=Geçersiz Wi-Fi ayarı.
