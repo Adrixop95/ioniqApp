@@ -13,7 +13,7 @@
 [![Releases](https://img.shields.io/badge/USB%20Packages-Ready--to--Unzip%20(No%20Reboot)-F59E0B?style=flat-square)](https://github.com/LocalPaperAI/ioniqApp/releases/latest)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Development-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/iannedev)
 
-[Will It Work on My Car?](#will-it-work-on-my-car) · [Highlights](#highlights) · [Screenshots](#screenshots) · [3-Step USB Install](#installation) · [How to Report a Bug](#troubleshooting--reporting-an-issue) · [Architecture](#architecture) · [Build From Source](#building-from-source) · [Support](#support-the-project)
+[Will It Work on My Car?](#will-it-work-on-my-car) · [**Settings Guide (Plain English)**](docs/SETTINGS-GUIDE.md) · [Highlights](#highlights) · [Screenshots](#screenshots) · [3-Step USB Install](#installation) · [How to Report a Bug](#troubleshooting--reporting-an-issue) · [Architecture](#architecture) · [Build From Source](#building-from-source) · [Support](#support-the-project)
 
 <br>
 
