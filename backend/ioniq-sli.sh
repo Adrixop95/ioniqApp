@@ -60,6 +60,7 @@ FAW_SEQF="$RUNDIR/faw.seq"
 HUD_SEQF="$RUNDIR/hud.seq"
 TOPBAR_LIVE_FLAG="$RUNDIR/sli.topbar_live"
 SLI_BOOT_FLAG="$RUNDIR/sli.boot"
+HUD_BOOT_FLAG="$RUNDIR/hud.boot"
 
 smack_open() {
     if command -v chsmack >/dev/null 2>&1; then
@@ -1211,7 +1212,7 @@ mount_sli_topbar() {
     if [ "$_any_mounted" = "1" ] && [ "$_appsetup_running" = "0" ]; then
         printf '1\n' > "$TOPBAR_LIVE_FLAG" 2>/dev/null || true
         smack_open "$TOPBAR_LIVE_FLAG"
-        rm -f "$SLI_BOOT_FLAG" 2>/dev/null || true
+        rm -f "$SLI_BOOT_FLAG" "$HUD_BOOT_FLAG" 2>/dev/null || true
     fi
     return 0
 }
@@ -1950,6 +1951,20 @@ case "${1:-state}" in
             stop_watcher
             rm -f "$BUSCTL_STAGE" 2>/dev/null || true
         fi
+        # AppSetup reads the bridge only when it starts. "new" = it was off until now: only then can a restart help,
+        # not when the bridge did not load with the option already on.
+        if [ "$_hm" = "off" ]; then
+            rm -f "$HUD_BOOT_FLAG" 2>/dev/null || true
+        elif [ "${2:-}" = "new" ] && ! sli_topbar_is_live; then
+            case "$(detect_hud_can_family)" in
+                no_hud:*) ;;
+                *)
+                    : > "$HUD_BOOT_FLAG" 2>/dev/null || true
+                    chmod 644 "$HUD_BOOT_FLAG" 2>/dev/null || true
+                    smack_open "$HUD_BOOT_FLAG"
+                    ;;
+            esac
+        fi
         sync 2>/dev/null || true
         log_sli "HUD auto-brightness applied: mode=$_hm offset=$(get_hud_offset) day=$(get_hud_day) night=$(get_hud_night)"
         if [ "$_hm" != "off" ] && [ "$(query_ign_status)" = "1" ]; then
@@ -1975,7 +1990,7 @@ case "${1:-state}" in
         write_sli_json "off" 0 0 || true
         stop_watcher
         unmount_sli_topbar
-        rm -f "$BUSCTL_STAGE" "$SLI_BOOT_FLAG" 2>/dev/null || true
+        rm -f "$BUSCTL_STAGE" "$SLI_BOOT_FLAG" "$HUD_BOOT_FLAG" 2>/dev/null || true
         ;;
     state)
         get_mode

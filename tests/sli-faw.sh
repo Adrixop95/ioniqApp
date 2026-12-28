@@ -285,5 +285,29 @@ case "$STRB2" in
     *) fail "status JSON expected reboot_pending:false after off: $STRB2" ;;
 esac
 
+# 9. The same for the HUD (#104), and what the answers say, so that the page can ask for the restart
+ctl() { IONIQAPP_ALLOW_MOCK_MOUNT=0 IQ_EXTRA="${2:-}" sh "$CTL" "$1"; }
+asks() { case "$1" in *'"ok":true,'*'"reboot":true,'*) ;; *) fail "$2 does not ask for a restart: $1" ;; esac; }
+quiet() { case "$1" in *'"reboot":true'*) fail "$2 asks for a restart: $1" ;; *'"ok":true,'*) ;; *) fail "$2: $1" ;; esac; }
+pending() { case "$(ctl status)" in *"\"reboot_pending\":$1"*) ;; *) fail "$2: reboot_pending is not $1" ;; esac; }
+rm -f "$IONIQAPP_RUNDIR/sli.topbar_live" "$IONIQAPP_RUNDIR/hud.boot"
+printf 'CV_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
+asks "$(ctl hud_set mode:cluster)" "HUD on"; pending true "HUD on"
+asks "$(ctl hud_set mode:daynight)" "HUD, another mode before the restart"
+quiet "$(ctl hud_set mode:off)" "HUD off"; pending false "HUD off"
+# on since the last start, but the bridge did not load: a restart is no help, do not ask at every change
+printf 'cluster\n' > "$IONIQAPP_BASE/hud_mode"
+quiet "$(ctl hud_set offset:1)" "HUD offset, on before the start"; pending false "HUD offset"
+ctl hud_set mode:off >/dev/null
+printf 'AX_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
+quiet "$(ctl hud_set mode:cluster)" "a car without a HUD"
+ctl hud_set mode:off >/dev/null
+printf 'CV_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
+: > "$IONIQAPP_RUNDIR/sli.topbar_live"; printf '%s\n' "$TB" > "$IONIQAPP_MOUNTS_FILE"
+quiet "$(ctl hud_set mode:cluster)" "HUD on, the bridge runs already"
+ctl hud_set mode:off >/dev/null; : > "$IONIQAPP_MOUNTS_FILE"; rm -f "$IONIQAPP_RUNDIR/sli.topbar_live"
+asks "$(ctl sli_mode oem)" "SLI oem"; quiet "$(ctl sli_mode mute2s)" "SLI mute2s"; asks "$(ctl sli_mode can4ae)" "SLI CAN"
+quiet "$(ctl sli_mode off)" "SLI off"; pending false "SLI off"
+
 sh "$SLI" stop >/dev/null 2>&1 || true
 echo "sli-faw.sh: ALL PASS"

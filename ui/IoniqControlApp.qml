@@ -357,6 +357,8 @@ Rectangle {
     property string kbFlow: ""
     property string pendingSsid: ""
     property bool rebootModalVisible: false
+    property var rebootUndo: []   // settings that wait for a restart, newest last: { name, label, path, body }, body "" = no way back
+    property bool rebootNeeded: cpRebootPending || rebootUndo.length > 0
     property bool drivesModalVisible: false
     property bool ultraModalVisible: false
 
@@ -925,6 +927,36 @@ Rectangle {
             refreshStatus();
             if (afterCb) afterCb(err, d);
         }, "action", tmo);
+    }
+
+    function rebootUndoWithout(path) {
+        return rebootUndo.filter(function(u) { return u.path !== path; });
+    }
+
+    // A setting that may only work after a restart: then ask for it at once. undoBody brings back what is set now.
+    function runRebootAction(name, label, path, body, undoBody) {
+        runAction(label, path, body, function(err, d) {
+            if (err || !d || !d.ok) return;
+            var rest = rebootUndoWithout(path);
+            if (d.reboot !== true) {
+                rebootUndo = rest;
+                return;
+            }
+            // changed twice before the restart: the way back is still to what runs now
+            var first = rebootUndo.filter(function(u) { return u.path === path; })[0];
+            rest.push(first || { name: name, label: label, path: path, body: undoBody === body ? "" : undoBody });
+            rebootUndo = rest;
+            rebootModalVisible = true;
+        });
+    }
+
+    function undoRebootChange() {
+        var u = rebootUndo[rebootUndo.length - 1];
+        rebootModalVisible = false;
+        if (!u || u.body === "") return;
+        runAction(u.label, u.path, u.body, function(err, d) {
+            if (!err && d && d.ok) rebootUndo = rebootUndoWithout(u.path);
+        });
     }
 
     function fetchAvatars(doneMsg) {
@@ -2663,15 +2695,15 @@ Rectangle {
             }
 
             Rectangle {
-                width: cpRebootPending ? 280 : 196; height: 68; radius: 14
+                width: rebootNeeded ? 280 : 196; height: 68; radius: 14
                 color: rbTopMa.pressed ? cBtnPressed : cBtnBg
-                border.color: cpRebootPending ? cWarn : (rbTopMa.pressed ? cAccent : cBtnBorder)
-                border.width: cpRebootPending ? 2 : 1
+                border.color: rebootNeeded ? cWarn : (rbTopMa.pressed ? cAccent : cBtnBorder)
+                border.width: rebootNeeded ? 2 : 1
                 Text {
                     anchors.centerIn: parent
-                    text: cpRebootPending ? tr("Reboot (required)") : tr("Reboot")
-                    color: cpRebootPending ? cWarn : (rbTopMa.pressed ? cAccent : cText)
-                    font.family: cpRebootPending ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                    text: rebootNeeded ? tr("Reboot (required)") : tr("Reboot")
+                    color: rebootNeeded ? cWarn : (rbTopMa.pressed ? cAccent : cText)
+                    font.family: rebootNeeded ? "HKMC_FONT_B" : "HKMC_FONT_R"
                     font.pixelSize: 30
                     width: parent.width - 16; height: parent.height
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
@@ -3991,9 +4023,10 @@ Rectangle {
                                     onClicked: {
                                         playBeep();
                                         if (sel) return;
-                                        runAction(
-                                            tr("Changing the car's hotspot..."),
-                                            "/api/carplay/hotspot", "extra=" + modelData.val
+                                        runRebootAction(
+                                            tr("Car Hotspot Wi-Fi"), tr("Changing the car's hotspot..."),
+                                            "/api/carplay/hotspot", "extra=" + modelData.val,
+                                            /^(auto|20|24)$/.test(cpHotspotMode) ? "extra=" + cpHotspotMode : ""
                                         );
                                     }
                                 }
@@ -8077,9 +8110,10 @@ Rectangle {
                                         id: sliMa; anchors.fill: parent
                                         onClicked: {
                                             playBeep();
-                                            runAction(
-                                                tr("Configuring SLI mode..."),
-                                                "/api/sli/mode", "extra=" + modelData.val
+                                            runRebootAction(
+                                                tr("Speed Limit Info (SLI) on Ignition"), tr("Configuring SLI mode..."),
+                                                "/api/sli/mode", "extra=" + modelData.val,
+                                                "extra=" + sliMode
                                             );
                                         }
                                     }
@@ -8297,9 +8331,10 @@ Rectangle {
                                         onClicked: {
                                             playBeep();
                                             appRoot.selectHelp("hud_brightness");
-                                            runAction(
-                                                tr("Updating HUD auto-brightness..."),
-                                                "/api/hud/set", "extra=mode:" + modelData.val
+                                            runRebootAction(
+                                                tr("HUD Auto-Brightness"), tr("Updating HUD auto-brightness..."),
+                                                "/api/hud/set", "extra=mode:" + modelData.val,
+                                                "extra=mode:" + hudMode
                                             );
                                         }
                                     }
@@ -11547,14 +11582,24 @@ Rectangle {
                 spacing: 18
 
                 Text {
-                    text: tr("Reboot head unit?")
+                    text: rebootNeeded ? tr("Restart needed") : tr("Reboot head unit?")
                     color: cTextStrong
                     font.family: "HKMC_FONT_B"; font.pixelSize: 34
                     height: 46; verticalAlignment: Text.AlignVCenter
                 }
                 Text {
+                    visible: text !== ""
                     width: parent.width
-                    text: tr("The head unit will perform a clean reboot. Normally not required to switch between Wireless CarPlay, Wi-Fi and SSH.")
+                    text: rebootUndo.map(function(u) { return u.name; }).join(", ")
+                    color: cAccent
+                    font.family: "HKMC_FONT_B"; font.pixelSize: fs(25)
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    width: parent.width
+                    text: rebootNeeded
+                          ? tr("The change is saved and starts working after a restart. The screen goes dark meanwhile, so restart only while parked.")
+                          : tr("The head unit will perform a clean reboot. Normally not required to switch between Wireless CarPlay, Wi-Fi and SSH.")
                     color: cText
                     font.family: "HKMC_FONT_R"; font.pixelSize: fs(25)
                     lineHeightMode: Text.FixedHeight; lineHeight: 38
@@ -11562,14 +11607,34 @@ Rectangle {
                 }
 
                 Row {
+                    id: rbRow
                     width: parent.width
                     spacing: 18
+                    property bool canUndo: rebootUndo.length > 0 && rebootUndo[rebootUndo.length - 1].body !== ""
+                    property real cell: canUndo ? (width - 36) / 3 : (width - 18) / 2
 
                     Rectangle {
-                        width: (parent.width - 18) / 2; height: 74; radius: 14
+                        visible: rbRow.canUndo
+                        width: rbRow.cell; height: 74; radius: 14
+                        color: rbUndoMa.pressed ? cBtnPressed : cBtnBg
+                        border.color: cBtnBorder; border.width: 1
+                        Text {
+                            anchors.centerIn: parent; text: tr("Undo change"); color: cText
+                            font.family: "HKMC_FONT_R"; font.pixelSize: 28
+                            width: parent.width - 16; horizontalAlignment: Text.AlignHCenter
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 20
+                        }
+                        MouseArea {
+                            id: rbUndoMa; anchors.fill: parent
+                            onClicked: { playBeep(); appRoot.undoRebootChange(); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: rbRow.cell; height: 74; radius: 14
                         color: rbNoMa.pressed ? cBtnPressed : cBtnBg
                         border.color: cBtnBorder; border.width: 1
-                        Text { anchors.centerIn: parent; text: tr("Cancel"); color: cText; font.family: "HKMC_FONT_R"; font.pixelSize: 28 }
+                        Text { anchors.centerIn: parent; text: rebootNeeded ? tr("Later") : tr("Cancel"); color: cText; font.family: "HKMC_FONT_R"; font.pixelSize: 28 }
                         MouseArea {
                             id: rbNoMa; anchors.fill: parent
                             onClicked: { playBeep(); rebootModalVisible = false; }
@@ -11577,9 +11642,14 @@ Rectangle {
                     }
 
                     Rectangle {
-                        width: (parent.width - 18) / 2; height: 74; radius: 14
+                        width: rbRow.cell; height: 74; radius: 14
                         color: rbYesMa.pressed ? "#A62E2E" : cDanger
-                        Text { anchors.centerIn: parent; text: tr("Reboot now"); color: "#FFFFFF"; font.family: "HKMC_FONT_B"; font.pixelSize: 28 }
+                        Text {
+                            anchors.centerIn: parent; text: tr("Reboot now"); color: "#FFFFFF"
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 28
+                            width: parent.width - 16; horizontalAlignment: Text.AlignHCenter
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 20
+                        }
                         MouseArea {
                             id: rbYesMa; anchors.fill: parent
                             onClicked: {

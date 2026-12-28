@@ -929,5 +929,9 @@ var strings = {
     "How large CarPlay draws its text and buttons. The picture stays sharp and fills the same space.": "CarPlay'in yazı ve düğmeleri ne kadar büyük çizdiği. Görüntü net kalır ve aynı alanı kaplar.",
     "The size of text and buttons in the full-screen Ultra style. In Split Screen the setting of normal CarPlay counts.": "Tam ekran Ultra stilinde yazı ve düğmelerin boyutu. Bölünmüş ekranda normal CarPlay ayarı geçerlidir.",
     "Experimental: the iPhone may change the size only in steps, and Ultra may ignore it. Disconnect and reconnect the phone to apply.": "Deneysel: iPhone boyutu yalnızca kademeli değiştirebilir, Ultra ise yok sayabilir. Uygulamak için telefonu ayırıp yeniden bağlayın.",
-    "Changing the display scale...": "Ekran ölçeği değiştiriliyor..."
+    "Changing the display scale...": "Ekran ölçeği değiştiriliyor...",
+    "Restart needed": "Yeniden başlatma gerekli",
+    "The change is saved and starts working after a restart. The screen goes dark meanwhile, so restart only while parked.": "Değişiklik kaydedildi ve yeniden başlatmadan sonra çalışır. Bu sırada ekran kararır; yalnızca park halindeyken yeniden başlatın.",
+    "Undo change": "Değişikliği geri al",
+    "Later": "Daha sonra"
 };

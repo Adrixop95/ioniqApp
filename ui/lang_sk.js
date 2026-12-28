@@ -929,5 +929,9 @@ var strings = {
     "How large CarPlay draws its text and buttons. The picture stays sharp and fills the same space.": "Aký veľký je text a tlačidlá v CarPlay. Obraz zostáva ostrý a zaberá rovnaké miesto.",
     "The size of text and buttons in the full-screen Ultra style. In Split Screen the setting of normal CarPlay counts.": "Veľkosť textu a tlačidiel v štýle Ultra na celú obrazovku. Na rozdelenej obrazovke platí nastavenie bežného CarPlay.",
     "Experimental: the iPhone may change the size only in steps, and Ultra may ignore it. Disconnect and reconnect the phone to apply.": "Experimentálne: iPhone môže meniť veľkosť len po krokoch a Ultra ju môže ignorovať. Odpojte a znova pripojte telefón, aby platila.",
-    "Changing the display scale...": "Mení sa mierka obrazu..."
+    "Changing the display scale...": "Mení sa mierka obrazu...",
+    "Restart needed": "Potrebný reštart",
+    "The change is saved and starts working after a restart. The screen goes dark meanwhile, so restart only while parked.": "Zmena je uložená a začne fungovať po reštarte. Obrazovka medzitým zhasne, preto reštartujte iba na parkovisku.",
+    "Undo change": "Vrátiť zmenu",
+    "Later": "Neskôr"
 };
