@@ -4,6 +4,31 @@ All notable updates to **IONIQ Tools (`ioniqApp`)** are listed below in plain la
 
 ---
 
+## [v2.8.53] — 2026-12-28 — Split-Screen Next Stop ETA & Just-in-Time Battery Preconditioning Advisor (`#59`)
+
+- **New *Next Stop & Preconditioning* view in the Split-Screen EV Dashboard (`#59`, requested by `@tacjazo`):**
+  - Tap the top of the Split-Screen EV Dashboard (or choose **Power / Consumption / Next Stop** right inside **IONIQ Control → Vehicle & Controls → Split-Screen EV Dashboard**) to cycle to the new **Next Stop** hero view.
+  - **Live Remaining Time & Distance:** Shows remaining time (`min` or `Xh YY min`) and distance (`km`) to your next stop or charger directly from active **Apple CarPlay** or **Android Auto** navigation (via `addioCable`'s `/run/iap2bt/nav-eta`), including charger power (`kW`) when navigating to a fast charger.
+  - **Just-in-Time Battery Preconditioning Advisor:** Computes the optimal start time (`Start in X min`, `Start now`, `No preconditioning needed`, or `Below X% BMS limit`) using live coldest-cell battery temperature, current SoC, your configured BMS minimum SoC cutoff (`15–30%`), driving power draw, warm-up rate (`0.4 °C/min` to `21 °C`), passive coast cooling (`0.12 °C/min`), and estimated net DC fast-charging time saved.
+  - **One-Tap Start / Stop Preconditioning Button:** Toggle battery preconditioning directly inside Split-Screen (using local file-dropbox IPC with zero HTTP inside `AppNavi`!) with live remaining-minutes countdown.
+  - Available across all 9 languages (`de, en, es, fr, it, pl, sk, sv, tr`) and all palettes (Hyundai Day/Night, Kia Blue, Kia Neon).
+
+<details>
+<summary>Technical details</summary>
+
+- `backend/ioniq-evpanel.sh`:
+  - Reads `/run/iap2bt/nav-eta` (`ns`, `nd`, `nchg`, `nkw`, `nts`) with strict POSIX numeric validation and 25 s freshness check, appending active route ETA fields plus `pcon`, `pcel`, and `msoc` (`auto_precond_min_soc` -> `/rw_data/om/aa-precond-min-soc` -> `20`) to `/tmp/ioniq_panel/line`.
+  - Expands `hd` in `panel.conf` from `0|1` to `0|1|2`, adds `pc:toggle` dropbox handler (`pc_toggle.png` -> `ioniq-precond.sh toggle panel` via local file dropbox, zero HTTP/`libssl` inside `AppNavi`), and adds `IONIQAPP_RUNDIR` / `IONIQAPP_OM_DIR` / `IONIQAPP_PRECOND_SH` env overrides for isolated tests.
+- `backend/ioniqappd.c`, `backend/ioniqapp-ctl.sh`:
+  - Adds `POST /api/evpanel/hero` (`0|1|2`, gated by `require_ev` & `can_save`) and exposes `"hero": <0|1|2>` inside `"evpanel"` in `/api/status`.
+- `ui/IoniqSplitPanel.qml`, `ui/IoniqControlApp.qml`, `ui/lang_*.js`, `backend/lang_*.txt`:
+  - Implements `hd === 2` hero layout, `etaText()`, `dcChargeMin()`, `driveKwEst()`, `precondAdvice()`, 3 s optimistic `togglePrecond()` button, `% 3` tap cycling in `omTap()`, and the **Upper display (`Power` / `Consumption` / `Next Stop`)** selector pills in `IONIQ Control`, fully localized across all 9 languages (ES5 Qt 5.4 clean).
+- `tests/evpanel-nav.sh`, `tests/qml-load.sh`:
+  - Verifies fresh vs stale `nav-eta`, `pcon`/`pcel`/`msoc`, `hd=0|1|2`, `pc_toggle.png` dropbox trigger, `/api/evpanel/hero`, and real Qt 5 `qmlscene` advisor math assertions (`60 min / 17%` cutoff -> `"Start in 15 min"`, `40 min / 11 °C` -> `"Start in 15 min"`, `40 min / 15 °C` -> `"Start in 25 min"`, `>= 21 °C` -> `"No preconditioning needed"`, active countdown, and `omTap` cycling).
+</details>
+
+---
+
 ## [v2.8.52] — 2026-12-28 — Kia Blue (Eco) Theme Option & Auto-Detection on Kia EV6 / Eco 3.0 (`#95`)
 
 - **New *Kia Blue* theme option while keeping full *Kia Control* & *Kia Connect* branding (`#95`):**

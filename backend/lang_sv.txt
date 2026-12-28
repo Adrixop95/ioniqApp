@@ -271,3 +271,7 @@ precond_auto_on=Automatisk förvärmning aktiverad för Google Maps och Apple Ka
 precond_auto_off=Automatisk förvärmning inaktiverad.
 save_failed=Inte sparat: bilens minne är fullt eller skrivskyddat.
 precond_min_soc_set=Lägsta SoC för automatisk förvärmning inställt på %s%%.
+evpanel_hero_invalid=Ogiltigt visningsläge för EV-panelens övre del.
+evpanel_hero_power=EV-panelens övre del inställd på Effekt nu.
+evpanel_hero_consumption=EV-panelens övre del inställd på Förbrukning.
+evpanel_hero_nextstop=EV-panelens övre del inställd på Nästa stopp och förvärmning.

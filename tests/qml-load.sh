@@ -588,4 +588,55 @@ Item {
 }
 EOF2
 show "Statusbar AppNavi XHR safety" 6
+
+# ---- IoniqSplitPanel.qml hd=2 Next Stop & Just-in-Time Preconditioning Advisor (#59) ----
+rm -rf "$TMP/app"; mkdir -p "$TMP/app/share/AW/qml"
+cp "$ROOT"/ui/IoniqSplitPanel.qml "$TMP/app/share/AW/qml/"
+cat > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+Item {
+    width: 640; height: 720
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    Loader { id: split; source: "share/AW/qml/IoniqSplitPanel.qml" }
+    Timer {
+        interval: 300; repeat: false; running: true
+        onTriggered: {
+            check(split.status === Loader.Ready, "IoniqSplitPanel loads")
+            var p = split.item
+            // 1. @tacjazo's 60-min arrival with 17% BMS cutoff at ~45 min (9°C -> 30 min warm-up) -> "Start in 15 min" + "17% cutoff"
+            var a1 = p.precondAdvice({ ns: 3600, nd: 90000, nchg: 1, nkw: 350, temp: 9, soc: 38.5, e: 28490, msoc: 17, tsoc: 80 }, false)
+            check(a1.state === "wait" && a1.tStart === 15 && a1.title === "Start in 15 min" && a1.sub.indexOf("17% cutoff") === 0 && a1.saveMin >= 5, "60m / 17% cutoff -> Start in 15 min")
+            // 2. 40-min arrival, 11°C (25 min warm-up), plenty of SoC -> "Start in 15 min" (no cutoff prefix)
+            var a2 = p.precondAdvice({ ns: 2400, nd: 60000, nchg: 1, nkw: 250, temp: 11, soc: 65, e: 48100, msoc: 20, tsoc: 80 }, false)
+            check(a2.state === "wait" && a2.tStart === 15 && a2.title === "Start in 15 min" && a2.sub.indexOf("cutoff") < 0, "40m / 11C -> Start in 15 min")
+            // 3. 40-min arrival, 15°C (15 min warm-up), plenty of SoC -> "Start in 25 min"
+            var a3 = p.precondAdvice({ ns: 2400, nd: 60000, nchg: 1, nkw: 250, temp: 15, soc: 65, e: 48100, msoc: 20, tsoc: 80 }, false)
+            check(a3.state === "wait" && a3.tStart === 25 && a3.title === "Start in 25 min", "40m / 15C -> Start in 25 min")
+            // 4. Warm battery >= 21°C -> "No preconditioning needed (22 °C)"
+            var a4 = p.precondAdvice({ ns: 1800, temp: 22, soc: 50, msoc: 20 }, false)
+            check(a4.state === "warm" && a4.title === "No preconditioning needed (22 °C)", "22C -> No preconditioning needed")
+            // 5. Below BMS limit -> "Below 17% BMS limit"
+            var a5 = p.precondAdvice({ ns: 1800, temp: 10, soc: 16, msoc: 17 }, false)
+            check(a5.state === "lowsoc" && a5.title === "Below 17% BMS limit", "soc <= msoc -> Below 17% BMS limit")
+            // 6. Active preconditioning -> countdown left
+            var a6 = p.precondAdvice({ ns: 1200, temp: 14, soc: 45, msoc: 20, pcon: 1, pcel: 600 }, true)
+            check(a6.state === "active" && a6.title === "Preconditioning active · 20 min left", "active -> 20 min left")
+            // 7. ETA formatting >= 1h and < 1h
+            check(p.etaText(4680) === "1h 18" && p.etaText(900) === "15" && p.etaText(undefined) === "--", "etaText formats >=1h, <1h, empty")
+            // 8. Tap cycling hd 0 -> 1 -> 2 -> 0 + 1-tap togglePrecond button in hd=2
+            p.hd = 0
+            p.omTap(200, 200)
+            var h1 = p.hd
+            p.omTap(200, 220)
+            var h2 = p.hd
+            p.omTap(200, 300) // button area (y=300, area.y=45 -> y_rel=255 in [232, 302])
+            var optOn = p.pcActive
+            p.omTap(200, 100) // header area (y_rel=55 < 232) -> back to 0
+            check(h1 === 1 && h2 === 2 && optOn === true && p.hd === 0, "omTap cycles 0->1->2->0 and toggles precond")
+            Qt.quit()
+        }
+    }
+}
+EOF2
+show "IoniqSplitPanel hd=2 advisor" 9
 echo "qml-load.sh: ALL PASS ($QML)"

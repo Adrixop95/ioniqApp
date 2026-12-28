@@ -271,3 +271,7 @@ precond_auto_on=Automatický predohrev zapnutý pre Google Maps a Apple Mapy.
 precond_auto_off=Automatický predohrev vypnutý.
 save_failed=Neuložené: pamäť auta je plná alebo sa do nej nedá zapisovať.
 precond_min_soc_set=Minimálny SoC automatického predohrevu nastavený na %s%%.
+evpanel_hero_invalid=Neplatný režim horného zobrazenia EV panela.
+evpanel_hero_power=Horné zobrazenie EV panela nastavené na Aktuálny výkon.
+evpanel_hero_consumption=Horné zobrazenie EV panela nastavené na Spotrebu.
+evpanel_hero_nextstop=Horné zobrazenie EV panela nastavené na Ďalšiu zastávku a predhrievanie.

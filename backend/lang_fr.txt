@@ -271,3 +271,7 @@ precond_auto_on=Préconditionnement automatique activé pour Google Maps et Appl
 precond_auto_off=Préconditionnement automatique désactivé.
 save_failed=Non enregistré : la mémoire de la voiture est pleine ou protégée en écriture.
 precond_min_soc_set=SoC minimal de préconditionnement automatique réglé sur %s%%.
+evpanel_hero_invalid=Mode d'affichage supérieur non valide pour le panneau VE.
+evpanel_hero_power=Affichage supérieur du panneau VE réglé sur Puissance instantanée.
+evpanel_hero_consumption=Affichage supérieur du panneau VE réglé sur Consommation.
+evpanel_hero_nextstop=Affichage supérieur du panneau VE réglé sur Prochain arrêt et préconditionnement.

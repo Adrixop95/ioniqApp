@@ -630,6 +630,19 @@ evpanel_slot() {
     printf '%s' "$_es_out"
 }
 
+evpanel_hero_into() {
+    _evh_v=0
+    if [ -r "$BASE/panel.conf" ]; then
+        _evh_raw=$(cat "$BASE/panel.conf" 2>/dev/null || echo "")
+        for _evh_t in $_evh_raw; do
+            case "$_evh_t" in
+                hd=0|hd=1|hd=2) _evh_v=${_evh_t#hd=} ;;
+            esac
+        done
+    fi
+    eval "$1=\$_evh_v"
+}
+
 evpanel_is_bound_for() {
     case "$1" in
         compass) mounts_has_target "/app/plugins/CompassWidget/qml/QHMI_CompassWidget_Main_AW.qml" ;;
@@ -1190,6 +1203,7 @@ build_tier12_status_json() {
 
     ep_en=false; evpanel_enabled && ep_en=true
     evpanel_slot_into ep_sl
+    evpanel_hero_into ep_hd
     ep_bd=false; evpanel_is_bound_for "$ep_sl" && ep_bd=true
     if [ "${IONIQAPP_MOCK:-0}" = "1" ] && [ "$ep_en" = "true" ]; then
         ep_bd=true
@@ -1266,7 +1280,7 @@ build_tier12_status_json() {
     jesc_var bl_preset
     jesc_var bl_usb
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s"},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"elapsed_s":%d,"max_s":1800},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_el" \
         "$fb_en" "$fb_act" \
@@ -1278,7 +1292,7 @@ build_tier12_status_json() {
         "$AH_JSON" \
         "$rc_seats" "$rc_seats" "$rc_vent" "$rc_vonly" "$rc_vfan" "$rc_recirc" "$rc_minm" "$rc_maxm" "$rc_ext" "$rc_log" "$rc_w" \
         "$sb_en" "$sb_bd" \
-        "$ep_en" "$ep_bd" "$ep_sl" \
+        "$ep_en" "$ep_bd" "$ep_sl" "$ep_hd" \
         "$fp_sl" "$fp_bd" "$fp_run" "$CUR_SERVICE_KM" "$fp_svc" "$CUR_DRIVE_LOG" \
         "$can_run" "$can_file" "$can_lines" "$can_size" \
         "$bl_preset" "$bl_mnt" "$bl_cache" "$bl_usb")
@@ -2889,6 +2903,35 @@ cmd_evpanel_slot() {
     printf '{"ok":true,"enabled":true,"slot":"%s","message":"%s"}\n' "$_sl" "$_m"
 }
 
+cmd_evpanel_hero() {
+    require_ev || return 0
+    _hd="${IQ_EXTRA:-}"
+    case "$_hd" in
+        0|1|2) ;;
+        *)
+            printf '{"ok":false,"error":"invalid_hero","message":"%s"}\n' "$(msg evpanel_hero_invalid)"
+            return 0
+            ;;
+    esac
+    _h_ep=$(helper_path ioniq-evpanel.sh)
+    if [ -n "$_h_ep" ] && [ -f "$_h_ep" ]; then
+        /bin/sh "$_h_ep" set "hd:$_hd" >/dev/null 2>&1 || true
+    else
+        mkdir -p "$BASE" 2>/dev/null || true
+        { [ -f "$BASE/panel.conf" ] && tr ' ' '\n' < "$BASE/panel.conf" 2>/dev/null | grep -v '^hd='; echo "hd=$_hd"; } | grep . | tr '\n' ' ' > "$BASE/panel.conf.n"
+        chmod 644 "$BASE/panel.conf.n" 2>/dev/null || true
+        chsmack -a '_' "$BASE/panel.conf.n" 2>/dev/null || true
+        mv -f "$BASE/panel.conf.n" "$BASE/panel.conf"
+    fi
+    case "$_hd" in
+        1) _m=$(msg evpanel_hero_consumption) ;;
+        2) _m=$(msg evpanel_hero_nextstop) ;;
+        *) _m=$(msg evpanel_hero_power) ;;
+    esac
+    log "evpanel_hero: set to $_hd"
+    printf '{"ok":true,"hero":%d,"message":"%s"}\n' "$_hd" "$_m"
+}
+
 cmd_evpanel_enable() {
     require_ev || return
     rm -f "$BASE/no_evpanel" 2>/dev/null || true
@@ -3964,6 +4007,7 @@ run_mock() {
         evpanel_enable)    cmd_evpanel_enable ;;
         evpanel_disable)   cmd_evpanel_disable ;;
         evpanel_slot)      cmd_evpanel_slot ;;
+        evpanel_hero)      cmd_evpanel_hero ;;
         fuelpanel_slot)    cmd_fuelpanel_slot ;;
         service_remind)    cmd_service_remind ;;
         drives_record)     cmd_drives_record ;;
@@ -5478,7 +5522,7 @@ cmd_system_reboot() {
 case "$ACTION" in
     carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_dock|carplay_corners|\
     confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
-    modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot)
+    modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero)
         can_save || { log "$ACTION: cannot write to $BASE"; save_failed; exit 0; } ;;
 esac
 
@@ -5550,6 +5594,7 @@ case "$ACTION" in
     evpanel_enable)        cmd_evpanel_enable ;;
     evpanel_disable)       cmd_evpanel_disable ;;
     evpanel_slot)          cmd_evpanel_slot ;;
+    evpanel_hero)          cmd_evpanel_hero ;;
     fuelpanel_slot)        cmd_fuelpanel_slot ;;
     service_remind)        cmd_service_remind ;;
     drives_record)         cmd_drives_record ;;

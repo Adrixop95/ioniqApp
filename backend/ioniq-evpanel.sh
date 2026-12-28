@@ -22,11 +22,12 @@ if ! mkdir -p "$BASE" 2>/dev/null || [ ! -w "$BASE" ]; then
     BASE=/tmp/ioniqapp-data
     mkdir -p "$BASE" 2>/dev/null || true
 fi
-RUNDIR=/run/ioniqapp
+RUNDIR=${IONIQAPP_RUNDIR:-/run/ioniqapp}
 mkdir -p "$RUNDIR" 2>/dev/null || RUNDIR=/tmp
 
 DLT=${IONIQAPP_DLTDIR:-/log_data/dltlog}
 BR=${IONIQAPP_BRIDGE_RUN:-/run/iap2bt}
+OM_DIR=${IONIQAPP_OM_DIR:-/rw_data/om}
 T=${IONIQ_EVSTATS_TMP:-/tmp/ioniq_evstats}
 B=${IONIQ_PANELBOX:-/tmp/ioniq_panel}
 PIDF="$T/pid"
@@ -69,6 +70,99 @@ bridge_vals() {
             *) printf ' %s=%s' "${_bv%%:*}" "$_av" ;;
         esac
     done
+}
+
+# Active CarPlay / Android Auto route ETA written by iap2bt to /run/iap2bt/nav-eta:
+#   ns=<eta_secs> nd=<dist_meters> nchg=<0|1> nkw=<kw> nts=<unix_epoch_secs>
+nav_eta_vals() {
+    _nf="$BR/nav-eta"
+    [ -s "$_nf" ] || return 0
+    _nl=""
+    read -r _nl < "$_nf" 2>/dev/null || return 0
+    _ns=""; _nd=""; _nchg=""; _nkw=""; _nts=""
+    for _tok in $_nl; do
+        _k=${_tok%%=*}
+        _v=${_tok#*=}
+        [ "$_k" != "$_tok" ] || continue
+        case "$_k" in
+            ns)
+                case "$_v" in ''|*[!0-9]*) ;; *) _ns=$(printf '%s' "$_v" | sed 's/^0*\([0-9]\)/\1/') ;; esac
+                ;;
+            nd)
+                case "$_v" in ''|*[!0-9]*) ;; *) _nd=$(printf '%s' "$_v" | sed 's/^0*\([0-9]\)/\1/') ;; esac
+                ;;
+            nchg)
+                case "$_v" in 0|1) _nchg="$_v" ;; esac
+                ;;
+            nkw)
+                case "$_v" in ''|*[!0-9.]*) ;; *) _nkw="$_v" ;; esac
+                ;;
+            nts)
+                case "$_v" in ''|*[!0-9]*) ;; *) _nts=$(printf '%s' "$_v" | sed 's/^0*\([0-9]\)/\1/') ;; esac
+                ;;
+        esac
+    done
+    [ -n "$_ns" ] || return 0
+    if [ -n "$_nts" ] && [ "$_nts" != "0" ]; then
+        _now=$(date +%s 2>/dev/null || echo 0)
+        case "$_now" in ''|*[!0-9]*) _now=0 ;; esac
+        if [ "$_now" -gt 0 ] && [ $((_now - _nts)) -gt 25 ]; then
+            return 0
+        fi
+    fi
+    printf ' ns=%s' "$_ns"
+    [ -n "$_nd" ] && printf ' nd=%s' "$_nd"
+    [ -n "$_nchg" ] && printf ' nchg=%s' "$_nchg"
+    [ -n "$_nkw" ] && printf ' nkw=%s' "$_nkw"
+}
+
+# Preconditioning live state + configured BMS minimum SoC floor
+precond_vals() {
+    _pcon=0
+    _pcel=0
+    if [ -s "$RUNDIR/precond.pid" ]; then
+        _pp=$(tr -d '\r\n ' < "$RUNDIR/precond.pid" 2>/dev/null || echo "")
+        case "$_pp" in
+            ''|*[!0-9]*) _pp="" ;;
+        esac
+        if [ -n "$_pp" ] && kill -0 "$_pp" 2>/dev/null; then
+            if [ ! -r "/proc/$_pp/cmdline" ] || grep -q 'ioniq-precond' "/proc/$_pp/cmdline" 2>/dev/null; then
+                _pcon=1
+                if [ -s "$RUNDIR/precond.ts" ]; then
+                    _pts=$(tr -d '\r\n ' < "$RUNDIR/precond.ts" 2>/dev/null || echo "")
+                    _pts=$(printf '%s' "$_pts" | sed 's/^0*\([0-9]\)/\1/')
+                    case "$_pts" in
+                        ''|*[!0-9]*) ;;
+                        *)
+                            _now=$(date +%s 2>/dev/null || echo 0)
+                            case "$_now" in
+                                ''|*[!0-9]*) ;;
+                                *)
+                                    _pcel=$((_now - _pts))
+                                    [ "$_pcel" -lt 0 ] && _pcel=0
+                                    [ "$_pcel" -gt 1800 ] && _pcel=1800
+                                    ;;
+                            esac
+                            ;;
+                    esac
+                fi
+            fi
+        fi
+    fi
+    _msoc=20
+    for _mf in "$BASE/auto_precond_min_soc" "$OM_DIR/aa-precond-min-soc"; do
+        [ -s "$_mf" ] || continue
+        _mv=$(tr -d '\r\n ' < "$_mf" 2>/dev/null || echo "")
+        case "$_mv" in
+            [1-5][0-9])
+                if [ "$_mv" -ge 10 ] && [ "$_mv" -le 50 ]; then
+                    _msoc="$_mv"
+                    break
+                fi
+                ;;
+        esac
+    done
+    printf ' pcon=%s pcel=%s msoc=%s' "$_pcon" "$_pcel" "$_msoc"
 }
 
 keeper_running() {
@@ -376,8 +470,9 @@ cmd_get() {
     mkdir -p "$T" 2>/dev/null || true
     _lang=$(cur_lang)
     _conf=$(cat "$CONF" 2>/dev/null || echo "")
+    _extra="$(nav_eta_vals)$(precond_vals)"
     if [ "${IONIQAPP_MOCK:-0}" = "1" ] || [ -f "$BASE/mock" ]; then
-        echo "lang=$_lang $(emit_mock_line) $_conf"
+        echo "lang=$_lang $(emit_mock_line)$_extra $_conf"
         return 0
     fi
     date +%s > "$WANT.n"
@@ -387,9 +482,9 @@ cmd_get() {
         if ! names | grep -q .; then
             _fsoc=$(fallback_soc || echo "")
             if [ -n "$_fsoc" ]; then
-                echo "lang=$_lang scan=0 soc=$_fsoc $_conf"
+                echo "lang=$_lang scan=0 soc=$_fsoc$_extra $_conf"
             else
-                echo "lang=$_lang err=no-trace $_conf"
+                echo "lang=$_lang err=no-trace$_extra $_conf"
             fi
             return 0
         fi
@@ -413,13 +508,34 @@ cmd_get() {
         _fsoc=$(fallback_soc || echo "")
         [ -n "$_fsoc" ] && l="$l soc=$_fsoc"
     fi
-    echo "lang=$_lang $l$(bridge_vals) $_conf"
+    echo "lang=$_lang $l$(bridge_vals)$_extra $_conf"
 }
 
 cmd_set() {
     k=${1%%:*}; v=${1#*:}
+    if [ "$k" = "pc" ] && [ "$v" = "toggle" ]; then
+        _pc="${IONIQAPP_PRECOND_SH:-}"
+        if [ -z "$_pc" ]; then
+            if [ -x "$BASE/bin/ioniq-precond.sh" ]; then
+                _pc="$BASE/bin/ioniq-precond.sh"
+            elif [ -f "${0%/*}/ioniq-precond.sh" ]; then
+                _pc="${0%/*}/ioniq-precond.sh"
+            fi
+        fi
+        if [ -n "$_pc" ] && [ -f "$_pc" ]; then
+            if command -v setsid >/dev/null 2>&1; then
+                setsid /bin/sh "$_pc" toggle panel </dev/null >/dev/null 2>&1 &
+            else
+                nohup /bin/sh "$_pc" toggle panel </dev/null >/dev/null 2>&1 &
+            fi
+        fi
+        return 0
+    fi
     case "$k" in eu|ep|gr|sh|hd|tl) ;; *) echo "unknown setting"; return 1 ;; esac
     case "$v" in ''|*[!0-9.]*) echo "bad value"; return 1 ;; esac
+    if [ "$k" = "hd" ]; then
+        case "$v" in 0|1|2) ;; *) echo "bad value"; return 1 ;; esac
+    fi
     mkdir -p "$BASE" 2>/dev/null || true
     { [ -f "$CONF" ] && tr ' ' '\n' < "$CONF" 2>/dev/null | grep -v "^$k="; echo "$k=$v"; } | grep . | tr '\n' ' ' > "$CONF.n"
     chmod 644 "$CONF.n" 2>/dev/null || true

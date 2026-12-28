@@ -271,3 +271,7 @@ precond_auto_on=Automatyczne przygotowanie baterii włączone dla Google Maps i 
 precond_auto_off=Automatyczne przygotowanie baterii wyłączone.
 save_failed=Nie zapisano: pamięć auta jest pełna albo nie można do niej pisać.
 precond_min_soc_set=Minimalny SoC automatycznego przygotowania baterii ustawiony na %s%%.
+evpanel_hero_invalid=Nieprawidłowy tryb górnego widoku panelu EV.
+evpanel_hero_power=Górny widok panelu EV ustawiony na Bieżąca moc.
+evpanel_hero_consumption=Górny widok panelu EV ustawiony na Zużycie.
+evpanel_hero_nextstop=Górny widok panelu EV ustawiony na Następny przystanek i podgrzewanie.

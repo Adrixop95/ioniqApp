@@ -1,8 +1,9 @@
 // IoniqSplitPanel.qml - Live EV Power & Efficiency Split-Screen Dashboard for Gen5W_L.
 // Bound non-destructively over the chosen Split-Screen widget QML (Energy, Compass, Clock, or EV).
-// Top: live kW power + 5-min bar graph, or efficiency + 30-km per-km bar graph (tap graph to switch;
-// tap efficiency unit or period pill to cycle). Bottom: 6 customizable telemetry tiles (tap any tile
-// to cycle through 15 live EV metrics).
+// Top: live kW power + 5-min bar graph, efficiency + 30-km per-km bar graph, or Next Stop ETA +
+// Just-in-Time Battery Preconditioning advisor (tap upper area to cycle; tap efficiency unit or
+// period pill to cycle; tap preconditioning button to toggle). Bottom: 6 customizable telemetry
+// tiles (tap any tile to cycle through 15 live EV metrics).
 // Uses local file:///tmp/ioniq_panel/line + Canvas.save() triggers (NEVER HTTP XMLHttpRequest, which
 // would load conflicting libssl inside AppNavi when Navigation hosts the split screen).
 import QtQuick 2.0
@@ -59,10 +60,193 @@ Item {
     property int eu: 0
     property int ep: 0
     property int hd: 0
+    property bool pcOptActive: false
+    property double pcOptUntil: 0
+    property int pcNowTick: 0
+    property bool pcActive: (root.pcNowTick >= 0 && Date.now() < root.pcOptUntil) ? root.pcOptActive : (root.b.pcon === 1)
     property int epn: root.per(root.ep) !== null ? root.ep : root.per(0) !== null ? 0 : root.per(2) !== null ? 2 : root.ep
     property var tl: [0, 1, 3, 4, 2, 7]
     property int hit: -1
     property var units: ["kWh/100 km", "km/kWh", "Wh/km", "mi/kWh"]
+
+    function etaText(ns) {
+        if (ns === undefined || ns === null || isNaN(ns)) return "--"
+        if (ns < 30) return "0"
+        var m = Math.max(1, Math.round(ns / 60))
+        if (ns < 3600) return "" + m
+        var h = Math.floor(m / 60)
+        var rm = m % 60
+        return h + "h " + (rm < 10 ? "0" : "") + rm
+    }
+
+    // E-GMP cold-gate 10->80% DC fast-charge duration curve (minutes vs min cell temperature °C)
+    function dcChargeMin(tempC) {
+        if (tempC <= 0) return 54
+        if (tempC <= 5) return 54 + (42 - 54) * (tempC / 5)
+        if (tempC <= 12) return 42 + (32 - 42) * ((tempC - 5) / 7)
+        if (tempC <= 17) return 32 + (24 - 32) * ((tempC - 12) / 5)
+        if (tempC < 21) return 24 + (18 - 24) * ((tempC - 17) / 4)
+        return 18
+    }
+
+    // Driving power draw estimate (kW) for SoC cutoff & arrival SoC forecast
+    function driveKwEst(o) {
+        var whKm = root.per(root.epn)
+        if (o.nd > 500 && o.ns > 60 && whKm !== null && !isNaN(whKm) && whKm > 80 && whKm < 450) {
+            var spd = (o.nd / 1000) / (o.ns / 3600)
+            var est = (whKm * spd) / 1000
+            return Math.max(10, Math.min(35, est))
+        }
+        var sum = 0, cnt = 0
+        for (var i = 0; i < root.ph.length; i++) {
+            if (root.ph[i] !== null && root.ph[i] > 1) { sum += root.ph[i]; cnt++ }
+        }
+        if (cnt >= 6) return Math.max(10, Math.min(35, sum / cnt))
+        return 18
+    }
+
+    // Just-in-Time Battery Preconditioning timing & net charging-time-saved advisor
+    function precondAdvice(o, active) {
+        var msoc = (o.msoc !== undefined && !isNaN(o.msoc) && o.msoc >= 10 && o.msoc <= 50) ? Math.round(o.msoc) : 20
+        var hasTemp = (o.temp !== undefined && !isNaN(o.temp))
+        var T = hasTemp ? o.temp : null
+        var hasSoc = (o.soc !== undefined && !isNaN(o.soc))
+        var soc = hasSoc ? o.soc : null
+        var hasEta = (o.ns !== undefined && !isNaN(o.ns))
+
+        if (active) {
+            var el = (o.pcon === 1 && o.pcel !== undefined && !isNaN(o.pcel)) ? o.pcel : 0
+            var rem = Math.max(1, Math.ceil((1800 - el) / 60))
+            return {
+                state: "active",
+                accent: true,
+                title: tr("Preconditioning active · %1 min left", rem),
+                sub: hasTemp ? (T + " °C → 21 °C") : "",
+                tStart: 0,
+                tHeat: 0,
+                tCut: 0,
+                saveMin: 0
+            }
+        }
+        if (!hasTemp) {
+            return {
+                state: "notemp",
+                accent: false,
+                title: tr("Waiting for battery temperature"),
+                sub: "",
+                tStart: -1,
+                tHeat: 0,
+                tCut: 0,
+                saveMin: 0
+            }
+        }
+        if (T >= 21) {
+            return {
+                state: "warm",
+                accent: true,
+                title: tr("No preconditioning needed (%1 °C)", Math.round(T)),
+                sub: "",
+                tStart: -1,
+                tHeat: 0,
+                tCut: 0,
+                saveMin: 0
+            }
+        }
+        if (hasSoc && soc <= msoc) {
+            return {
+                state: "lowsoc",
+                accent: false,
+                title: tr("Below %1% BMS limit", msoc),
+                sub: "",
+                tStart: -1,
+                tHeat: 0,
+                tCut: 0,
+                saveMin: 0
+            }
+        }
+
+        var tHeat = Math.min(30, Math.ceil((21 - T) / 0.4))
+        if (!hasEta) {
+            return {
+                state: "noroute",
+                accent: false,
+                title: tr("Ready · ~%1 min warm-up (%2 °C)", tHeat, Math.round(T)),
+                sub: "",
+                tStart: -1,
+                tHeat: tHeat,
+                tCut: 0,
+                saveMin: 0
+            }
+        }
+
+        var tArr = Math.max(0, o.ns / 60)
+        var pDrvKw = root.driveKwEst(o)
+        var packWhPerPct = (o.e > 1000 && hasSoc && soc > 5) ? (o.e / soc) : 740
+        var tCut = 1e6
+        var tActualHeat = tHeat
+        if (hasSoc) {
+            var eAvailWh = Math.max(0, (soc - msoc) * packWhPerPct)
+            var eFullHeatWh = (pDrvKw + 4.8) * 1000 * (tHeat / 60)
+            if (eAvailWh <= eFullHeatWh) {
+                tActualHeat = eAvailWh / ((pDrvKw + 4.8) * 1000 / 60)
+                tCut = tActualHeat
+            } else {
+                tActualHeat = tHeat
+                tCut = (eAvailWh - 4.8 * 1000 * (tHeat / 60)) / (pDrvKw * 1000 / 60)
+            }
+        }
+
+        var tEnd = Math.min(tArr, tCut)
+        var tStart = Math.max(0, Math.round(tEnd - tActualHeat))
+        var actualRun = Math.max(0, Math.min(tActualHeat, tEnd))
+
+        var arrSoc = hasSoc ? Math.max(5, soc - (tArr * pDrvKw / 60) / (packWhPerPct / 1000)) : 20
+        var tgtSoc = (o.tsoc !== undefined && !isNaN(o.tsoc) && o.tsoc >= 50 && o.tsoc <= 100) ? o.tsoc : 80
+        var scale = Math.max(0.35, Math.min(1.15, (tgtSoc - arrSoc) / 70))
+        var heatedTemp = Math.max(T, Math.min(21, T + 0.4 * actualRun) - 0.12 * Math.max(0, tArr - tEnd))
+        var saveMin = (root.dcChargeMin(T) - root.dcChargeMin(heatedTemp)) * scale - (4.8 * actualRun / 60) / 3.2
+
+        if (actualRun < 3) {
+            return {
+                state: "short",
+                accent: false,
+                title: tr("Too close / low SoC for net gain"),
+                sub: "",
+                tStart: 0,
+                tHeat: tHeat,
+                tCut: tCut,
+                saveMin: saveMin
+            }
+        }
+        if (tStart <= 0) {
+            return {
+                state: "now",
+                accent: true,
+                title: tr("Start now"),
+                sub: saveMin >= 2 ? tr("Saves ~%1 min charging", Math.round(saveMin))
+                                  : tr("~%1 min heating", Math.round(actualRun)),
+                tStart: 0,
+                tHeat: tHeat,
+                tCut: tCut,
+                saveMin: saveMin
+            }
+        }
+        var cutPrefix = (tCut < tArr - 1) ? tr("%1% cutoff · ", msoc) : ""
+        var gainStr = saveMin >= 2 ? tr("Saves ~%1 min", Math.round(saveMin))
+                                   : tr("~%1 min warm-up", Math.round(actualRun))
+        return {
+            state: "wait",
+            accent: false,
+            title: tr("Start in %1 min", tStart),
+            sub: cutPrefix + gainStr,
+            tStart: tStart,
+            tHeat: tHeat,
+            tCut: tCut,
+            saveMin: saveMin
+        }
+    }
+
+    property var advice: root.precondAdvice(root.b, root.pcActive)
 
     function num(v, d) {
         return (v === null || v === undefined || isNaN(v))
@@ -198,7 +382,7 @@ Item {
             if (Date.now() - root.held < 4000) return
             if (!isNaN(o.eu)) root.eu = o.eu % 4
             if (!isNaN(o.ep)) root.ep = o.ep % 3
-            if (!isNaN(o.hd)) root.hd = o.hd % 2
+            if (!isNaN(o.hd)) root.hd = o.hd % 3
             var l = c.tl ? c.tl.split(".") : []
             if (l.length === 6) {
                 for (i = 0; i < 6; i++) l[i] = (parseInt(l[i], 10) || 0) % root.tiles
@@ -209,8 +393,16 @@ Item {
     }
 
     function keep(k, v) { root.held = Date.now(); note.save("/tmp/ioniq_panel/" + k + "_" + v + ".png") }
+    function togglePrecond() {
+        root.pcOptActive = !root.pcActive
+        root.pcOptUntil = Date.now() + 3000
+        root.pcNowTick = root.pcNowTick + 1
+        note.save("/tmp/ioniq_panel/pc_toggle.png")
+        answer.restart()
+    }
     function kw(v, w) { return typeof v === "number" && !isNaN(v) && v >= 0 ? v / 1000 : (w === undefined || isNaN(w)) ? null : w / 1000 }
     function tick() {
+        root.pcNowTick = root.pcNowTick + 1
         var m = (typeof ElectricityUseWidgetModelAW !== "undefined") ? ElectricityUseWidgetModelAW : null
         var o = (root.b.eage === undefined || root.b.eage < 120) ? root.b : ({})
         var okw = (o.kwage === undefined || o.kwage < 120) ? o.kw : undefined
@@ -243,8 +435,10 @@ Item {
             var e = (root.epn + 1) % 3
             while (root.per(e) === null && e !== root.epn) e = (e + 1) % 3
             root.ep = e; root.keep("ep", e)
+        } else if (root.hd === 2 && y >= 232 && y <= 302 && x >= 40 && x <= 580) {
+            root.togglePrecond()
         } else {
-            root.hd = 1 - root.hd; root.keep("hd", root.hd)
+            root.hd = (root.hd + 1) % 3; root.keep("hd", root.hd)
         }
     }
 
@@ -254,12 +448,20 @@ Item {
 
         Text {
             x: 40; y: 30; font.family: root.fontR; font.pixelSize: 26; color: root.soft
-            text: root.hd === 1 ? tr("Consumption") : root.chg ? tr("Charging") : tr("Power now")
+            text: root.hd === 2
+                  ? (root.b.nchg === 1
+                     ? (root.b.nkw > 0 ? tr("Next charger · %1 kW", Math.round(root.b.nkw)) : tr("Next charger"))
+                     : tr("Next stop"))
+                  : root.hd === 1 ? tr("Consumption")
+                  : root.chg ? tr("Charging") : tr("Power now")
         }
         Text {
-            id: big; x: 40; y: 58; font.family: root.fontR; font.pixelSize: 82
+            id: big; x: 40; y: 58; font.family: root.fontR
+            font.pixelSize: (root.hd === 2 && root.b.ns >= 3600) ? 68 : 82
             color: root.hd === 0 && root.now < 0 ? root.into : root.ink
-            text: root.hd === 1 ? root.eff(root.per(root.epn)) : root.num(root.now === null ? null : Math.abs(root.now), 1)
+            text: root.hd === 2 ? root.etaText(root.b.ns)
+                : root.hd === 1 ? root.eff(root.per(root.epn))
+                : root.num(root.now === null ? null : Math.abs(root.now), 1)
         }
         Rectangle {
             visible: root.hd === 1
@@ -271,7 +473,7 @@ Item {
             anchors.left: big.right; anchors.leftMargin: root.hd === 1 ? 24 : 12
             anchors.baseline: big.baseline
             font.family: root.fontR; font.pixelSize: 28; color: root.soft
-            text: root.hd === 1 ? root.units[root.eu] : "kW"
+            text: root.hd === 2 ? tr("min") : root.hd === 1 ? root.units[root.eu] : "kW"
         }
         Rectangle {
             visible: root.hd === 1
@@ -282,7 +484,10 @@ Item {
             id: side
             anchors.right: parent.right; anchors.rightMargin: root.hd === 1 ? 72 : 60
             y: 34; font.family: root.fontR; font.pixelSize: 24; color: root.soft
-            text: root.hd === 1 ? root.perName(root.epn)
+            text: root.hd === 2
+                ? ((root.b.nd !== undefined && !isNaN(root.b.nd) && root.b.nd > 0)
+                   ? (root.num(root.b.nd / 1000, root.b.nd >= 10000 ? 0 : 1) + " km") : "")
+                : root.hd === 1 ? root.perName(root.epn)
                 : root.chg && root.b.left ? tr("%1 min left", root.num(root.b.left, 0))
                 : root.now === null ? ""
                 : root.now <= -0.05 ? tr("into battery")
@@ -292,6 +497,7 @@ Item {
         // Single Canvas bar chart: upward = drawn/used, downward (cyan) = regenerated/charging
         Canvas {
             id: graph
+            visible: root.hd !== 2
             x: 40; y: 168; width: 540; height: 126
             property var v: root.hd === 1 ? root.kh : root.ph
             property bool day: root.day
@@ -326,7 +532,57 @@ Item {
             }
         }
 
+        // Just-in-Time Battery Preconditioning Advisor Card + 1-Tap Toggle Button (hd === 2)
+        Rectangle {
+            id: advCard
+            visible: root.hd === 2
+            x: 40; y: 162; width: 540; height: 64; radius: 12
+            color: root.plate
+            Rectangle {
+                x: 12; y: 11; width: 5; height: 42; radius: 3
+                color: root.advice.accent ? root.into : root.mark
+            }
+            Text {
+                id: advTitle
+                x: 28; y: root.advice.sub ? 8 : 18; width: 496
+                wrapMode: Text.NoWrap; elide: Text.ElideRight
+                font.family: root.fontR; font.pixelSize: 23; color: root.ink
+                text: root.advice.title
+            }
+            Text {
+                id: advSub
+                visible: !!root.advice.sub
+                x: 28; y: 36; width: 496
+                wrapMode: Text.NoWrap; elide: Text.ElideRight
+                font.family: root.fontR; font.pixelSize: 19; color: root.soft
+                text: root.advice.sub
+            }
+        }
+        Rectangle {
+            id: pcBtn
+            visible: root.hd === 2
+            x: 40; y: 234; width: 540; height: 64; radius: 12
+            color: root.pcActive ? root.into : root.plate
+            border.color: root.pcActive ? root.into : root.line
+            border.width: 2
+            Text {
+                id: pcBtnText
+                anchors.centerIn: parent
+                width: 504; horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.NoWrap; elide: Text.ElideRight
+                font.family: root.fontR; font.pixelSize: 24
+                color: root.pcActive ? "#FFFFFF" : root.ink
+                text: root.pcActive ? tr("Stop battery preconditioning") : tr("Start battery preconditioning")
+            }
+        }
         Text {
+            visible: root.hd === 2
+            x: 40; y: 304; font.family: root.fontR; font.pixelSize: 19; color: root.soft
+            text: root.down ? tr("Telemetry service offline") : tr("Tap header to switch view")
+        }
+
+        Text {
+            visible: root.hd !== 2
             x: 40; y: 300; font.family: root.fontR; font.pixelSize: 20; color: root.soft
             text: root.down ? tr("Telemetry service offline")
                 : root.noTrace ? tr("Waiting for CAN data")
@@ -337,6 +593,7 @@ Item {
                 : tr("Last 5 minutes")
         }
         Text {
+            visible: root.hd !== 2
             anchors.right: graph.right; y: 300; font.family: root.fontR; font.pixelSize: 20; color: root.soft
             text: {
                 if (root.hd === 1) return graph.mean > 0 ? tr("avg %1", root.eff(graph.mean)) : ""

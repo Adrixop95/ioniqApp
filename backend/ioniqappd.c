@@ -973,6 +973,8 @@ static void handle_client(int cfd) {
         action = "evpanel_disable";
     } else if (strcmp(path, "/api/evpanel/slot") == 0) {
         action = "evpanel_slot";
+    } else if (strcmp(path, "/api/evpanel/hero") == 0) {
+        action = "evpanel_hero";
     } else if (strcmp(path, "/api/fuelpanel/slot") == 0) {
         action = "fuelpanel_slot";
     } else if (strcmp(path, "/api/service/remind") == 0) {

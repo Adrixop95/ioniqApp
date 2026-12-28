@@ -271,3 +271,7 @@ precond_auto_on=Google Haritalar ve Apple Haritalar için otomatik ön ısıtma 
 precond_auto_off=Otomatik ön ısıtma devre dışı bırakıldı.
 save_failed=Kaydedilmedi: araç belleği dolu veya yazılamıyor.
 precond_min_soc_set=Otomatik ön ısıtma minimum SoC değeri %s%% olarak ayarlandı.
+evpanel_hero_invalid=Geçersiz bölünmüş ekran EV üst görünüm modu.
+evpanel_hero_power=EV paneli üst görünümü Anlık Güç olarak ayarlandı.
+evpanel_hero_consumption=EV paneli üst görünümü Tüketim olarak ayarlandı.
+evpanel_hero_nextstop=EV paneli üst görünümü Sonraki Durak ve Ön Isıtma olarak ayarlandı.

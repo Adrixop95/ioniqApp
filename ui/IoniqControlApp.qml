@@ -226,6 +226,7 @@ Rectangle {
     property bool evPanelEnabled: true
     property bool evPanelBound: false
     property string evPanelSlot: "electricity"
+    property int evPanelHero: 0
     // The same for cars that are not electric, and km to the next service (null = not known yet)
     property string fuelPanelSlot: "off"
     property bool fuelPanelBound: false
@@ -716,6 +717,7 @@ Rectangle {
                 evPanelEnabled = (d.evpanel.enabled !== false);
                 evPanelBound = !!d.evpanel.bound;
                 evPanelSlot = d.evpanel.slot || "electricity";
+                evPanelHero = (typeof d.evpanel.hero === "number" && d.evpanel.hero >= 0 && d.evpanel.hero <= 2) ? d.evpanel.hero : 0;
             }
             if (d.fuelpanel) {
                 fuelPanelSlot = d.fuelpanel.slot || "off";
@@ -2124,7 +2126,8 @@ Rectangle {
                 summary: tr("Replaces one of the right-hand Split-Screen widget cards with a live EV power, efficiency, 12V battery, and pack temperature dashboard."),
                 options: [
                     { name: tr("Off"), desc: tr("Keeps all factory Hyundai Split-Screen cards.") },
-                    { name: tr("Energy / Compass / Clock / EV"), desc: tr("Chooses which host Split-Screen card displays the live EV telemetry panel (reboot once after changing host slot).") }
+                    { name: tr("Energy / Compass / Clock / EV"), desc: tr("Chooses which host Split-Screen card displays the live EV telemetry panel (reboot once after changing host slot).") },
+                    { name: tr("Upper display (Power / Consumption / Next Stop)"), desc: tr("Choose the top section of the Split-Screen EV Dashboard, including live Next Stop ETA from CarPlay / Android Auto and the Just-in-Time Battery Preconditioning advisor. You can also tap the top of the panel to cycle views anytime.") }
                 ],
                 note: ""
             };
@@ -6854,87 +6857,152 @@ Rectangle {
                     // Row 5: Split-Screen EV Dashboard & host card selector
                     Rectangle {
                         visible: evFeatures
-                        width: parent.width; height: 112
+                        width: parent.width; height: evPanelEnabled ? 178 : 112
                         color: appRoot.helpTopic === "evpanel" ? cRailActiveBg : (evPanelHelpMa.pressed ? cRowPressed : "transparent")
                         Rectangle { visible: appRoot.helpTopic === "evpanel"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
                         MouseArea { id: evPanelHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("evpanel") }
 
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left; anchors.leftMargin: 36
-                            anchors.right: epSegRow.left; anchors.rightMargin: 16
-                            spacing: 4
+                        Item {
+                            width: parent.width; height: 112
 
-                            Text {
-                                text: tr("Split-Screen EV Dashboard")
-                                color: cTextStrong
-                                font.family: "HKMC_FONT_R"
-                                font.pixelSize: 30
-                                height: 40; verticalAlignment: Text.AlignVCenter
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left; anchors.leftMargin: 36
+                                anchors.right: epSegRow.left; anchors.rightMargin: 16
+                                spacing: 4
+
+                                Text {
+                                    text: tr("Split-Screen EV Dashboard")
+                                    color: cTextStrong
+                                    font.family: "HKMC_FONT_R"
+                                    font.pixelSize: 30
+                                    height: 40; verticalAlignment: Text.AlignVCenter
+                                }
+                                Text {
+                                    text: evPanelEnabled
+                                          ? (evPanelBound
+                                             ? tr("Active on %1 card — swipe Split Screen to view (reboot after switching)", evPanelSlotLabel(evPanelSlot))
+                                             : tr("Enabled on %1 card — active on next Split Screen reload or reboot", evPanelSlotLabel(evPanelSlot)))
+                                          : tr("Off — stock Split-Screen cards")
+                                    color: evPanelEnabled ? cAccent : cTextSub
+                                    font.family: "HKMC_FONT_R"
+                                    font.pixelSize: fs(20)
+                                    elide: Text.ElideRight
+                                    width: parent.width
+                                    height: 32; verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 17
+                                }
                             }
-                            Text {
-                                text: evPanelEnabled
-                                      ? (evPanelBound
-                                         ? tr("Active on %1 card — swipe Split Screen to view (reboot after switching)", evPanelSlotLabel(evPanelSlot))
-                                         : tr("Enabled on %1 card — active on next Split Screen reload or reboot", evPanelSlotLabel(evPanelSlot)))
-                                      : tr("Off — stock Split-Screen cards")
-                                color: evPanelEnabled ? cAccent : cTextSub
-                                font.family: "HKMC_FONT_R"
-                                font.pixelSize: fs(20)
-                                elide: Text.ElideRight
-                                width: parent.width
-                                height: 32; verticalAlignment: Text.AlignVCenter
-                                fontSizeMode: Text.HorizontalFit
-                                minimumPixelSize: 17
+
+                            Row {
+                                id: epSegRow
+                                anchors.right: parent.right; anchors.rightMargin: 32
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 6
+
+                                Repeater {
+                                    model: [
+                                        { val: "off",         label: tr("Off"),     w: 68 },
+                                        { val: "electricity", label: tr("Energy"),  w: 98 },
+                                        { val: "compass",     label: tr("Compass"), w: 110 },
+                                        { val: "clock",       label: tr("Clock"),   w: 88 },
+                                        { val: "ev",          label: "EV",          w: 66 }
+                                    ]
+                                    delegate: Rectangle {
+                                        width: modelData.w; height: 56; radius: 12
+                                        property bool sel: (modelData.val === "off") ? (!appRoot.evPanelEnabled) : (appRoot.evPanelEnabled && appRoot.evPanelSlot === modelData.val)
+                                        color: sel ? cAccent : (epSlotMa.pressed ? cBtnPressed : cBtnBg)
+                                        border.color: sel ? cAccent : cBtnBorder
+                                        border.width: 1
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            color: parent.sel ? "#FFFFFF" : cText
+                                            font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                            font.pixelSize: fs(21)
+                                            width: parent.width - 14; height: parent.height
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                            fontSizeMode: Text.HorizontalFit
+                                            minimumPixelSize: 17
+                                        }
+                                        MouseArea {
+                                            id: epSlotMa; anchors.fill: parent
+                                            onClicked: {
+                                                playBeep();
+                                                if (modelData.val === "off") {
+                                                    runAction(
+                                                        tr("Restoring stock Split-Screen panel..."),
+                                                        "/api/evpanel/slot", "extra=off"
+                                                    );
+                                                } else {
+                                                    runAction(
+                                                        tr("Switching Split-Screen EV card..."),
+                                                        "/api/evpanel/slot", "extra=" + modelData.val
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
+                        // Compact Upper Display selector pills (Power / Consumption / Next Stop)
                         Row {
-                            id: epSegRow
+                            visible: evPanelEnabled
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 18
+                            anchors.left: parent.left; anchors.leftMargin: 36
                             anchors.right: parent.right; anchors.rightMargin: 32
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 6
+                            spacing: 10
+
+                            Text {
+                                id: epHeroLbl
+                                text: tr("Upper display")
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(21)
+                                height: 52; verticalAlignment: Text.AlignVCenter
+                                width: 170
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                elide: Text.ElideRight
+                            }
 
                             Repeater {
                                 model: [
-                                    { val: "off",         label: tr("Off"),     w: 68 },
-                                    { val: "electricity", label: tr("Energy"),  w: 98 },
-                                    { val: "compass",     label: tr("Compass"), w: 110 },
-                                    { val: "clock",       label: tr("Clock"),   w: 88 },
-                                    { val: "ev",          label: "EV",          w: 66 }
+                                    { val: 0, label: tr("Power") },
+                                    { val: 1, label: tr("Consumption") },
+                                    { val: 2, label: tr("Next Stop") }
                                 ]
                                 delegate: Rectangle {
-                                    width: modelData.w; height: 56; radius: 12
-                                    property bool sel: (modelData.val === "off") ? (!appRoot.evPanelEnabled) : (appRoot.evPanelEnabled && appRoot.evPanelSlot === modelData.val)
-                                    color: sel ? cAccent : (epSlotMa.pressed ? cBtnPressed : cBtnBg)
-                                    border.color: sel ? cAccent : cBtnBorder
-                                    border.width: 1
+                                    property bool sel: appRoot.evPanelHero === modelData.val
+                                    width: Math.floor((parent.width - epHeroLbl.width - 10 * 3) / 3)
+                                    height: 52; radius: 10
+                                    color: sel ? cAccent : (epHeroMa.pressed ? cBtnPressed : cBtnBg)
+                                    border.width: sel ? 0 : 1
+                                    border.color: cBtnBorder
+
                                     Text {
                                         anchors.centerIn: parent
                                         text: modelData.label
-                                        color: parent.sel ? "#FFFFFF" : cText
+                                        color: parent.sel ? "#FFFFFF" : cTextStrong
                                         font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
                                         font.pixelSize: fs(21)
                                         width: parent.width - 14; height: parent.height
                                         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                                         fontSizeMode: Text.HorizontalFit
-                                        minimumPixelSize: 17
+                                        minimumPixelSize: 16
+                                        elide: Text.ElideRight
                                     }
                                     MouseArea {
-                                        id: epSlotMa; anchors.fill: parent
+                                        id: epHeroMa; anchors.fill: parent
                                         onClicked: {
                                             playBeep();
-                                            if (modelData.val === "off") {
-                                                runAction(
-                                                    tr("Restoring stock Split-Screen panel..."),
-                                                    "/api/evpanel/slot", "extra=off"
-                                                );
-                                            } else {
-                                                runAction(
-                                                    tr("Switching Split-Screen EV card..."),
-                                                    "/api/evpanel/slot", "extra=" + modelData.val
-                                                );
-                                            }
+                                            appRoot.selectHelp("evpanel");
+                                            runAction(
+                                                tr("Updating Split-Screen view..."),
+                                                "/api/evpanel/hero", "extra=" + modelData.val
+                                            );
                                         }
                                     }
                                 }

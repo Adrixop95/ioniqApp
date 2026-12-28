@@ -271,3 +271,7 @@ precond_auto_on=Automatische Vorkonditionierung für Google Maps & Apple Karten 
 precond_auto_off=Automatische Vorkonditionierung deaktiviert.
 save_failed=Nicht gespeichert: Der Speicher des Autos ist voll oder schreibgeschützt.
 precond_min_soc_set=Mindest-SoC für automatische Vorkonditionierung auf %s%% gesetzt.
+evpanel_hero_invalid=Ungültiger Ansichtsmodus für das Split-Screen EV-Dashboard.
+evpanel_hero_power=Split-Screen EV-Ansicht auf Aktuelle Leistung gestellt.
+evpanel_hero_consumption=Split-Screen EV-Ansicht auf Verbrauch gestellt.
+evpanel_hero_nextstop=Split-Screen EV-Ansicht auf Nächster Halt & Vorkonditionierung gestellt.
