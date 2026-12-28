@@ -692,9 +692,9 @@ rm -f "$STAGE/problems.tmp"
     fi
     if [ -d "$RW_OM/iap2" ] || [ -d "$RUN_OM" ]; then
         echo "-- Coexisting CarPlay Ultra / Dock / Corners State --"
-        ls -la "$RW_OM/iap2/vs_listen" "$RW_OM/iap2/vs_classic" "$RW_OM/iap2/vs_apps" "$RW_OM/iap2/vs_ultra" "$RW_OM/iap2/vs_cmd" "$RW_OM/iap2/vs_seats" "$RW_OM/iap2/dock.conf" "$RW_OM/iap2/corners.conf" \
+        ls -la "$RW_OM/iap2/vs_listen" "$RW_OM/iap2/vs_classic" "$RW_OM/iap2/vs_apps" "$RW_OM/iap2/vs_ultra" "$RW_OM/iap2/vs_cmd" "$RW_OM/iap2/vs_radio" "$RW_OM/iap2/vs_seats" "$RW_OM/iap2/dock.conf" "$RW_OM/iap2/corners.conf" \
                "$RUN_OM/cpaac.ultra" "$RUN_OM/cpaac.ultra.backoff" "$RUN_OM/cpaac.ultra.split_force" "$RUN_OM/cpaac.split" "$RUN_OM/cpaac.apps" "$RUN_OM/cpaac.vspi" "$RUN_OM/cpaac.dock" "$RUN_OM/cpaac.corners" "$RUN_OM/cpaac.rhd" "$RUN_OM/state" "$RUN_OM/vs-cmd" /tmp/CANService 2>&1 || true
-        for _vf in "$RW_OM/iap2/vs_cmd" "$RW_OM/iap2/vs_seats" "$RW_OM/iap2/vs_kept" "$RW_OM/iap2/dock.conf" "$RW_OM/iap2/corners.conf" "$RUN_OM/cpaac.corners" "$RUN_OM/cpaac.rhd" "$RUN_OM/cpaac.split" "$RUN_OM/state" "$RUN_OM/cpaac.ids" "$RUN_OM/vs-climate"; do
+        for _vf in "$RW_OM/iap2/vs_cmd" "$RW_OM/iap2/vs_radio" "$RW_OM/iap2/vs_seats" "$RW_OM/iap2/vs_kept" "$RW_OM/iap2/dock.conf" "$RW_OM/iap2/corners.conf" "$RUN_OM/cpaac.corners" "$RUN_OM/cpaac.rhd" "$RUN_OM/cpaac.split" "$RUN_OM/state" "$RUN_OM/cpaac.ids" "$RUN_OM/vs-climate"; do
             [ -f "$_vf" ] && printf '%s=%s\n' "$_vf" "$(tr '\n' ' ' < "$_vf" 2>/dev/null)"
         done
     fi
@@ -791,10 +791,25 @@ if [ -d "$RW_IQ/logs" ]; then
         [ -f "$lf" ] || continue
         redact_bg "$lf" "$STAGE/logs/$(basename "$lf")" 204800
     done
-    _newest_can=$(ls -t "$RW_IQ/logs/can"/*.txt 2>/dev/null | grep -v -- '-can1\.txt$' | head -n 1 || true)
+    _newest_can=$(ls -t "$RW_IQ/logs/can"/*.txt 2>/dev/null | grep -v -e '-can1\.txt$' -e '/radio-[^/]*$' | head -n 1 || true)
     [ -n "$_newest_can" ] || _newest_can=$(ls -t "$RW_IQ/logs/can"/*.txt 2>/dev/null | head -n 1 || true)
     if [ -n "$_newest_can" ] && [ -f "$_newest_can" ]; then
         redact_bg "$_newest_can" "$STAGE/logs/latest-can-capture-tail.txt" 65536
+    fi
+    # A radio recording of the last days as a whole, with the CAN capture of that time and what the radio app offers:
+    # a driver who puts the stick in instead of exporting brings it along too
+    _radio=$(ls -t "$RW_IQ/logs/can"/radio-*.txt 2>/dev/null | head -n 1 || true)
+    _now=$(date +%s 2>/dev/null || echo 0); _age=0
+    [ -z "$_radio" ] || _age=$((_now - $(date -r "$_radio" +%s 2>/dev/null || echo "$_now")))
+    if [ -n "$_radio" ] && [ "$_age" -lt 259200 ]; then
+        redact_bg "$_radio" "$STAGE/logs/radio-recording.txt" 8400000
+        [ -n "$_newest_can" ] && redact_bg "$_newest_can" "$STAGE/logs/radio-can.txt" 12000000
+    else
+        _radio=""
+    fi
+    if [ -n "$_radio" ] || [ -e "$RW_OM/iap2/vs_radio" ]; then
+        sh "${0%/*}/ioniq-radiolog.sh" describe > "$STAGE/radio-describe.tmp" 2>/dev/null || true
+        redact_bg "$STAGE/radio-describe.tmp" "$STAGE/logs/radio-interfaces.txt" 1000000
     fi
 fi
 
@@ -866,7 +881,7 @@ fi
 } | redact_stream > "$STAGE/logs/kernel-and-crashes.txt"
 
 redact_wait
-rm -f "$STAGE"/dlt-*.tmp 2>/dev/null || true
+rm -f "$STAGE"/dlt-*.tmp "$STAGE/radio-describe.tmp" 2>/dev/null || true
 
 # ---- 5. Assemble single-file ioniqApp-bugreport.txt (capped < 512 KB for GitHub Issues) ----
 if [ ! -s "$STAGE/01-summary.txt" ]; then

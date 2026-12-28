@@ -120,6 +120,8 @@ Rectangle {
     property string cpUltraMode: "off"
     property string cpUltraStyle: "classic"
     property bool cpUltraReady: true
+    property string cpRadioMode: "off"
+    property bool cpRadioReady: false
     property bool cpSplitScreen: false
     property string cpDockMode: "auto"
     property string cpCornersMode: "rounded"
@@ -241,6 +243,9 @@ Rectangle {
     property string canLogFile: ""
     property int canLogLines: 0
     property real canLogSize: 0
+    property bool radioLogRunning: false
+    property string radioLogFile: ""
+    property real radioLogSize: 0
     property string bootLogoPreset: "stock"
     property bool bootLogoMounted: false
     property real bootLogoCachedBytes: 0
@@ -732,6 +737,11 @@ Rectangle {
                 canLogLines = d.canlog.lines || 0;
                 canLogSize = d.canlog.size_bytes || 0;
             }
+            if (d.radiolog) {
+                radioLogRunning = !!d.radiolog.running;
+                radioLogFile = d.radiolog.file || "";
+                radioLogSize = d.radiolog.size_bytes || 0;
+            }
             if (d.bootlogo) {
                 bootLogoPreset = d.bootlogo.preset || "stock";
                 bootLogoMounted = !!d.bootlogo.mounted;
@@ -760,6 +770,8 @@ Rectangle {
                 cpUltraMode = d.carplay.ultra_mode || "off";
                 cpUltraStyle = d.carplay.ultra_style || "classic";
                 cpUltraReady = (d.carplay.ultra_ready !== false);
+                cpRadioMode = d.carplay.radio_mode || "off";
+                cpRadioReady = (d.carplay.radio_ready === true);
                 cpSplitScreen = !!d.carplay.split_screen;
                 cpDockMode = d.carplay.dock_mode || "auto";
                 cpCornersMode = d.carplay.corners_mode || "rounded";
@@ -1775,6 +1787,18 @@ Rectangle {
                     { name: tr("Full"), desc: tr("Full two-way control of cabin temperature, HVAC modes, seat heating/cooling, and steering wheel heat.") }
                 ],
                 note: ""
+            };
+        }
+        if (key === "cp_radio") {
+            return {
+                title: tr("CarPlay Radio (FM)"),
+                summary: tr("Shows the FM stations your car receives in CarPlay's Radio app (experimental)."),
+                options: [
+                    { name: tr("Off|ev"), desc: tr("CarPlay has no app for the car's radio.") },
+                    { name: tr("View"), desc: tr("Station list, current station and its text. Nothing is sent to the radio.") },
+                    { name: tr("Full"), desc: tr("A tap on a station in CarPlay also starts it in the car.") }
+                ],
+                note: tr("With DAB, only the station that is on is shown. Pause turns the volume to 0 until you press Play.")
             };
         }
         if (key === "cp_style") {
@@ -3335,6 +3359,98 @@ Rectangle {
                                         runAction(
                                             tr("Updating CarPlay Climate style..."),
                                             "/api/carplay/ultra-style", "extra=" + modelData.val
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        height: 1; color: cDivider
+                    }
+                }
+
+                // Row 2e3: the car's FM radio in CarPlay's Radio app (only the Apps and Ultra styles have it)
+                Rectangle {
+                    visible: cpInstalled && cpUltraMode !== "off" && cpUltraStyle !== "classic" && cpRadioReady
+                    width: parent.width; height: 90
+                    color: appRoot.helpTopic === "cp_radio" ? cRailActiveBg : (cpRadioHelpMa.pressed ? cRowPressed : "transparent")
+                    Rectangle { visible: appRoot.helpTopic === "cp_radio"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                    MouseArea { id: cpRadioHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("cp_radio") }
+
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        anchors.right: cpRadioSegRow.left; anchors.rightMargin: 16
+                        spacing: 0
+
+                        Text {
+                            text: tr("CarPlay Radio (FM)")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: 30
+                            height: 40; verticalAlignment: Text.AlignVCenter
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
+                            elide: Text.ElideRight; width: parent.width
+                        }
+                        Text {
+                            text: cpRadioMode === "all"
+                                  ? tr("Full — a tap on a station starts it")
+                                  : (cpRadioMode === "read"
+                                     ? tr("Read-only — stations and what is playing")
+                                     : tr("Disabled — no car radio in CarPlay"))
+                            color: cpRadioMode !== "off" ? cAccent : cTextSub
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: fs(20)
+                            height: 32; verticalAlignment: Text.AlignVCenter
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 17
+                            elide: Text.ElideRight
+                            width: parent.width
+                        }
+                    }
+
+                    Row {
+                        id: cpRadioSegRow
+                        anchors.right: parent.right; anchors.rightMargin: 32
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+
+                        Repeater {
+                            model: [
+                                { val: "off",  label: tr("Off|ev"),   w: 84 },
+                                { val: "read", label: tr("View"),     w: 96 },
+                                { val: "all",  label: tr("Full"),     w: 96 }
+                            ]
+                            delegate: Rectangle {
+                                width: modelData.w; height: 52; radius: 12
+                                property bool sel: appRoot.cpRadioMode === modelData.val
+                                color: sel ? (modelData.val === "off" ? cSwitchOff : cAccent) : (cpRadioMa.pressed ? cBtnPressed : cBtnBg)
+                                border.color: sel ? (modelData.val === "off" ? cBtnBorder : cAccent) : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: parent.sel ? "#FFFFFF" : cText
+                                    font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                    font.pixelSize: fs(20)
+                                    width: parent.width - 16
+                                    height: parent.height
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 17
+                                }
+                                MouseArea {
+                                    id: cpRadioMa; anchors.fill: parent
+                                    onClicked: {
+                                        playBeep();
+                                        runAction(
+                                            tr("Updating CarPlay radio..."),
+                                            "/api/carplay/radio", "extra=" + modelData.val
                                         );
                                     }
                                 }
@@ -8625,7 +8741,7 @@ Rectangle {
 
                     // Toggle Row
                     Rectangle {
-                        width: parent.width; height: 100
+                        width: parent.width; height: 80
                         color: canTogMa.pressed ? cRowPressed : "transparent"
 
                         Column {
@@ -8697,32 +8813,106 @@ Rectangle {
                         }
                     }
 
+                    // Radio recording: D-Bus of the car's own radio, with the CAN logger beside it
+                    Rectangle {
+                        width: parent.width; height: 80
+                        color: radTogMa.pressed ? cRowPressed : "transparent"
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 32
+                            anchors.right: radSwitch.left; anchors.rightMargin: 20
+                            spacing: 0
+
+                            Text {
+                                text: tr("Radio Recording")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"; font.pixelSize: 30
+                                height: 40; verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                text: radioLogRunning
+                                      ? (radioLogFile + " · " + formatBytes(radioLogSize))
+                                      : tr("Off — records the car's radio app and CAN (10 min)")
+                                color: radioLogRunning ? cDanger : cTextSub
+                                font.family: radioLogRunning ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                height: 32; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 17
+                                elide: Text.ElideMiddle; width: parent.width
+                            }
+                        }
+
+                        Rectangle {
+                            id: radSwitch
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 104; height: 50; radius: 25
+                            color: radioLogRunning ? cDanger : cSwitchOff
+
+                            Rectangle {
+                                width: 40; height: 40; radius: 20
+                                y: 5
+                                x: radioLogRunning ? 59 : 5
+                                color: "#FFFFFF"
+                                Behavior on x { NumberAnimation { duration: 150 } }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+
+                        MouseArea {
+                            id: radTogMa; anchors.fill: parent
+                            onClicked: {
+                                playBeep();
+                                if (radioLogRunning) {
+                                    runAction(
+                                        tr("Stopping radio recording..."),
+                                        "/api/radiolog/stop", "",
+                                        function() { refreshCanPreview(); }
+                                    );
+                                } else {
+                                    runAction(
+                                        tr("Starting radio recording..."),
+                                        "/api/radiolog/start", "",
+                                        function() { refreshCanPreview(); }
+                                    );
+                                }
+                            }
+                        }
+                    }
+
                     // Event Markers Section
                     Item {
-                        width: parent.width; height: 278
+                        width: parent.width; height: 218
 
                         Column {
                             anchors.fill: parent
                             anchors.leftMargin: 32; anchors.rightMargin: 32
-                            anchors.topMargin: 16
-                            spacing: 11
+                            anchors.topMargin: 10
+                            spacing: 8
 
                             Text {
                                 text: tr("Drop Event Marker (MARK)")
                                 color: cTextStrong
                                 font.family: "HKMC_FONT_B"; font.pixelSize: fs(24)
-                                height: 36; verticalAlignment: Text.AlignVCenter
+                                height: 32; verticalAlignment: Text.AlignVCenter
                             }
 
                             Grid {
                                 columns: 2
-                                spacing: 11
+                                spacing: 8
                                 width: parent.width
 
                                 Repeater {
                                     model: ["Test", "Climate", "Lights", "Gear"]
                                     delegate: Rectangle {
-                                        width: (parent.width - 11) / 2; height: 54; radius: 12
+                                        width: (parent.width - 8) / 2; height: 46; radius: 12
                                         color: mkMa.pressed ? cBtnPressed : cBtnBg
                                         border.color: canLogRunning ? cAccent : cBtnBorder
                                         border.width: 1
@@ -8747,7 +8937,7 @@ Rectangle {
                             }
 
                             Rectangle {
-                                width: parent.width; height: 54; radius: 12
+                                width: parent.width; height: 46; radius: 12
                                 color: mkCustMa.pressed ? cBtnPressed : cBtnBg
                                 border.color: canLogRunning ? cAccent : cBtnBorder
                                 border.width: 1

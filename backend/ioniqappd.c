@@ -869,6 +869,8 @@ static void handle_client(int cfd) {
         action = "carplay_ultra";
     } else if (strcmp(path, "/api/carplay/ultra-style") == 0) {
         action = "carplay_ultra_style";
+    } else if (strcmp(path, "/api/carplay/radio") == 0) {
+        action = "carplay_radio";
     } else if (strcmp(path, "/api/carplay/dock") == 0) {
         action = "carplay_dock";
     } else if (strcmp(path, "/api/carplay/corners") == 0) {
@@ -995,6 +997,10 @@ static void handle_client(int cfd) {
         action = "canlog_stop";
     } else if (strcmp(path, "/api/canlog/mark") == 0) {
         action = "canlog_mark";
+    } else if (strcmp(path, "/api/radiolog/start") == 0) {
+        action = "radiolog_start";
+    } else if (strcmp(path, "/api/radiolog/stop") == 0) {
+        action = "radiolog_stop";
     } else if (strcmp(path, "/api/logs/list") == 0) {
         action = "logs_list"; requires_post = 0;
     } else if (strcmp(path, "/api/logs/read") == 0) {

@@ -66,6 +66,9 @@ Everything related to wireless phone projection, screen layout, startup speed, a
   - **Recommended:** Leave on **`Auto`** (`77.4 kWh` for E-GMP Long Range, `49 kWh` for Inster), or tap your exact usable battery size (e.g. `58` or `72.6 kWh`).
 - **EV Charging Plugs (`Auto (CCS2)` / `CCS1` / `NACS` / `CHAdeMO`)** *(Electric cars only)*:
   - **What it does:** Tells Apple Maps and Google Maps which fast-charger plug your car uses (`Auto (CCS2)` for Europe/UK/AU, `CCS1` or `NACS` for North America).
+- **CarPlay Radio (FM) (`Off` / `View` / `Full`)** *(experimental, needs the `Apps` or `Ultra` style)*:
+  - **What it does:** Fills CarPlay's own **Radio** app with the FM stations your car receives, their logos and what is playing. **`View`** only shows them, **`Full`** also starts and changes stations. With DAB only the station that is on is shown.
+  - *Reconnect CarPlay to apply.*
 - **CarPlay Dock Position (`Auto` / `Bottom` / `Side`):**
   - **`Auto`:** Left vertical dock in standard CarPlay; horizontal bottom dock when the CarPlay Climate bar is active.
   - **`Bottom` / `Side`:** Forces the CarPlay app bar to the bottom edge or the driver's side edge (reconnect CarPlay to apply).
@@ -189,6 +192,7 @@ Troubleshooting, diagnostics, and fun customization tools — safe to ignore unt
 
 - **`Logs & Export`:** View system logs right on screen, or plug in any empty FAT32/exFAT USB stick and tap **`Export All to USB`** to save a privacy-redacted diagnostic bundle (masks Wi-Fi passwords, phone numbers, MAC addresses, and serial numbers automatically) when asking for help on GitHub or Discord.
 - **`CAN Logger`:** Advanced researcher tool for recording vehicle CAN bus traffic with a 40 MB safety cap. Leave **OFF** in daily driving.
+- **`Radio Recording`** *(same page)*: Records the car's radio messages for up to 10 minutes, for reports about CarPlay Radio. The recording shows which stations you receive, so roughly where you are.
 - **`Run from USB`:** Runs custom `.sh` maintenance scripts placed on a USB stick and shows the result in an on-screen pop-up.
 - **`Boot Logo`:** Lets you preview and switch the car's startup splash video between built-in manufacturer animations (Hyundai, Hyundai N, Kia, Genesis) or import your own `< 50 MB` `.mp4` video from a USB stick (100% safe temporary bind-mount — never overwrites factory system storage!).
 
