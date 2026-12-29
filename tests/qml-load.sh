@@ -47,6 +47,11 @@ QtObject {
     property QtObject modelDisplay: QtObject {
         property int clusterIlluminationLv: 12
         property int lightSensordayNightMode: 1
+        // the two-way light sensor with the dimmer 1-100, off here as on cars without it (#104)
+        property int isSupportLightSensorMode: 0
+        property int isAutoBightnessSensorMode: 0
+        property int brightnessSensorModeAutoValue: 100
+        property int brightnessSensorModeManualValue: 100
     }
 }
 EOF2
@@ -1122,6 +1127,8 @@ cat > "$TMP/app/AppSetting_Enum.js" <<'EOF2'
 var E_DA_SPEED_LIMIT_ASSIST = 100;
 var E_DA_DAW_GAZE_ON_THE_ROAD_WARING = 2;
 var E_USM_SIG_CF_Hud_Brightness = 261;
+var ENUM_2WAY_SENSOR_SUPPORT_ON = 7;
+var ENUM_BRIGHTNESS_AUTO_MODE = 5;
 EOF2
 cat > "$TMP/sli_share/qml_eco3.0/components/mainComponents/Q_Appsetting_TopBar_New.qml" <<'EOF2'
 import QtQuick 2.0
@@ -1199,13 +1206,49 @@ Item {
             } else if (host.step === 5) {
                 check(modelUsm.usmGazeOnTheRoadWarning === true && host.writes === 1, "Manual mid-drive re-enable is respected")
                 check(modelUsm.usmDispCtrlBrightness === 20, "HUD cluster mode clamps lv(19)+offset(2) to 20")
+                // the car's own levels at night, from the table in #104: 1, 8, 12, 16 and 20
+                var d = AppSettingModel.modelDisplay, b = bar1.item.hudBridge
+                b.cfgHudOffset = 0
+                d.lightSensordayNightMode = 2
+                check([1, 8, 12, 16, 20].map(function(l) { d.clusterIlluminationLv = l; return b.computeTarget() }).join() === "1,4,7,13,20", "HUD cluster mode is gentler at night")
+                d.lightSensordayNightMode = 1
+                check([1, 8, 12, 16, 20].map(function(l) { d.clusterIlluminationLv = l; return b.computeTarget() }).join() === "1,8,12,16,20", "HUD cluster mode by day: the car's level")
+                d.clusterIlluminationLv = 12
+            } else if (host.step === 7) {
+                check(modelUsm.usmDispCtrlBrightness === 14, "HUD by day: lv(12)+offset(2)")
+                // with the dimmer 1-100: even steps at night, in manual and automatic mode; by day the level as before
+                var e = AppSettingModel.modelDisplay, h = bar1.item.hudBridge
+                e.isSupportLightSensorMode = 7
+                e.lightSensordayNightMode = 2
+                h.cfgHudOffset = 0
+                e.clusterIlluminationLv = 20
+                check([1, 10, 20, 47, 100].map(function(v) { e.brightnessSensorModeManualValue = v; return h.computeTarget() }).join() === "1,3,5,10,20", "HUD at night follows the dimmer 1-100 (manual)")
+                e.isAutoBightnessSensorMode = 5
+                e.brightnessSensorModeAutoValue = 47
+                check(h.computeTarget() === 10, "HUD at night follows the dimmer 1-100 (automatic)")
+                e.brightnessSensorModeAutoValue = 0
+                check(h.computeTarget() === 20, "no valid dimmer value: the level")
+                e.lightSensordayNightMode = 1
+                e.brightnessSensorModeAutoValue = 47
+                check(h.computeTarget() === 20, "by day the level, also with the dimmer 1-100")
+                e.isSupportLightSensorMode = 0
+                e.clusterIlluminationLv = 12
+                e.lightSensordayNightMode = 2
+            } else if (host.step === 9) {
+                check(modelUsm.usmDispCtrlBrightness === 9, "HUD follows when it gets dark, without a touch of the dimmer: 7+offset(2)")
+                AppSettingModel.modelDisplay.isSupportLightSensorMode = 7
+                AppSettingModel.modelDisplay.brightnessSensorModeAutoValue = 58   // the level stays at 12: only the dimmer says so
+            } else if (host.step === 11) {
+                check(modelUsm.usmDispCtrlBrightness === 14, "HUD follows when only the dimmer 1-100 moves: 12+offset(2)")
+                AppSettingModel.modelDisplay.isSupportLightSensorMode = 0
+                AppSettingModel.modelDisplay.lightSensordayNightMode = 1
                 // Switch HUD config to daynight and trigger night mode (lightSensordayNightMode = 2 -> Night)
                 var x1 = new XMLHttpRequest(); x1.open("PUT", cfgFile, false); x1.send(cfgDayNight)
                 AppSettingModel.modelDisplay.lightSensordayNightMode = 2
                 // Ignition cycle 1 -> 0 -> 1 -> rearms and disables FAW again!
                 modelUsm.ignOn = false
                 modelUsm.ignOn = true
-            } else if (host.step === 7) {
+            } else if (host.step === 13) {
                 check(modelUsm.usmGazeOnTheRoadWarning === false && host.writes === 2 && bar1.item.fawBridge.fsmState === "DONE_CONFIRMED", "Ignition cycle rearms and disables FAW again")
                 check(modelUsm.usmDispCtrlBrightness === 5, "HUD daynight mode sets night level 5 when lightSensordayNightMode=2")
                 // Unequipped car check (starts hidden on init -> stays WAIT_FEEDBACK; CAN feedback arrives hidden -> DONE_SKIPPED with zero extra writes)
@@ -1214,19 +1257,19 @@ Item {
                 modelUsm.hudEquipped = false
                 AppSettingModel.modelDisplay.lightSensordayNightMode = 1
                 bar2.active = true
-            } else if (host.step === 8) {
+            } else if (host.step === 14) {
                 modelUsm.listModelUsmDriveAssistDAW = [{ idx: 2, itemVisible: false, itemEnabled: false }]
-            } else if (host.step === 10) {
+            } else if (host.step === 16) {
                 check(bar2.status === Loader.Ready && bar2.item.fawBridge.fsmState === "DONE_SKIPPED" && host.writes === 2, "Unequipped car skips with zero writes")
                 check(modelUsm.usmDispCtrlBrightness === 5, "HUD unequipped car skips brightness write")
                 modelUsm.listModelUsmDriveAssistDAW = [{ idx: 2, itemVisible: true, itemEnabled: true }]
-            } else if (host.step === 12) {
+            } else if (host.step === 18) {
                 // switched off in IONIQ Tools while the bridge waits to write
                 var x = new XMLHttpRequest(); x.open("PUT", cfgFile, false); x.send(cfgOff)
                 bar1.item.fawBridge.fsmState = "WAIT_FEEDBACK"
                 bar1.item.fawBridge.evaluate("test")
                 check(bar1.item.fawBridge.fsmState === "SETTLING", "The bridge waits to write")
-            } else if (host.step === 14) {
+            } else if (host.step === 20) {
                 check(modelUsm.usmGazeOnTheRoadWarning === true && host.writes === 2, "Switched off meanwhile: nothing is written")
                 Qt.quit()
             }
@@ -1236,7 +1279,7 @@ Item {
 EOF2
 sed -i.bak "s|cfgFile|\"file://$TMP/sli_cfg.json\"|g; s|cfgOff|'{\"target\":\"disabled\",\"faw_off\":false,\"hud_mode\":\"off\",\"settle_ms\":200}'|; s|cfgDayNight|'{\"target\":\"disabled\",\"faw_off\":true,\"hud_mode\":\"daynight\",\"hud_offset\":0,\"hud_day\":16,\"hud_night\":5,\"hud_seq\":1,\"settle_ms\":200}'|" "$TMP/app/main.qml"
 QML_XHR_ALLOW_FILE_WRITE=1; export QML_XHR_ALLOW_FILE_WRITE
-show "TopBar FAW + HUD USM bridge" 11
+show "TopBar FAW + HUD USM bridge" 20
 
 # ---- AppSetup TopBar SLI bridge: staggered cold-boot population + no usmDASpeedLimitWarningSound write ----
 rm -rf "$TMP/app"; mkdir -p "$TMP/app" "$TMP/sli_share2/qml_eco3.0/components/mainComponents" "$TMP/sli_run2" "$TMP/sli_base2"

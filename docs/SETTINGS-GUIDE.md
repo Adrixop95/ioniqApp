@@ -207,7 +207,7 @@ You can customize **6 physical buttons** independently — leaving any button on
 - **HUD Auto-Brightness (`Off` / `Follow Cluster` / `Day / Night`):**
   - Automatically adjusts Head-Up Display brightness (levels 1-20) via the head unit's native `AppSetup` display bridge (with `0x0067` / `0x04AA` CAN fallback for Day / Night):
     - **`Off`:** Leaves HUD brightness fully manual in the factory **Vehicle -> Head-Up Display** menu.
-    - **`Follow Cluster`:** Tracks the instrument cluster illumination dimmer (1-20) plus your chosen offset (`-5` to `+5`), clamped to `1..20`.
+    - **`Follow Cluster`:** Tracks the instrument cluster illumination dimmer (1-20) plus your chosen offset (`-5` to `+5`), clamped to `1..20`. At night the HUD follows the 1-100 value of the cluster menu evenly (50 gives about 10). Cars without that value use a gentler curve of the car's own level. By day the car's level is used as it is.
     - **`Day / Night`:** Automatically switches between your chosen **Day** (`1..20`) and **Night** (`1..20`) HUD brightness levels when headlights or tunnels trigger night mode.
   - Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native `AppSetup` bridge loads at startup.
 
