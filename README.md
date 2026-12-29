@@ -341,7 +341,7 @@ Need help or testing a new Hyundai/Kia/Genesis `eco3.0` software version? Grab a
 | `ioniqappd` | `POST` | `/api/statusbar/enable` / `disable` | Bind or unbind top Status Bar quick-action icons |
 | `ioniqappd` | `POST` | `/api/popup/test` | Send a native Hyundai `NotificationManager` toast notification |
 | `ioniqappd` | `POST` | `/api/canlog/start` / `stop` / `mark` | Start/stop DLT CAN bus capture or stamp a `MARK` event |
-| `ioniqappd` | `POST` | `/api/logs/export` / `delete` | Export privacy-redacted `ioniqApp-bugreport.txt` + `ioniqApp-logs.tar.gz` to USB or delete a log |
+| `ioniqappd` | `POST` | `/api/logs/export` / `delete` / `clear` | Export privacy-redacted `ioniqApp-bugreport.txt` + `ioniqApp-logs.tar.gz` to USB, delete a log, or delete all logs of IONIQ Tools and addioCable |
 | `ioniqappd` | `POST` | `/api/drives/record` | Turn recording `on` or `off` (`extra=`); stored drives stay |
 | `ioniqappd` | `POST` | `/api/drives/export` / `clear` | Save the drive history to USB as `ioniq-drives-<date>.csv` or delete it |
 | `ioniqappd` | `POST` | `/api/usb/run` | Stage & execute a selected USB script as root (`usb-run.log` + pop-up) |

@@ -4150,6 +4150,60 @@ cmd_logs_delete() {
     printf '{"ok":true,"message":"%s"}\n' "$(msg file_deleted "$(jesc "${_key#*/}")")"
 }
 
+# Every log that IONIQ Tools and addioCable keep on flash. Drives, settings and the car's own logs (/log_data) are not
+# touched. The logs of the running CarPlay session are in /run: they go with the ignition, and cpaac.log is also read
+# as a state (is the CarPlay part loaded?), so they stay.
+cmd_logs_clear() {
+    _lc_lock=${IONIQ_USB_EXPORT_LOCK:-/tmp/ioniq-usb-export.lock}
+    _lc_p=$(cat "$_lc_lock/pid" 2>/dev/null || echo "")
+    if [ -d "$_lc_lock" ] && { [ -z "$_lc_p" ] || kill -0 "$_lc_p" 2>/dev/null; }; then
+        printf '{"ok":false,"error":"busy","message":"%s"}\n' "$(msg logs_clear_busy)"
+        return
+    fi
+    # Recordings that are running stay
+    _lc_keep="|"
+    if [ "$(/bin/sh "$(helper_path ioniq-canlog.sh)" state 2>/dev/null)" = "on" ]; then
+        read_first_line "$RUN_IQ/canlog.cur" _lc_c
+        [ -n "$_lc_c" ] && _lc_keep="|$_lc_c|${_lc_c%.txt}-can1.txt|$LOG_DIR/can-log.log|"
+    fi
+    if [ -r "$RUN_IQ/radiolog.cur" ] && pidfile_running "$RUN_IQ/radiolog.pid" "ioniq-radiolog"; then
+        read_first_line "$RUN_IQ/radiolog.cur" _lc_c
+        [ -n "$_lc_c" ] && _lc_keep="$_lc_keep$_lc_c|"
+    fi
+    # A program that has its log open would go on writing into the deleted file: such a log is emptied instead
+    _lc_open=$(ls -l /proc/[0-9]*/fd 2>/dev/null | sed -n 's/.* -> \(\/.*\)/\1/p' | grep -E '/(logs|om|tmp)/' | sort -u)
+    _lc_n=0; _lc_b=0; _lc_bad=0; _lc_kept=0
+    for _lc_f in "$LOG_DIR"/*.log "$LOG_DIR"/*.log.* "$LOG_DIR"/*.txt "$LOG_DIR"/can/*.txt \
+        /tmp/ioniqapp.log /tmp/ioniqapp-boot.log \
+        /rw_data/om/*.log /rw_data/om/iap2-on.out /rw_data/om/iap2-udp.pcap /rw_data/om/audio/cpaac-*.wav \
+        /rw_data/om/history/prev-*/* /rw_data/om/history/prev-*/last-session/* /rw_data/om/flight-last-session/*; do
+        [ -f "$_lc_f" ] || continue
+        case "$_lc_keep" in *"|$_lc_f|"*) _lc_kept=1; continue ;; esac
+        _lc_s=$(wc -c < "$_lc_f" 2>/dev/null | tr -d ' ')
+        case "$_lc_s" in ''|*[!0-9]*) _lc_s=0 ;; esac
+        case "$_lc_f" in /tmp/*.log) _lc_o=1 ;; *) _lc_o=0 ;; esac
+        printf '%s\n' "$_lc_open" | grep -qxF "$_lc_f" && _lc_o=1
+        if [ "$_lc_o" = 1 ]; then
+            [ "$_lc_s" -gt 0 ] || continue
+            { : > "$_lc_f"; } 2>/dev/null || { _lc_bad=1; continue; }
+        else
+            rm -f "$_lc_f" 2>/dev/null
+            [ ! -e "$_lc_f" ] || { _lc_bad=1; continue; }
+        fi
+        _lc_n=$((_lc_n + 1)); _lc_b=$((_lc_b + (_lc_s + 1023) / 1024))
+    done
+    rmdir /rw_data/om/history/prev-*/last-session /rw_data/om/history/prev-* /rw_data/om/flight-last-session 2>/dev/null || true
+    sync 2>/dev/null || true
+    log "logs_clear: $_lc_n files, $_lc_b KB, recording kept: $_lc_kept, failed: $_lc_bad"
+    if [ "$_lc_bad" = 1 ]; then
+        printf '{"ok":false,"error":"not_all_deleted","count":%d,"kb":%d,"message":"%s"}\n' "$_lc_n" "$_lc_b" "$(msg logs_clear_failed)"
+        return
+    fi
+    _lc_m=$(msg logs_cleared "$_lc_n" "$(((_lc_b + 1023) / 1024))")
+    [ "$_lc_kept" = 1 ] && _lc_m="$_lc_m $(msg logs_clear_kept)"
+    printf '{"ok":true,"count":%d,"kb":%d,"message":"%s"}\n' "$_lc_n" "$_lc_b" "$_lc_m"
+}
+
 cmd_usb_list() {
     printf '{"ok":true,"files":['
     first=1
@@ -4812,6 +4866,7 @@ run_mock() {
         logs_read)         cmd_logs_read ;;
         logs_export)       cmd_logs_export ;;
         logs_delete)       cmd_logs_delete ;;
+        logs_clear)        cmd_logs_clear ;;
         usb_list)          cmd_usb_list ;;
         usb_run)           cmd_usb_run ;;
         bootlogo_set)      cmd_bootlogo_set ;;
@@ -6431,6 +6486,7 @@ case "$ACTION" in
     logs_read)             cmd_logs_read ;;
     logs_export)           cmd_logs_export ;;
     logs_delete)           cmd_logs_delete ;;
+    logs_clear)            cmd_logs_clear ;;
     usb_list)              cmd_usb_list ;;
     usb_run)               cmd_usb_run ;;
     bootlogo_set)          cmd_bootlogo_set ;;
