@@ -2,8 +2,10 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
-## Unreleased
+## v2.9.0-beta2 (2026-12-29)
 
+- Fast Boot & Auto-Confirm: raised Fast Boot's Home-paint cap from 35 s to 60 s, deferred `AppNavi` background launch until Home finishes its 3rd paint (instead of launching 3 s after an early `preloadcomplete` and delaying Home by ~10 s), published `home3` in `/tmp/om_bootstat`, and updated `fastconfirm` (`v12`, `QMLPATCH_VER=9`) to wait for `home3` (bounded 18 s fail-safe) before pressing Confirm so `ApplicationManager` never hits its 10 s rollback timeout (#129).
+- Switch Phone & CarPlay bridge HTTP client: added built-in loopback HTTP GET (`ioniqappd --http-get`) and wired it into `ioniq-starkey.sh` (`switch-next` / `/switch?addr=`) and `ioniqapp-ctl.sh` (`/connect` / `/switch?addr=`), plus a stock `/bin/busybox udhcpc` DHCP fallback, fixing false "Wireless bridge is not running." popups on ERIS and clean-USB units without `sinon-busybox` (#121).
 - Split-screen EV dashboard: decodes 2D M-CAN outside temperature (`0x1DF`), 12V auxiliary battery SoC (`0x19F` / `0x169`), and 2D LDC power plus climate-off extra range (`0x56A`) on 2023 Hyundai Kona Electric (`OS_E_PE`) and Hyundai Inster (#132).
 - CarPlay that breaks off a second time in one drive is opened again as well, also when the pill of the first break had closed by itself (#134).
 - The CarPlay Home button is no longer lost when CarPlay opens late, for example behind the reversing camera (#134).

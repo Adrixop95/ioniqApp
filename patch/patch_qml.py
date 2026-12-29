@@ -639,12 +639,12 @@ def patch_confirm_profile(src):
         if src.count(req) < 1:
             raise RuntimeError(f"Confirm_Profile anchor missing: {req!r}")
 
-    fc_v11_block = """    id: root
+    fc_v12_block = """    id: root
     visible: true
-    // MOD ioniqFastConfirmV11: hides both preloaded (isComingAppID 0) and active (isComingAppID 10)
+    // MOD ioniqFastConfirmV12: hides both preloaded (isComingAppID 0) and active (isComingAppID 10)
     // frames under idStandbyBackground (z=1000, root.enabled=false), draws a zero-animation 5%-stepped
-    // boot progress bar fed from /tmp/om_bootstat, fires single-press Confirm when enableBtn is ready,
-    // and reveals stock UI on manual profile change, call, popup, driving lockout, or timeout.
+    // boot progress bar fed from /tmp/om_bootstat, waits for Home's 3rd paint (home3) before pressing
+    // Confirm (bounded fail-safe), and reveals stock UI on manual profile change, call, popup, or timeout.
     property bool omAgree: AppStandbyClockModel.isComingAppID === 10
     property bool omEarly: AppStandbyClockModel.isComingAppID === 0
     property bool omFront: AppStandbyClockModel.appIDFromAppMainFront === 10
@@ -652,9 +652,11 @@ def patch_confirm_profile(src):
     property int omPresses: 0
     property int omTicks: 0
     property int omWait: 0
+    property int omHomeWait: 0
     property bool omGone: false
     property bool omShow: false
     property string omSaid: ""
+    onOmAgreeChanged: { if (omAgree) omLoad.ask() }
     onOmFrontChanged: { if (omFront && omGone) omShow = true }
     Binding { target: idStandbyBackground; property: "z"; value: root.omHide ? 1000 : 0 }
     enabled: !omHide
@@ -665,7 +667,8 @@ def patch_confirm_profile(src):
         property int pct: 0
         property int ticks: 0
         property bool asked: false
-        property real part: root.omAgree ? 1.0 : Math.floor((pct > 0 ? pct : Math.min(90, 28 + ticks * 2.5)) / 5) * 0.05
+        property bool homeReady: up.indexOf(" home3 ") >= 0
+        property real part: (root.omAgree && (homeReady || !asked || up.length === 0)) ? 1.0 : Math.floor((pct > 0 ? pct : Math.min(90, 28 + ticks * 2.5)) / 5) * 0.05
         function ask() {
             var x = new XMLHttpRequest()
             x.onreadystatechange = function() {
@@ -676,7 +679,7 @@ def patch_confirm_profile(src):
             }
             try { x.open("GET", "file:///tmp/om_bootstat"); x.send() } catch (e) {}
         }
-        Timer { interval: 1000; repeat: true; running: omLoad.visible && root.omEarly; onTriggered: { omLoad.ticks = omLoad.ticks + 1; omLoad.ask() } }
+        Timer { interval: 1000; repeat: true; running: omLoad.visible && (root.omEarly || (root.omAgree && root.omPresses === 0 && !omLoad.homeReady)); onTriggered: { if (root.omEarly) omLoad.ticks = omLoad.ticks + 1; omLoad.ask() } }
         Component.onCompleted: ask()
         Row {
             anchors.horizontalCenter: parent.horizontalCenter; y: 240; spacing: 64
@@ -696,14 +699,14 @@ def patch_confirm_profile(src):
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter; y: 353
-            text: root.omAgree ? "Ready" : "Starting up"; font.pixelSize: 28; font.family: txtDriveSafely.font.family; color: txtDriveSafely.color; opacity: 0.6
+            text: (root.omAgree && (omLoad.homeReady || !omLoad.asked || omLoad.up.length === 0)) ? "Ready" : "Starting up"; font.pixelSize: 28; font.family: txtDriveSafely.font.family; color: txtDriveSafely.color; opacity: 0.6
         }
     }
     Timer {
         interval: 5000; repeat: true; running: root.omEarly && !root.omShow
         onTriggered: {
             root.omWait = root.omWait + 1
-            if (root.omWait === 1) console.log("[3] [IONIQAPP] fastconfirm v11 hidden before agree request")
+            if (root.omWait === 1) console.log("[3] [IONIQAPP] fastconfirm v12 hidden before agree request")
             if (root.omWait >= 24) { console.log("[3] [IONIQAPP] fastconfirm no agree request in 2 min - shown"); root.omShow = true }
         }
     }
@@ -733,6 +736,21 @@ def patch_confirm_profile(src):
                 root.omShow = true
                 return
             }
+            if (!omLoad.homeReady) {
+                if (omLoad.asked && omLoad.up.length > 0) {
+                    if (root.omHomeWait < 30) {
+                        root.omHomeWait = root.omHomeWait + 1
+                        root.omTicks = 0
+                        if (root.omHomeWait === 1) console.log("[3] [IONIQAPP] fastconfirm waiting for Home 3rd paint")
+                        return
+                    }
+                    console.log("[3] [IONIQAPP] fastconfirm Home paint wait cap (18s) - pressing")
+                } else if (root.omHomeWait < 3) {
+                    root.omHomeWait = root.omHomeWait + 1
+                    omLoad.ask()
+                    return
+                }
+            }
             root.omPresses = 1; root.omTicks = 0
             console.log("[3] [IONIQAPP] fastconfirm single press 1")
             root.isPressedConfirm = true
@@ -743,12 +761,12 @@ def patch_confirm_profile(src):
         target: AppStandbyClockModel
         onAccStatusChanged: {
             if (!AppStandbyClockModel.accStatus) {
-                root.omPresses = 0; root.omTicks = 0; root.omWait = 0; root.omGone = false; root.omShow = false; root.isPressedConfirm = false
+                root.omPresses = 0; root.omTicks = 0; root.omWait = 0; root.omHomeWait = 0; root.omGone = false; root.omShow = false; root.isPressedConfirm = false
             }
         }
         onIsPowerOffChanged: {
             if (AppStandbyClockModel.isPowerOff) {
-                root.omPresses = 0; root.omTicks = 0; root.omWait = 0; root.omGone = false; root.omShow = false; root.isPressedConfirm = false
+                root.omPresses = 0; root.omTicks = 0; root.omWait = 0; root.omHomeWait = 0; root.omGone = false; root.omShow = false; root.isPressedConfirm = false
             }
         }
     }
@@ -756,7 +774,7 @@ def patch_confirm_profile(src):
     return replace_exact(
         src,
         "    id: root\n    visible: true\n",
-        fc_v11_block,
+        fc_v12_block,
         1,
         "Confirm_Profile.root_visible",
     )
@@ -1460,7 +1478,7 @@ def main():
         f.write(home_patched)
 
     meta_lines = [
-        "QMLPATCH_VER=8",
+        "QMLPATCH_VER=9",
         f"STOCK_MENU_SHA={menu_sha}",
         f"STOCK_HOME_SHA={home_sha}",
     ]

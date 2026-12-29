@@ -615,6 +615,31 @@ helper_path() {
     fi
 }
 
+# Loopback HTTP GET helper (127.0.0.1:7099) that works on stock Gen5W_L / ERIS installs without wget or sinon-busybox.
+# Prints response body on stdout; returns 0 on 2xx, 127 if no client exists, non-zero otherwise.
+loopback_http_get() {
+    _lhg_url=$1
+    _lhg_to=${2:-3}
+    _lhg_appd="${IONIQ_HTTP_BIN:-$(helper_path ioniqappd)}"
+    if [ -n "$_lhg_appd" ] && [ -x "$_lhg_appd" ]; then
+        "$_lhg_appd" --http-get "$_lhg_url" 2>/dev/null
+        return $?
+    fi
+    if [ -x "$BASE/bin/busybox" ]; then
+        "$BASE/bin/busybox" wget -qO- -T "$_lhg_to" "$_lhg_url" 2>/dev/null
+        return $?
+    fi
+    if command -v wget >/dev/null 2>&1; then
+        wget -qO- -T "$_lhg_to" "$_lhg_url" 2>/dev/null
+        return $?
+    fi
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsS --max-time "$_lhg_to" "$_lhg_url" 2>/dev/null
+        return $?
+    fi
+    return 127
+}
+
 statusbar_enabled() {
     [ ! -f "$BASE/no_statusbar" ]
 }
@@ -1577,13 +1602,7 @@ cmd_carplay_front() {
         log "carplay_front: requested app 111 (Android Auto, reason 42) foreground"
         printf '{"ok":true,"connected":true,"message":"%s"}\n' "$(msg androidauto_switching)"
     else
-        _WGET=""
-        if [ -x "$BASE/bin/busybox" ]; then _WGET="$BASE/bin/busybox wget"
-        elif command -v wget >/dev/null 2>&1; then _WGET="wget"; fi
-        _dial_res=""
-        if [ -n "$_WGET" ]; then
-            _dial_res=$($_WGET -qO- -T 2 "http://127.0.0.1:7099/connect" 2>/dev/null || echo "")
-        fi
+        _dial_res=$(loopback_http_get "http://127.0.0.1:7099/connect" 2 || echo "")
         # iap2bt dials by itself when it is up: keep this press, as a tap on the Home tile is kept
         [ -n "$_dial_res" ] || ! bridge_starting || _dial_res="CONNECTING (wireless is still starting)"
         case "$_dial_res" in
@@ -5681,14 +5700,12 @@ cmd_carplay_switch() {
         return
     fi
     enc_addr=$(printf '%s' "$addr" | sed 's/:/%3A/g')
-    WGET=""
-    if [ -x "$BASE/bin/busybox" ]; then WGET="$BASE/bin/busybox wget"
-    elif command -v wget >/dev/null 2>&1; then WGET="wget"; fi
-    if [ -z "$WGET" ]; then
+    _sw_rc=0
+    res=$(loopback_http_get "http://127.0.0.1:7099/switch?addr=$enc_addr" 3) || _sw_rc=$?
+    if [ "$_sw_rc" = "127" ]; then
         printf '{"ok":false,"error":"no_wget","message":"%s"}\n' "$(msg cp_switch_no_wget)"
         return
     fi
-    res=$($WGET -qO- -T 3 "http://127.0.0.1:7099/switch?addr=$enc_addr" 2>/dev/null || echo "")
     if [ -n "$res" ]; then
         log "carplay_switch: addr=$addr res=$res"
         printf '{"ok":true,"message":"%s"}\n' "$(jesc "$(msg cp_switch_sent "$addr")")"
@@ -6315,6 +6332,13 @@ EOF
             udhcpc -i "$W" -s "$DHCP_SCRIPT" -b -R -p "$DHCP_PID" -t 5 -T 2 >> "$LOG_FILE" 2>&1 || true
         else
             udhcpc -i "$W" -b -R -p "$DHCP_PID" -t 5 -T 2 >> "$LOG_FILE" 2>&1 || true
+        fi
+        ip4=$(ip -o -4 addr show dev "$W" 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | sed -n '1p')
+    elif [ -x /bin/busybox ]; then
+        if [ -x "$DHCP_SCRIPT" ]; then
+            /bin/busybox udhcpc -i "$W" -s "$DHCP_SCRIPT" -b -R -p "$DHCP_PID" -t 5 -T 2 >> "$LOG_FILE" 2>&1 || true
+        else
+            /bin/busybox udhcpc -i "$W" -b -R -p "$DHCP_PID" -t 5 -T 2 >> "$LOG_FILE" 2>&1 || true
         fi
         ip4=$(ip -o -4 addr show dev "$W" 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | sed -n '1p')
     fi

@@ -143,7 +143,7 @@ DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake" \
                 2) echo 18 ;;
                 3) printf "3 29\n" > "$HOMEUP"; echo 29 ;;
                 4) echo 45 ;;
-                *) echo 68 ;;
+                *) echo 75 ;;
             esac
         }
         release_navi_and_launch() {
@@ -239,7 +239,7 @@ DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake" \
                 1) echo 12 ;;
                 2) echo 20 ;;
                 3) printf "3 30\n" > "$HOMEUP"; echo 30 ;;
-                *) echo 68 ;;
+                *) echo 75 ;;
             esac
         }
         release_navi_and_launch() { restore_all_prios; }
@@ -251,4 +251,152 @@ grep -q 'up=20s >= 20s -> restored AppHomeScreen priority to 0 early' "$TMP/base
     exit 1
 }
 
-echo "fastboot A/B navigation slot + priority tests passed"
+# 7. Regression test for #129:
+#    - _cap=60 must NOT prematurely announce AppNavi launched at up=35s while Home has not painted 3x.
+#    - 3s after preloadcomplete must NOT launch AppNavi while home_painted_3 is still false.
+#    - Once Home paints 3x (e.g. up=52s), AppNavi is announced as "Home painted 3x" and released cleanly.
+echo 0 > "$TMP/tick7"
+: > "$TMP/events7.log"
+DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake" \
+    IONIQAPP_BASE="$TMP/base" IONIQAPP_ACTIVE_NAVI_FILE="$TMP/update/activeNaviPath" \
+    IONIQAPP_NAVI_SLOTS="$TMP/navi/Bin/AppNavi $TMP/navi2/Bin/AppNavi" \
+    sh -c '
+        . "'"$TMP/fb_funcs.sh"'"
+        PATH="'"$TMP/bin5"':$PATH"; export PATH
+        RUNDIR="'"$TMP/run5"'"
+        MON="$RUNDIR/fastboot7.mon"
+        PIDF="$RUNDIR/fastboot7.pid"
+        HOMEUP="$RUNDIR/homeup7"
+        ALT_HOMEUP="$RUNDIR/alt_homeup7"
+        HELD="$RUNDIR/held7"
+        LOG="'"$TMP/base/logs/fast-boot7.log"'"
+        active_sign_bound() { return 0; }
+        any_navi_bound() { return 0; }
+        navi_pid() { echo ""; }
+        unmount_navi_binds() { :; }
+        setprio() { :; }
+        launcher_call() {
+            echo "LAUNCHED_AT=$(cat "'"$TMP/cur_up7"'")" >> "'"$TMP/events7.log"'"
+            echo "member=preloadcomplete" > "$MON"
+            echo "method return"
+        }
+        upn() {
+            _t=$(cat "'"$TMP/tick7"'")
+            _t=$((_t + 1))
+            echo "$_t" > "'"$TMP/tick7"'"
+            case "$_t" in
+                1) _u=35 ;;
+                2) _u=45 ;;
+                3) printf "3 52\n" > "$HOMEUP"; _u=52 ;;
+                4) _u=53 ;;
+                *) _u=56 ;;
+            esac
+            echo "$_u" > "'"$TMP/cur_up7"'"
+            echo "$_u"
+        }
+        release_navi_and_launch() {
+            echo "RELEASED_AT=$(cat "'"$TMP/cur_up7"'")" >> "'"$TMP/events7.log"'"
+        }
+        run_late
+    '
+grep -qx 'LAUNCHED_AT=52' "$TMP/events7.log" || {
+    echo "FAIL 7a: AppNavi announced prematurely (expected up=52, not 35):" >&2
+    cat "$TMP/events7.log" "$TMP/base/logs/fast-boot7.log" >&2
+    exit 1
+}
+grep -qx 'RELEASED_AT=56' "$TMP/events7.log" || {
+    echo "FAIL 7b: AppNavi not released 3s after preloadcomplete with Home painted 3x:" >&2
+    cat "$TMP/events7.log" "$TMP/base/logs/fast-boot7.log" >&2
+    exit 1
+}
+grep -q 'Home painted 3x (up=52s)' "$TMP/base/logs/fast-boot7.log" || {
+    echo "FAIL 7c: expected Home painted 3x log message:" >&2
+    cat "$TMP/base/logs/fast-boot7.log" >&2
+    exit 1
+}
+
+# 8. Regression test for #129: if Home NEVER paints 3x and hits _cap=60, 3s after preloadcomplete
+#    must STILL not release AppNavi early (must wait until 75s fallback ceiling).
+echo 0 > "$TMP/tick8"
+: > "$TMP/events8.log"
+DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake" \
+    IONIQAPP_BASE="$TMP/base" IONIQAPP_ACTIVE_NAVI_FILE="$TMP/update/activeNaviPath" \
+    IONIQAPP_NAVI_SLOTS="$TMP/navi/Bin/AppNavi $TMP/navi2/Bin/AppNavi" \
+    sh -c '
+        . "'"$TMP/fb_funcs.sh"'"
+        PATH="'"$TMP/bin5"':$PATH"; export PATH
+        RUNDIR="'"$TMP/run5"'"
+        MON="$RUNDIR/fastboot8.mon"
+        PIDF="$RUNDIR/fastboot8.pid"
+        HOMEUP="$RUNDIR/homeup8"
+        ALT_HOMEUP="$RUNDIR/alt_homeup8"
+        HELD="$RUNDIR/held8"
+        LOG="'"$TMP/base/logs/fast-boot8.log"'"
+        active_sign_bound() { return 0; }
+        any_navi_bound() { return 0; }
+        navi_pid() { echo ""; }
+        unmount_navi_binds() { :; }
+        setprio() { :; }
+        launcher_call() {
+            echo "LAUNCHED_AT=$(cat "'"$TMP/cur_up8"'")" >> "'"$TMP/events8.log"'"
+            echo "member=preloadcomplete" > "$MON"
+            echo "method return"
+        }
+        upn() {
+            _t=$(cat "'"$TMP/tick8"'")
+            _t=$((_t + 1))
+            echo "$_t" > "'"$TMP/tick8"'"
+            case "$_t" in
+                1) _u=55 ;;
+                2) _u=60 ;;
+                3) _u=61 ;;
+                4) _u=66 ;;
+                *) _u=75 ;;
+            esac
+            echo "$_u" > "'"$TMP/cur_up8"'"
+            echo "$_u"
+        }
+        release_navi_and_launch() {
+            echo "RELEASED_AT=$(cat "'"$TMP/cur_up8"'")" >> "'"$TMP/events8.log"'"
+        }
+        run_late
+    '
+grep -qx 'LAUNCHED_AT=60' "$TMP/events8.log" || {
+    echo "FAIL 8a: expected _cap=60 announcement:" >&2
+    cat "$TMP/events8.log" "$TMP/base/logs/fast-boot8.log" >&2
+    exit 1
+}
+grep -qx 'RELEASED_AT=75' "$TMP/events8.log" || {
+    echo "FAIL 8b: AppNavi released prematurely before Home painted 3x (expected 75s cap):" >&2
+    cat "$TMP/events8.log" "$TMP/base/logs/fast-boot8.log" >&2
+    exit 1
+}
+grep -q 'Home paint cap (60s) reached (up=60s)' "$TMP/base/logs/fast-boot8.log" || {
+    echo "FAIL 8c: expected Home paint cap (60s) log message:" >&2
+    cat "$TMP/base/logs/fast-boot8.log" >&2
+    exit 1
+}
+
+# 9. Regression test for #129: run_bootstat_loop publishes home3 token immediately once home_painted_3 is true
+mkdir -p "$TMP/run9"
+printf '3 44.2\n' > "$TMP/run9/homeup9"
+DBUS_SESSION_BUS_ADDRESS="" \
+    IONIQAPP_BASE="$TMP/base" IONIQAPP_BOOTSTAT_FILE="$TMP/run9/om_bootstat" \
+    sh -c '
+        . "'"$TMP/fb_funcs.sh"'"
+        PATH="'"$TMP/bin5"':$PATH"; export PATH
+        RUNDIR="'"$TMP/run9"'"
+        HOMEUP="$RUNDIR/homeup9"
+        ALT_HOMEUP="$RUNDIR/alt_homeup9"
+        HELD="$RUNDIR/held9"
+        STAT_PIDF="$RUNDIR/bootstat9.pid"
+        upn() { echo 44; }
+        run_bootstat_loop
+    '
+grep -q ' home3 ' "$TMP/run9/om_bootstat" || {
+    echo "FAIL 9: expected home3 token in om_bootstat:" >&2
+    cat "$TMP/run9/om_bootstat" >&2
+    exit 1
+}
+
+echo "fastboot A/B navigation slot + priority + #129 tests passed"

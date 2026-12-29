@@ -185,8 +185,45 @@ for f in Statusbar_main.qml Statusbar_main_noev.qml; do
     grep -q 'running: iqBarSafeHost && iqBarCarplay.visible && bridgeInstalled' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost timer gate in $f"
     grep -q 'if (!iqBarSafeHost) return' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost onTriggered guard in $f"
 done
-grep -q '^QMLPATCH_VER=8$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=8 in qml_stock.sha256"
+grep -q '^QMLPATCH_VER=9$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=9 in qml_stock.sha256"
 grep -q 'd\.brand === "kia_blue"' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected kia_blue in ioniqCheckStarKey()"
+
+# Confirm_Profile fastconfirm v12 parity (C vs Python) & Home 3rd-paint gate (#129)
+mkdir -p "$TMP/stby" "$TMP/out_py_stby" "$TMP/out_c_stby"
+cat > "$TMP/stby/Screen_AppStandbyClock_Confirm_Profile.qml" <<'EOF'
+import QtQuick 2.0
+Item {
+    id: root
+    visible: true
+    Item { id: idStandbyBackground; width: 1920; height: 720 }
+    Text { id: txtDriveSafely; color: "#ffffff" }
+}
+EOF
+cat > "$TMP/stby/Screen_AppStandbyClock_Confirm.qml" <<'EOF'
+import QtQuick 2.0
+Item {
+    id: root
+    property bool isWideScreen: AppStandbyClockModel.wideScreen
+    Item {
+        id: bg
+    }
+    Item {
+        id: group1
+    }
+    Item {
+        id:     group2
+    }
+}
+EOF
+python3 "$REPO/patch/patch_qml.py" "$TMP/stock" "$TMP/out_py_stby" "$TMP/stby" "" "$UI_BASE" "$TMP/empty_addons" >/dev/null
+"$TMP/ioniq-qmlpatch" "$TMP/stock" "$TMP/out_c_stby" "$TMP/stby" "" "$UI_BASE" "$TMP/empty_addons" >/dev/null
+cmp -s "$TMP/out_py_stby/Screen_AppStandbyClock_Confirm_Profile.qml" "$TMP/out_c_stby/Screen_AppStandbyClock_Confirm_Profile.qml" || {
+    diff -u "$TMP/out_py_stby/Screen_AppStandbyClock_Confirm_Profile.qml" "$TMP/out_c_stby/Screen_AppStandbyClock_Confirm_Profile.qml" >&2 || true
+    fail "Confirm_Profile C/Python mismatch"
+}
+grep -q 'MOD ioniqFastConfirmV12' "$TMP/out_c_stby/Screen_AppStandbyClock_Confirm_Profile.qml" || fail "missing fastconfirm v12 marker"
+grep -q 'property bool homeReady: up.indexOf(" home3 ") >= 0' "$TMP/out_c_stby/Screen_AppStandbyClock_Confirm_Profile.qml" || fail "missing home3 readiness binding"
+grep -q 'fastconfirm waiting for Home 3rd paint' "$TMP/out_c_stby/Screen_AppStandbyClock_Confirm_Profile.qml" || fail "missing Home 3rd-paint wait log"
 
 # Bottom pill sanity (non-blocking, no full-screen black cover)
 grep -q 'objectName: "openingPill"' "$REPO/ui/IoniqOpening.qml" || fail "missing openingPill in IoniqOpening.qml"

@@ -426,10 +426,64 @@ wait_popup "carplay_next legacy NO fallback"
 [ "$(cat "$IONIQ_LAST_SWITCH_MAC")" = "AA:BB:CC:DD:EE:01" ] || fail "legacy NO fallback last_mac"
 grep -qx '/switch?addr=AA%3ABB%3ACC%3ADD%3AEE%3A01' "$TMP/http_reqs" || fail "legacy NO fallback reqs: $(cat "$TMP/http_reqs")"
 
-# 7. Bridge offline (mock server stopped)
+# 7. Native ioniqappd --http-get client (ERIS / clean-USB installs with no wget, curl, or sinon-busybox, #121)
+CC_BIN=$(command -v cc 2>/dev/null || command -v gcc 2>/dev/null || echo "")
+if [ -n "$CC_BIN" ]; then
+    "$CC_BIN" -O2 -Wall -Wextra "$ROOT/backend/ioniqappd.c" -o "$TMP/host_ioniqappd" || fail "compile host ioniqappd"
+
+    # Direct --http-get checks: 200 -> rc 0 + body, 404 -> rc 44, non-loopback -> rc 1
+    echo ok > "$TMP/http_mode"
+    BODY=$("$TMP/host_ioniqappd" --http-get "http://127.0.0.1:$HTTP_PORT/switch-next") || fail "ioniqappd --http-get 200 failed"
+    [ "$BODY" = "$(printf "OK\tAA:BB:CC:DD:EE:02\tJane's iPhone")" ] || fail "ioniqappd --http-get body: $BODY"
+
+    echo 404 > "$TMP/http_mode"
+    RC404=0
+    "$TMP/host_ioniqappd" --http-get "http://127.0.0.1:$HTTP_PORT/switch-next" >/dev/null || RC404=$?
+    [ "$RC404" = "44" ] || fail "ioniqappd --http-get 404 expected rc 44, got $RC404"
+
+    RCEXT=0
+    "$TMP/host_ioniqappd" --http-get "http://1.2.3.4:80/" >/dev/null 2>&1 || RCEXT=$?
+    [ "$RCEXT" = "1" ] || fail "ioniqappd --http-get non-loopback expected rc 1, got $RCEXT"
+
+    # Wrap host_ioniqappd so we prove ioniq-starkey.sh routes through --http-get (and not host wget/curl)
+    cat > "$TMP/wrap_ioniqappd" <<EOF2
+#!/bin/sh
+echo "APPD \$*" >> "$TMP/appd_calls"
+exec "$TMP/host_ioniqappd" "\$@"
+EOF2
+    chmod 755 "$TMP/wrap_ioniqappd"
+
+    echo ok > "$TMP/http_mode"; : > "$TMP/popups"; : > "$TMP/appd_calls"; rm -f "$TMP/iap2/cpaac.requi"
+    IONIQ_WGET="" IONIQ_HTTP_BIN="$TMP/wrap_ioniqappd" sk simulate panel
+    wait_popup "carplay_next ioniqappd OK"
+    [ "$(cat "$TMP/popups")" = "Switch Phone|Switching to Jane's iPhone..." ] || fail "ioniqappd OK popup: $(cat "$TMP/popups")"
+    grep -q "^APPD --http-get http://127.0.0.1:$HTTP_PORT/switch-next$" "$TMP/appd_calls" || fail "ioniqappd was not called for OK"
+
+    echo 'AA:BB:CC:DD:EE:01' > "$IONIQ_LAST_SWITCH_MAC"
+    echo 404 > "$TMP/http_mode"; : > "$TMP/popups"; : > "$TMP/appd_calls"; rm -f "$TMP/iap2/cpaac.requi"
+    IONIQ_WGET="" IONIQ_HTTP_BIN="$TMP/wrap_ioniqappd" sk simulate media
+    wait_popup "carplay_next ioniqappd 404 fallback"
+    [ "$(cat "$TMP/popups")" = "Switch Phone|Switching to AA:BB:CC:DD:EE:02..." ] || fail "ioniqappd 404 popup: $(cat "$TMP/popups")"
+    grep -q "^APPD --http-get http://127.0.0.1:$HTTP_PORT/switch?addr=AA%3ABB%3ACC%3ADD%3AEE%3A02$" "$TMP/appd_calls" || fail "ioniqappd was not called for 404 fallback"
+
+    # Also verify ioniqapp-ctl.sh loopback_http_get works through ioniqappd --http-get
+    echo ok > "$TMP/http_mode"; : > "$TMP/appd_calls"
+    sed '/^case "\$ACTION" in$/,$d' "$ROOT/backend/ioniqapp-ctl.sh" > "$BASE/bin/ctl_funcs.sh"
+    CTL_BODY=$(IONIQAPP_BASE="$BASE" IONIQAPP_RUNDIR="$TMP/run" IONIQ_HTTP_BIN="$TMP/wrap_ioniqappd" \
+        sh -c '. "$0"; loopback_http_get "http://127.0.0.1:'"$HTTP_PORT"'/switch-next" 3' "$BASE/bin/ctl_funcs.sh") || fail "ctl loopback_http_get failed"
+    [ "$CTL_BODY" = "$(printf "OK\tAA:BB:CC:DD:EE:02\tJane's iPhone")" ] || fail "ctl loopback_http_get body: $CTL_BODY"
+    grep -q "^APPD --http-get http://127.0.0.1:$HTTP_PORT/switch-next$" "$TMP/appd_calls" || fail "ctl did not use ioniqappd --http-get"
+fi
+
+# 8. Bridge offline (mock server stopped)
 kill "$HTTP_PID" 2>/dev/null || true
 wait "$HTTP_PID" 2>/dev/null || true
 HTTP_PID=""
+if [ -x "$TMP/host_ioniqappd" ]; then
+    RCOFF=0
+    "$TMP/host_ioniqappd" --http-get "http://127.0.0.1:$HTTP_PORT/switch-next" >/dev/null || RCOFF=$?
+    [ "$RCOFF" = "1" ] || fail "ioniqappd --http-get closed port expected rc 1, got $RCOFF"
+fi
 : > "$TMP/popups"; rm -f "$TMP/iap2/cpaac.requi"
 sk simulate panel
 wait_popup "carplay_next offline"

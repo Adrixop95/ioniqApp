@@ -900,7 +900,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
     return replace_last_brace(src, loader_block, 0, "QHMI_HomeScreenMain_Advanced.qml");
 }
 
-/* ---- 3. Screen_AppStandbyClock_Confirm_Profile.qml (fastconfirm v11) ------- */
+/* ---- 3. Screen_AppStandbyClock_Confirm_Profile.qml (fastconfirm v12) ------- */
 static char *patch_confirm_profile(char *src) {
     if (!src) return NULL;
     const char *req[3] = {
@@ -916,13 +916,13 @@ static char *patch_confirm_profile(char *src) {
         }
     }
 
-    static const char *fc_v11_block =
+    static const char *fc_v12_block =
         "    id: root\n"
         "    visible: true\n"
-        "    // MOD ioniqFastConfirmV11: hides both preloaded (isComingAppID 0) and active (isComingAppID 10)\n"
+        "    // MOD ioniqFastConfirmV12: hides both preloaded (isComingAppID 0) and active (isComingAppID 10)\n"
         "    // frames under idStandbyBackground (z=1000, root.enabled=false), draws a zero-animation 5%-stepped\n"
-        "    // boot progress bar fed from /tmp/om_bootstat, fires single-press Confirm when enableBtn is ready,\n"
-        "    // and reveals stock UI on manual profile change, call, popup, driving lockout, or timeout.\n"
+        "    // boot progress bar fed from /tmp/om_bootstat, waits for Home's 3rd paint (home3) before pressing\n"
+        "    // Confirm (bounded fail-safe), and reveals stock UI on manual profile change, call, popup, or timeout.\n"
         "    property bool omAgree: AppStandbyClockModel.isComingAppID === 10\n"
         "    property bool omEarly: AppStandbyClockModel.isComingAppID === 0\n"
         "    property bool omFront: AppStandbyClockModel.appIDFromAppMainFront === 10\n"
@@ -930,9 +930,11 @@ static char *patch_confirm_profile(char *src) {
         "    property int omPresses: 0\n"
         "    property int omTicks: 0\n"
         "    property int omWait: 0\n"
+        "    property int omHomeWait: 0\n"
         "    property bool omGone: false\n"
         "    property bool omShow: false\n"
         "    property string omSaid: \"\"\n"
+        "    onOmAgreeChanged: { if (omAgree) omLoad.ask() }\n"
         "    onOmFrontChanged: { if (omFront && omGone) omShow = true }\n"
         "    Binding { target: idStandbyBackground; property: \"z\"; value: root.omHide ? 1000 : 0 }\n"
         "    enabled: !omHide\n"
@@ -943,7 +945,8 @@ static char *patch_confirm_profile(char *src) {
         "        property int pct: 0\n"
         "        property int ticks: 0\n"
         "        property bool asked: false\n"
-        "        property real part: root.omAgree ? 1.0 : Math.floor((pct > 0 ? pct : Math.min(90, 28 + ticks * 2.5)) / 5) * 0.05\n"
+        "        property bool homeReady: up.indexOf(\" home3 \") >= 0\n"
+        "        property real part: (root.omAgree && (homeReady || !asked || up.length === 0)) ? 1.0 : Math.floor((pct > 0 ? pct : Math.min(90, 28 + ticks * 2.5)) / 5) * 0.05\n"
         "        function ask() {\n"
         "            var x = new XMLHttpRequest()\n"
         "            x.onreadystatechange = function() {\n"
@@ -954,7 +957,7 @@ static char *patch_confirm_profile(char *src) {
         "            }\n"
         "            try { x.open(\"GET\", \"file:///tmp/om_bootstat\"); x.send() } catch (e) {}\n"
         "        }\n"
-        "        Timer { interval: 1000; repeat: true; running: omLoad.visible && root.omEarly; onTriggered: { omLoad.ticks = omLoad.ticks + 1; omLoad.ask() } }\n"
+        "        Timer { interval: 1000; repeat: true; running: omLoad.visible && (root.omEarly || (root.omAgree && root.omPresses === 0 && !omLoad.homeReady)); onTriggered: { if (root.omEarly) omLoad.ticks = omLoad.ticks + 1; omLoad.ask() } }\n"
         "        Component.onCompleted: ask()\n"
         "        Row {\n"
         "            anchors.horizontalCenter: parent.horizontalCenter; y: 240; spacing: 64\n"
@@ -974,14 +977,14 @@ static char *patch_confirm_profile(char *src) {
         "        }\n"
         "        Text {\n"
         "            anchors.horizontalCenter: parent.horizontalCenter; y: 353\n"
-        "            text: root.omAgree ? \"Ready\" : \"Starting up\"; font.pixelSize: 28; font.family: txtDriveSafely.font.family; color: txtDriveSafely.color; opacity: 0.6\n"
+        "            text: (root.omAgree && (omLoad.homeReady || !omLoad.asked || omLoad.up.length === 0)) ? \"Ready\" : \"Starting up\"; font.pixelSize: 28; font.family: txtDriveSafely.font.family; color: txtDriveSafely.color; opacity: 0.6\n"
         "        }\n"
         "    }\n"
         "    Timer {\n"
         "        interval: 5000; repeat: true; running: root.omEarly && !root.omShow\n"
         "        onTriggered: {\n"
         "            root.omWait = root.omWait + 1\n"
-        "            if (root.omWait === 1) console.log(\"[3] [IONIQAPP] fastconfirm v11 hidden before agree request\")\n"
+        "            if (root.omWait === 1) console.log(\"[3] [IONIQAPP] fastconfirm v12 hidden before agree request\")\n"
         "            if (root.omWait >= 24) { console.log(\"[3] [IONIQAPP] fastconfirm no agree request in 2 min - shown\"); root.omShow = true }\n"
         "        }\n"
         "    }\n"
@@ -1011,6 +1014,21 @@ static char *patch_confirm_profile(char *src) {
         "                root.omShow = true\n"
         "                return\n"
         "            }\n"
+        "            if (!omLoad.homeReady) {\n"
+        "                if (omLoad.asked && omLoad.up.length > 0) {\n"
+        "                    if (root.omHomeWait < 30) {\n"
+        "                        root.omHomeWait = root.omHomeWait + 1\n"
+        "                        root.omTicks = 0\n"
+        "                        if (root.omHomeWait === 1) console.log(\"[3] [IONIQAPP] fastconfirm waiting for Home 3rd paint\")\n"
+        "                        return\n"
+        "                    }\n"
+        "                    console.log(\"[3] [IONIQAPP] fastconfirm Home paint wait cap (18s) - pressing\")\n"
+        "                } else if (root.omHomeWait < 3) {\n"
+        "                    root.omHomeWait = root.omHomeWait + 1\n"
+        "                    omLoad.ask()\n"
+        "                    return\n"
+        "                }\n"
+        "            }\n"
         "            root.omPresses = 1; root.omTicks = 0\n"
         "            console.log(\"[3] [IONIQAPP] fastconfirm single press 1\")\n"
         "            root.isPressedConfirm = true\n"
@@ -1021,12 +1039,12 @@ static char *patch_confirm_profile(char *src) {
         "        target: AppStandbyClockModel\n"
         "        onAccStatusChanged: {\n"
         "            if (!AppStandbyClockModel.accStatus) {\n"
-        "                root.omPresses = 0; root.omTicks = 0; root.omWait = 0; root.omGone = false; root.omShow = false; root.isPressedConfirm = false\n"
+        "                root.omPresses = 0; root.omTicks = 0; root.omWait = 0; root.omHomeWait = 0; root.omGone = false; root.omShow = false; root.isPressedConfirm = false\n"
         "            }\n"
         "        }\n"
         "        onIsPowerOffChanged: {\n"
         "            if (AppStandbyClockModel.isPowerOff) {\n"
-        "                root.omPresses = 0; root.omTicks = 0; root.omWait = 0; root.omGone = false; root.omShow = false; root.isPressedConfirm = false\n"
+        "                root.omPresses = 0; root.omTicks = 0; root.omWait = 0; root.omHomeWait = 0; root.omGone = false; root.omShow = false; root.isPressedConfirm = false\n"
         "            }\n"
         "        }\n"
         "    }\n";
@@ -1034,7 +1052,7 @@ static char *patch_confirm_profile(char *src) {
     return replace_exact(
         src,
         "    id: root\n    visible: true\n",
-        fc_v11_block,
+        fc_v12_block,
         1,
         "Confirm_Profile.root_visible"
     );
@@ -1871,7 +1889,7 @@ int main(int argc, char **argv) {
 
     char meta[1024];
     int mlen = snprintf(meta, sizeof(meta),
-                        "QMLPATCH_VER=8\n"
+                        "QMLPATCH_VER=9\n"
                         "STOCK_MENU_SHA=%s\n"
                         "STOCK_HOME_SHA=%s\n",
                         menu_sha, home_sha);

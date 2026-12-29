@@ -34,6 +34,7 @@ ALT_HOMEUP=/run/om_homeup
 MON="$RUNDIR/fastboot.mon"
 PIDF="$RUNDIR/fastboot.pid"
 STAT_PIDF="$RUNDIR/bootstat.pid"
+BOOTSTAT_FILE=${IONIQAPP_BOOTSTAT_FILE:-/tmp/om_bootstat}
 
 HOME_APP=AppHomeScreen
 HOMEPRIO=-5
@@ -338,30 +339,39 @@ run_bootstat_loop() {
             done
         fi
         [ -f "$HELD" ] && _s="$_s nonav"
+        home_painted_3 && _s="$_s home3"
         _pc=$(( _now * 100 / _eta ))
         [ "$_pc" -gt 95 ] && _pc=95
         [ "$_pc" -lt 5 ] && _pc=5
-        printf 'pct=%d up=%s \n' "$_pc" "$_s" > /tmp/.om_bootstat.new 2>/dev/null && \
-            chmod 644 /tmp/.om_bootstat.new 2>/dev/null && \
-            { chsmack -a '*' /tmp/.om_bootstat.new 2>/dev/null || chsmack -a '_' /tmp/.om_bootstat.new 2>/dev/null || true; } && \
-            mv -f /tmp/.om_bootstat.new /tmp/om_bootstat 2>/dev/null || true
+        printf 'pct=%d up=%s \n' "$_pc" "$_s" > "${BOOTSTAT_FILE}.new" 2>/dev/null && \
+            chmod 644 "${BOOTSTAT_FILE}.new" 2>/dev/null && \
+            { chsmack -a '*' "${BOOTSTAT_FILE}.new" 2>/dev/null || chsmack -a '_' "${BOOTSTAT_FILE}.new" 2>/dev/null || true; } && \
+            mv -f "${BOOTSTAT_FILE}.new" "$BOOTSTAT_FILE" 2>/dev/null || true
 
         if home_painted_3 && [ "$_now" -ge 15 ]; then
             if [ "$_now" -ge 18 ] && [ "$_now" -le 85 ]; then
                 printf '%d\n' "$_now" > "$ETA_FILE" 2>/dev/null || true
                 chsmack -a '_' "$ETA_FILE" 2>/dev/null || true
             fi
-            # Keep feeding for a few more seconds until transition completes
+            case " $_s " in *" home3 "*) ;; *) _s="$_s home3" ;; esac
+            # Publish home3 immediately so Auto-Confirm can press without waiting another second,
+            # then keep feeding for a few more seconds until transition completes.
+            _s2="$_s"
+            [ ! -f "$HELD" ] && _s2=$(printf '%s' "$_s" | sed 's/ nonav//g')
+            printf 'pct=95 up=%s \n' "$_s2" > "${BOOTSTAT_FILE}.new" 2>/dev/null && \
+                chmod 644 "${BOOTSTAT_FILE}.new" 2>/dev/null && \
+                { chsmack -a '*' "${BOOTSTAT_FILE}.new" 2>/dev/null || true; } && \
+                mv -f "${BOOTSTAT_FILE}.new" "$BOOTSTAT_FILE" 2>/dev/null || true
             _tail=0
             while [ "$_tail" -lt 8 ]; do
                 sleep 1
                 _tail=$((_tail + 1))
                 _s2="$_s"
                 [ ! -f "$HELD" ] && _s2=$(printf '%s' "$_s" | sed 's/ nonav//g')
-                printf 'pct=95 up=%s \n' "$_s2" > /tmp/.om_bootstat.new 2>/dev/null && \
-                    chmod 644 /tmp/.om_bootstat.new 2>/dev/null && \
-                    { chsmack -a '*' /tmp/.om_bootstat.new 2>/dev/null || true; } && \
-                    mv -f /tmp/.om_bootstat.new /tmp/om_bootstat 2>/dev/null || true
+                printf 'pct=95 up=%s \n' "$_s2" > "${BOOTSTAT_FILE}.new" 2>/dev/null && \
+                    chmod 644 "${BOOTSTAT_FILE}.new" 2>/dev/null && \
+                    { chsmack -a '*' "${BOOTSTAT_FILE}.new" 2>/dev/null || true; } && \
+                    mv -f "${BOOTSTAT_FILE}.new" "$BOOTSTAT_FILE" 2>/dev/null || true
             done
             break
         fi
@@ -404,7 +414,7 @@ run_late() {
     _restored_later=0
     _told_navi=0
     _pre_at=""
-    _cap=35
+    _cap=60
 
     while :; do
         _now=$(upn)
@@ -460,11 +470,18 @@ run_late() {
                 log_fb "AppNavi already running - releasing fast-boot hold"
                 break
             fi
-            if home_painted_3 || [ "$_now" -ge "$_cap" ]; then
+            _h3=0
+            home_painted_3 && _h3=1
+            if [ "$_h3" = "1" ] || [ "$_now" -ge "$_cap" ]; then
                 restore_home_prio
                 _restored_home=1
                 restore_later_prios
                 _restored_later=1
+                if [ "$_h3" = "1" ]; then
+                    _why="Home painted 3x (up=${_now}s)"
+                else
+                    _why="Home paint cap (${_cap}s) reached (up=${_now}s)"
+                fi
                 if session_bus; then
                     # Only AppNavi is announced: it is the app Fast Boot hides, so AppLauncher would
                     # otherwise wait for it. The $LATER apps are running and send their own
@@ -473,9 +490,9 @@ run_late() {
                     # 260128 EV6 (AppNavi itself was never killed), until it gave up on
                     # AppProjection - no CarPlay/Android Auto that boot.
                     _lr=$(launcher_call /Inform com.lge.avn.applauncher.inform.launched int32:30 string:AppNavi)
-                    log_fb "Home ready (up=${_now}s) -> restored $HOME_APP & background priorities & signaled AppNavi launched ($_lr)"
+                    log_fb "$_why -> restored $HOME_APP & background priorities & signaled AppNavi launched ($_lr)"
                 else
-                    log_fb "Home ready (up=${_now}s) -> restored $HOME_APP & background priorities (session bus not ready)"
+                    log_fb "$_why -> restored $HOME_APP & background priorities (session bus not ready)"
                 fi
                 _told_navi=1
             fi
@@ -496,12 +513,12 @@ run_late() {
                 sleep 2
                 break
             fi
-            if [ -n "$_pre_at" ] && [ $((_now - _pre_at)) -ge 3 ]; then
-                log_fb "3s elapsed since preloadcomplete -> releasing AppNavi"
+            if home_painted_3 && [ -n "$_pre_at" ] && [ $((_now - _pre_at)) -ge 3 ]; then
+                log_fb "3s elapsed since preloadcomplete (Home painted 3x) -> releasing AppNavi"
                 break
             fi
-            if [ "$_now" -ge 68 ]; then
-                log_fb "68s uptime cap reached -> releasing AppNavi"
+            if [ "$_now" -ge 75 ]; then
+                log_fb "75s uptime cap reached -> releasing AppNavi"
                 break
             fi
         fi

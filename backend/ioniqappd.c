@@ -25,6 +25,7 @@
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -1219,7 +1220,137 @@ static void handle_client(int cfd) {
     free(resp);
 }
 
+/*
+ * Minimal loopback-only HTTP/1.0 GET client (`ioniqappd --http-get http://127.0.0.1:PORT/path`).
+ * Stock Gen5W_L firmware ships no wget, curl, or nc, and clean USB / ERIS installs do not bundle
+ * sinon-busybox; routing :7099 bridge calls through ioniqappd guarantees zero external dependencies.
+ * Writes the response body to stdout and exits 0 on 2xx, 44 on HTTP 404, 1 on any other error.
+ */
+static int run_http_get(const char *url) {
+    if (!url) return 1;
+    const char *p = url;
+    if (strncmp(p, "http://", 7) != 0) return 1;
+    p += 7;
+
+    if (strncmp(p, "127.0.0.1:", 10) == 0) {
+        p += 10;
+    } else if (strncmp(p, "localhost:", 10) == 0) {
+        p += 10;
+    } else {
+        return 1;
+    }
+
+    char *endp = NULL;
+    long port_l = strtol(p, &endp, 10);
+    if (endp == p || port_l < 1 || port_l > 65535) return 1;
+    int port = (int)port_l;
+
+    const char *path = "/";
+    if (*endp == '/') {
+        path = endp;
+    } else if (*endp != '\0') {
+        return 1;
+    }
+    size_t path_len = strlen(path);
+    if (path_len == 0 || path_len > 2048) return 1;
+    for (size_t i = 0; i < path_len; i++) {
+        unsigned char c = (unsigned char)path[i];
+        if (c <= 0x20 || c == 0x7f) return 1;
+    }
+
+    signal(SIGPIPE, SIG_IGN);
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return 1;
+
+    struct timeval tv;
+    tv.tv_sec = 3;
+    tv.tv_usec = 0;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons((uint16_t)port);
+    addr.sin_addr.s_addr = htonl(0x7f000001u);
+
+    if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        close(fd);
+        return 1;
+    }
+
+    char req[2304];
+    int req_len = snprintf(req, sizeof(req),
+                           "GET %s HTTP/1.0\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n\r\n",
+                           path, port);
+    if (req_len <= 0 || req_len >= (int)sizeof(req)) {
+        close(fd);
+        return 1;
+    }
+
+    size_t off = 0;
+    while (off < (size_t)req_len) {
+        ssize_t w = write(fd, req + off, (size_t)req_len - off);
+        if (w < 0) {
+            if (errno == EINTR) continue;
+            close(fd);
+            return 1;
+        }
+        off += (size_t)w;
+    }
+
+    char buf[65536];
+    size_t total = 0;
+    while (total < sizeof(buf) - 1) {
+        ssize_t r = read(fd, buf + total, sizeof(buf) - 1 - total);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            close(fd);
+            return 1;
+        }
+        if (r == 0) break;
+        total += (size_t)r;
+    }
+    close(fd);
+    buf[total] = '\0';
+
+    if (total < 12 || strncmp(buf, "HTTP/1.", 7) != 0) return 1;
+    const char *sp = strchr(buf, ' ');
+    if (!sp) return 1;
+    while (*sp == ' ') sp++;
+    int status = atoi(sp);
+
+    const char *body = NULL;
+    size_t body_len = 0;
+    const char *sep = strstr(buf, "\r\n\r\n");
+    if (sep) {
+        body = sep + 4;
+    } else {
+        sep = strstr(buf, "\n\n");
+        if (sep) body = sep + 2;
+    }
+    if (body && body <= buf + total) {
+        body_len = (size_t)((buf + total) - body);
+        size_t boff = 0;
+        while (boff < body_len) {
+            ssize_t w = write(STDOUT_FILENO, body + boff, body_len - boff);
+            if (w < 0) {
+                if (errno == EINTR) continue;
+                break;
+            }
+            boff += (size_t)w;
+        }
+    }
+
+    if (status >= 200 && status < 300) return 0;
+    if (status == 404) return 44;
+    return 1;
+}
+
 int main(int argc, char **argv) {
+    if (argc >= 3 && strcmp(argv[1], "--http-get") == 0) {
+        return run_http_get(argv[2]);
+    }
     int port = DEFAULT_PORT;
     const char *env_port = getenv("IONIQAPP_PORT");
     if (env_port && *env_port) port = atoi(env_port);

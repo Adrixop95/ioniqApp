@@ -330,10 +330,30 @@ http_fetch() {
     _http_body=""
     _http_rc=1
     _ef="$RUNDIR/sk_http.$$.err"
-    _wg=""
     if [ -n "${IONIQ_WGET:-}" ]; then
-        _wg="$IONIQ_WGET"
-    elif [ -x "$BASE/bin/busybox" ]; then
+        _rc=0
+        _http_body=$($IONIQ_WGET -O- -T 3 "$_url" 2>"$_ef") || _rc=$?
+        if [ "$_rc" = "0" ]; then
+            _http_rc=0
+        elif grep -q '404' "$_ef" 2>/dev/null; then
+            _http_rc=404
+        fi
+        rm -f "$_ef" 2>/dev/null || true
+        return 0
+    fi
+    _appd="${IONIQ_HTTP_BIN:-$(helper_bin ioniqappd)}"
+    if [ -n "$_appd" ] && [ -x "$_appd" ]; then
+        _rc=0
+        _http_body=$("$_appd" --http-get "$_url" 2>/dev/null) || _rc=$?
+        case "$_rc" in
+            0)  _http_rc=0 ;;
+            44) _http_rc=404 ;;
+            *)  _http_rc=1 ;;
+        esac
+        return 0
+    fi
+    _wg=""
+    if [ -x "$BASE/bin/busybox" ]; then
         _wg="$BASE/bin/busybox wget"
     elif command -v wget >/dev/null 2>&1; then
         _wg="wget"
