@@ -947,5 +947,7 @@ var strings = {
     "Leaves factory Lane Safety behavior enabled on startup.": "Mantiene il comportamento di fabbrica della sicurezza corsia all'avvio.",
     "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Imposta Solo avviso (LDW) sulle auto con sicurezza corsia multi-opzione, oppure Off sulle auto GSR2 a 2 stati.",
     "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Disattiva la sicurezza corsia una volta per accensione tramite l'impostazione nativa AppSetup.",
-    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Si applica solo a veicolo fermo (saltato in marcia per evitare popup GSR2). Riavvia lo schermo una volta dopo la prima attivazione per caricare il bridge AppSetup."
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Si applica solo a veicolo fermo (saltato in marcia per evitare popup GSR2). Riavvia lo schermo una volta dopo la prima attivazione per caricare il bridge AppSetup.",
+    "Switch Phone": "Cambia telefono",
+    "Cycles wireless CarPlay / Android Auto to the next paired phone": "Passa CarPlay / Android Auto wireless al telefono abbinato successivo"
 };

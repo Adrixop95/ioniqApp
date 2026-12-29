@@ -947,5 +947,7 @@ var strings = {
     "Leaves factory Lane Safety behavior enabled on startup.": "Açılışta fabrika Şerit Güvenliği davranışını korur.",
     "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Çok seçenekli araçlarda Şeritten Ayrılma Uyarısına (LDW), 2 durumlu GSR2 araçlarda Kapalı konumuna geçirir.",
     "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Ana ünitenin yerel AppSetup ayarı üzerinden her kontak açılışında Şerit Güvenliğini bir kez kapatır.",
-    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Yalnızca park halindeyken uygulanır (GSR2 uyarı pencerelerini önlemek için sürüşte atlanır). İlk etkinleştirmeden sonra yerel AppSetup köprüsünün yüklenmesi için ekranı bir kez yeniden başlatın."
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Yalnızca park halindeyken uygulanır (GSR2 uyarı pencerelerini önlemek için sürüşte atlanır). İlk etkinleştirmeden sonra yerel AppSetup köprüsünün yüklenmesi için ekranı bir kez yeniden başlatın.",
+    "Switch Phone": "Telefon değiştir",
+    "Cycles wireless CarPlay / Android Auto to the next paired phone": "Kablosuz CarPlay / Android Auto bağlantısını sonraki eşli telefona geçirir"
 };

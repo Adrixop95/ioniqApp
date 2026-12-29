@@ -947,5 +947,7 @@ var strings = {
     "Leaves factory Lane Safety behavior enabled on startup.": "Pozostawia fabryczne działanie asystenta pasa po uruchomieniu.",
     "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Przełącza na ostrzeganie o opuszczeniu pasa (LDW) w autach z wieloma opcjami lub na Wył. w modelach GSR2 z dwoma stanami.",
     "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Wyłącza asystenta pasa raz po każdym uruchomieniu przez natywne ustawienie AppSetup.",
-    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Działa tylko na postoju (pomijane podczas jazdy, aby uniknąć komunikatów GSR2). Po pierwszym włączeniu uruchom ponownie ekran raz, aby załadować mostek AppSetup."
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Działa tylko na postoju (pomijane podczas jazdy, aby uniknąć komunikatów GSR2). Po pierwszym włączeniu uruchom ponownie ekran raz, aby załadować mostek AppSetup.",
+    "Switch Phone": "Zmień telefon",
+    "Cycles wireless CarPlay / Android Auto to the next paired phone": "Przełącza bezprzewodowe CarPlay / Android Auto na kolejny sparowany telefon"
 };

@@ -947,5 +947,7 @@ var strings = {
     "Leaves factory Lane Safety behavior enabled on startup.": "Belässt das werkseitige Verhalten des Spurhalteassistenten beim Start.",
     "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Wechselt bei Fahrzeugen mit mehreren Optionen auf Spurverlassenswarnung (LDW) oder bei GSR2-Fahrzeugen mit 2 Stufen auf Aus.",
     "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Schaltet den Spurhalteassistenten einmal pro Zündstart über die native AppSetup-Einstellung aus.",
-    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Wird nur im Stand angewendet (während der Fahrt übersprungen, um GSR2-Warnmeldungen zu vermeiden). Bildschirm nach dem ersten Aktivieren einmal neu starten."
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Wird nur im Stand angewendet (während der Fahrt übersprungen, um GSR2-Warnmeldungen zu vermeiden). Bildschirm nach dem ersten Aktivieren einmal neu starten.",
+    "Switch Phone": "Handy wechseln",
+    "Cycles wireless CarPlay / Android Auto to the next paired phone": "Wechselt kabelloses CarPlay / Android Auto zum nächsten gekoppelten Telefon"
 };

@@ -175,6 +175,7 @@ You can customize **6 physical buttons** independently — leaving any button on
   - **`CarPlay Maps`** — opens your default CarPlay navigation app (Apple Maps, Google Maps, or Waze)
   - **`Apple Music`** — opens Apple Music in CarPlay
   - **`CarPlay Now Playing`** — opens whichever audio app (Spotify, Apple Music, Podcasts, etc.) is currently playing
+  - **`Switch Phone`** - cycles wireless CarPlay / Android Auto to the next paired phone with a native on-screen toast notification (uses `iap2bt` `/switch-next` with automatic `vbtd` fallback on older `addioCable` versions)
   - **`Climate`** — opens the car's native Front Climate Control screen
   - **`Pre-cond.`** *(EVs)* — starts/stops manual battery preconditioning with an on-screen pop-up
   - **`SLI / ISLA`** — mutes EU speed-limit warning beeps on demand

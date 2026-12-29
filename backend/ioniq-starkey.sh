@@ -20,6 +20,7 @@
 #   carplay_maps       -> writes "maps:\n" to /run/iap2bt/cpaac.requi + brings CarPlay front if needed
 #   carplay_music      -> writes "music:\n" to /run/iap2bt/cpaac.requi (Apple Music) + brings CarPlay front if needed
 #   carplay_nowplaying -> writes "nowplaying:\n" to /run/iap2bt/cpaac.requi + brings CarPlay front if needed
+#   carplay_next       -> cycles to the next paired phone via iap2bt 127.0.0.1:7099/switch-next (with vbtd + /switch?addr= fallback)
 #   climate            -> switches foreground to native Climate screen (APP_CLIMATE = 13 / 0x0d, reason = 801 / 0x321)
 #   precond            -> toggles manual battery pre-conditioning + native Hyundai system pop-up
 #   sli                -> sends Speed Limit Info (ISLA mute / SLI) command + native Hyundai pop-up
@@ -27,7 +28,7 @@
 #   off                -> stock Hyundai behavior only
 # With "toggle on", a second press of carplay / control / climate returns to Home (or previous CarPlay/AA screen from Climate).
 # Usage:
-#   ioniq-starkey.sh {control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script|off|state|wheel_state|map_state|nav_state|media_state|mode_state|watcher_state|watch|restart|simulate [panel|wheel|map|nav|media|mode]}
+#   ioniq-starkey.sh {control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off|state|wheel_state|map_state|nav_state|media_state|mode_state|watcher_state|watch|restart|simulate [panel|wheel|map|nav|media|mode]}
 #   ioniq-starkey.sh {wheel|map|nav|media|mode} <mode>
 #   ioniq-starkey.sh {toggle|swrc_swap} {on|off|state}
 set -u
@@ -60,6 +61,8 @@ KFLAG="$BASE/modekey_mode"
 TFLAG="$BASE/star_toggle"
 SWAPFLAG="$BASE/swrc_swap"
 IAP2_RUN="${IONIQAPP_IAP2_RUN:-/run/iap2bt}"
+IAP2_SWITCH_URL="${IONIQ_IAP2_URL:-http://127.0.0.1:7099}"
+LAST_SWITCH_MAC_FILE="${IONIQ_LAST_SWITCH_MAC:-/tmp/ioniqapp_last_switch_mac}"
 HWKEY_FIFO="$IAP2_RUN/hwkey.fifo"
 REQU_FILE="$IAP2_RUN/cpaac.requi"
 CLIMATE_APP_ID=13
@@ -78,12 +81,13 @@ log_sk() {
 is_running() {
     [ -f "$PGF" ] || return 1
     _p=$(cat "$PGF" 2>/dev/null || echo "")
-    [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null && grep -q 'ioniq-starkey' "/proc/$_p/cmdline" 2>/dev/null
+    case "$_p" in ''|*[!0-9]*) return 1 ;; esac
+    kill -0 "$_p" 2>/dev/null && [ -r "/proc/$_p/cmdline" ] && tr '\0' ' ' < "/proc/$_p/cmdline" 2>/dev/null | grep -q 'ioniq-starkey'
 }
 
 valid_mode() {
     case "$1" in
-        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script|off) return 0 ;;
+        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -319,6 +323,179 @@ open_carplay_subpage() {
     fi
 }
 
+# Non-blocking loopback HTTP GET for iap2bt (127.0.0.1:7099).
+# Sets $_http_body and $_http_rc (0 on 2xx, 404 on HTTP 404, 1 otherwise).
+http_fetch() {
+    _url=$1
+    _http_body=""
+    _http_rc=1
+    _ef="$RUNDIR/sk_http.$$.err"
+    _wg=""
+    if [ -n "${IONIQ_WGET:-}" ]; then
+        _wg="$IONIQ_WGET"
+    elif [ -x "$BASE/bin/busybox" ]; then
+        _wg="$BASE/bin/busybox wget"
+    elif command -v wget >/dev/null 2>&1; then
+        _wg="wget"
+    fi
+    if [ -n "$_wg" ]; then
+        _rc=0
+        _http_body=$($_wg -O- -T 3 "$_url" 2>"$_ef") || _rc=$?
+        if [ "$_rc" = "0" ]; then
+            _http_rc=0
+        elif grep -q '404' "$_ef" 2>/dev/null; then
+            _http_rc=404
+        fi
+        rm -f "$_ef" 2>/dev/null || true
+        return 0
+    fi
+    if command -v curl >/dev/null 2>&1; then
+        _out=$(curl -sS --max-time 3 -w '\n__HTTP_CODE__%{http_code}' "$_url" 2>/dev/null || echo "")
+        _code=${_out##*__HTTP_CODE__}
+        if [ "$_code" != "$_out" ]; then
+            _http_body=${_out%__HTTP_CODE__*}
+            _http_body=$(printf '%s' "$_http_body" | sed '$s/\r$//')
+            case "$_code" in
+                200|204) _http_rc=0 ;;
+                404)     _http_rc=404 ;;
+                *)       _http_rc=1 ;;
+            esac
+        fi
+    fi
+    return 0
+}
+
+notify_switch_phone() {
+    _body=$1
+    _pop=$(helper_bin ioniq-popup.sh)
+    _title=$(msg switch_phone_title)
+    if [ -x "$_pop" ] || [ -f "$_pop" ]; then
+        /bin/sh "$_pop" "$_title" "$_body" 3500 >/dev/null 2>&1 || true
+    fi
+    if [ -p "$IAP2_RUN/vs.notice" ]; then
+        ( exec 3<>"$IAP2_RUN/vs.notice" && printf 'phone.arrow.up.right|%s|%s\n' "$_title" "$_body" >&3 ) 2>/dev/null || true
+    fi
+}
+
+# Fallback paired BT device enumeration via vbtd CommonAPI names on session bus (sorted uppercase MACs).
+list_paired_macs_vbtd() {
+    command -v "$DBUS_SEND" >/dev/null 2>&1 || return 0
+    session_bus || return 0
+    "$DBUS_SEND" --session --print-reply --reply-timeout=1500 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.ListNames 2>/dev/null | \
+        sed -n 's/.*dev_\([0-9A-Fa-f][0-9A-Fa-f]_[0-9A-Fa-f][0-9A-Fa-f]_[0-9A-Fa-f][0-9A-Fa-f]_[0-9A-Fa-f][0-9A-Fa-f]_[0-9A-Fa-f][0-9A-Fa-f]_[0-9A-Fa-f][0-9A-Fa-f]\).*/\1/p' | \
+        tr '_a-f' ':A-F' | LC_ALL=C sort -u
+}
+
+save_last_switch_mac() {
+    [ -n "${1:-}" ] || return 0
+    printf '%s\n' "$1" > "$LAST_SWITCH_MAC_FILE.tmp" 2>/dev/null && \
+        mv -f "$LAST_SWITCH_MAC_FILE.tmp" "$LAST_SWITCH_MAC_FILE" 2>/dev/null || true
+}
+
+# Cycle to the next paired phone via iap2bt 127.0.0.1:7099/switch-next (with vbtd + /switch?addr= fallback).
+switch_next_phone() {
+    _which=$1
+    (
+        http_fetch "$IAP2_SWITCH_URL/switch-next"
+        _line=$(printf '%s\n' "$_http_body" | head -n 1 | tr -d '\r')
+        _tab=$(printf '\t')
+
+        if [ "$_http_rc" = "0" ]; then
+            case "$_line" in
+                OK|"OK$_tab"*)
+                    _rest=${_line#OK}
+                    _rest=${_rest#"$_tab"}
+                    _mac=${_rest%%"$_tab"*}
+                    _name=""
+                    case "$_rest" in
+                        *"$_tab"*) _name=${_rest#*"$_tab"} ;;
+                    esac
+                    save_last_switch_mac "$_mac"
+                    [ -d "$IAP2_RUN" ] && write_requi ""
+                    _lbl="${_name:-$_mac}"
+                    [ -n "$_lbl" ] || _lbl="phone"
+                    log_sk "$_which pressed -> switch-next OK mac=$_mac name=$_name"
+                    notify_switch_phone "$(msg switch_phone_to "$_lbl")"
+                    exit 0
+                    ;;
+                ONLY_ONE|"ONLY_ONE$_tab"*)
+                    log_sk "$_which pressed -> switch-next ONLY_ONE ($_line)"
+                    notify_switch_phone "$(msg switch_phone_only_one)"
+                    exit 0
+                    ;;
+                NO_PHONE*)
+                    log_sk "$_which pressed -> switch-next NO_PHONE"
+                    notify_switch_phone "$(msg switch_phone_none)"
+                    exit 0
+                    ;;
+                BUSY*)
+                    log_sk "$_which pressed -> switch-next BUSY"
+                    notify_switch_phone "$(msg switch_phone_busy)"
+                    exit 0
+                    ;;
+                NO|'')
+                    _http_rc=404
+                    ;;
+            esac
+        fi
+
+        if [ "$_http_rc" = "404" ]; then
+            _macs=$(list_paired_macs_vbtd)
+            _first=""
+            _next=""
+            _count=0
+            _last=""
+            if [ -r "$LAST_SWITCH_MAC_FILE" ]; then
+                _last=$(head -n 1 "$LAST_SWITCH_MAC_FILE" 2>/dev/null | tr -d '\r\n ' | tr 'a-f' 'A-F')
+            fi
+            _found_last=0
+            for _m in $_macs; do
+                [ -n "$_m" ] || continue
+                _count=$((_count + 1))
+                [ -n "$_first" ] || _first="$_m"
+                if [ "$_found_last" = "1" ] && [ -z "$_next" ]; then
+                    _next="$_m"
+                fi
+                if [ "$_m" = "$_last" ]; then
+                    _found_last=1
+                fi
+            done
+            if [ "$_count" -eq 0 ]; then
+                log_sk "$_which pressed -> switch-next fallback: no paired phones"
+                notify_switch_phone "$(msg switch_phone_none)"
+                exit 0
+            fi
+            if [ "$_count" -eq 1 ] && [ "$_first" = "$_last" ]; then
+                log_sk "$_which pressed -> switch-next fallback: only one phone ($_first)"
+                notify_switch_phone "$(msg switch_phone_only_one)"
+                exit 0
+            fi
+            [ -n "$_next" ] || _next="$_first"
+            _enc=$(printf '%s' "$_next" | sed 's/:/%3A/g')
+            http_fetch "$IAP2_SWITCH_URL/switch?addr=$_enc"
+            _fb_line=$(printf '%s\n' "$_http_body" | head -n 1 | tr -d '\r')
+            case "$_http_rc:$_fb_line" in
+                0:OK*)
+                    save_last_switch_mac "$_next"
+                    [ -d "$IAP2_RUN" ] && write_requi ""
+                    log_sk "$_which pressed -> switch-next fallback /switch?addr=$_next ok"
+                    notify_switch_phone "$(msg switch_phone_to "$_next")"
+                    ;;
+                *)
+                    log_sk "$_which pressed -> switch-next fallback /switch?addr=$_next failed"
+                    notify_switch_phone "$(msg switch_phone_offline)"
+                    ;;
+            esac
+            exit 0
+        fi
+
+        log_sk "$_which pressed -> switch-next bridge offline (rc=$_http_rc)"
+        notify_switch_phone "$(msg switch_phone_offline)"
+    ) </dev/null >/dev/null 2>&1 &
+}
+
 # Switch to native Climate screen (APP_CLIMATE = 13 / 0x0d, reason = 801 / 0x321), or toggle back when already open.
 open_or_toggle_climate() {
     _which=$1
@@ -399,6 +576,9 @@ dispatch_action() {
             ;;
         carplay_nowplaying)
             open_carplay_subpage "$_which" "nowplaying:" "open CarPlay Now Playing"
+            ;;
+        carplay_next)
+            switch_next_phone "$_which"
             ;;
         climate)
             open_or_toggle_climate "$_which"
@@ -497,7 +677,7 @@ apply_mode_file() {
 }
 
 case "${1:-state}" in
-    control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script|off)
+    control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off)
         apply_mode_file "$FLAG" "panel" "$1"
         ;;
     wheel)
@@ -661,7 +841,7 @@ case "${1:-state}" in
         trap '' TERM; kill -TERM "-$$" 2>/dev/null || true   # child dbus-monitor + hwkey.fifo reader
         ;;
     *)
-        echo "Usage: $0 {control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script|off|wheel <mode>|map <mode>|nav <mode>|media <mode>|mode <mode>|toggle {on,off}|swrc_swap {on,off,state}|state|wheel_state|map_state|nav_state|media_state|mode_state|watcher_state|watch|restart|simulate [panel|wheel|map|nav|media|mode]}" >&2
+        echo "Usage: $0 {control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off|wheel <mode>|map <mode>|nav <mode>|media <mode>|mode <mode>|toggle {on,off}|swrc_swap {on,off,state}|state|wheel_state|map_state|nav_state|media_state|mode_state|watcher_state|watch|restart|simulate [panel|wheel|map|nav|media|mode]}" >&2
         exit 2
         ;;
 esac

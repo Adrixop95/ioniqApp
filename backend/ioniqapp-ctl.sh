@@ -1133,37 +1133,37 @@ build_tier12_status_json() {
     if [ -r "$BASE/starkey_mode" ]; then
         read_token "$BASE/starkey_mode" _skm
         [ "$_skm" = "precond" ] && [ "$VEHICLE_EV" != "true" ] && _skm="off"
-        case "$_skm" in control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script) sk_mode="$_skm" ;; esac
+        case "$_skm" in control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script) sk_mode="$_skm" ;; esac
     fi
     sk_wheel="off"
     if [ -r "$BASE/wheelkey_mode" ]; then
         read_token "$BASE/wheelkey_mode" _skw
         [ "$_skw" = "precond" ] && [ "$VEHICLE_EV" != "true" ] && _skw="off"
-        case "$_skw" in control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script) sk_wheel="$_skw" ;; esac
+        case "$_skw" in control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script) sk_wheel="$_skw" ;; esac
     fi
     sk_map="off"
     if [ -r "$BASE/mapkey_mode" ]; then
         read_token "$BASE/mapkey_mode" _skmp
         [ "$_skmp" = "precond" ] && [ "$VEHICLE_EV" != "true" ] && _skmp="off"
-        case "$_skmp" in control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script) sk_map="$_skmp" ;; esac
+        case "$_skmp" in control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script) sk_map="$_skmp" ;; esac
     fi
     sk_nav="off"
     if [ -r "$BASE/navkey_mode" ]; then
         read_token "$BASE/navkey_mode" _sknv
         [ "$_sknv" = "precond" ] && [ "$VEHICLE_EV" != "true" ] && _sknv="off"
-        case "$_sknv" in control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script) sk_nav="$_sknv" ;; esac
+        case "$_sknv" in control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script) sk_nav="$_sknv" ;; esac
     fi
     sk_media="off"
     if [ -r "$BASE/mediakey_mode" ]; then
         read_token "$BASE/mediakey_mode" _skmd
         [ "$_skmd" = "precond" ] && [ "$VEHICLE_EV" != "true" ] && _skmd="off"
-        case "$_skmd" in control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script) sk_media="$_skmd" ;; esac
+        case "$_skmd" in control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script) sk_media="$_skmd" ;; esac
     fi
     sk_modekey="off"
     if [ -r "$BASE/modekey_mode" ]; then
         read_token "$BASE/modekey_mode" _skmk
         [ "$_skmk" = "precond" ] && [ "$VEHICLE_EV" != "true" ] && _skmk="off"
-        case "$_skmk" in control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script) sk_modekey="$_skmk" ;; esac
+        case "$_skmk" in control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script) sk_modekey="$_skmk" ;; esac
     fi
     sk_tg=false; [ -f "$BASE/star_toggle" ] && sk_tg=true
     sk_w=false; pidfile_running "$RUN_IQ/starkey.pgid" "ioniq-starkey" && sk_w=true
@@ -2820,7 +2820,7 @@ cmd_starkey_mode() {
     _h=$(helper_path ioniq-starkey.sh)
     _m=${IQ_EXTRA:-off}
     case "$_m" in
-        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script|off) ;;
+        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off) ;;
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid Star button mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
@@ -2833,6 +2833,7 @@ cmd_starkey_mode() {
         carplay_maps)       printf '{"ok":true,"mode":"carplay_maps","message":"%s"}\n' "$(msg star_carplay_maps)" ;;
         carplay_music)      printf '{"ok":true,"mode":"carplay_music","message":"%s"}\n' "$(msg star_carplay_music)" ;;
         carplay_nowplaying) printf '{"ok":true,"mode":"carplay_nowplaying","message":"%s"}\n' "$(msg star_carplay_nowplaying)" ;;
+        carplay_next)       printf '{"ok":true,"mode":"carplay_next","message":"%s"}\n' "$(msg star_carplay_next)" ;;
         climate)            printf '{"ok":true,"mode":"climate","message":"%s"}\n' "$(msg star_climate)" ;;
         precond)            printf '{"ok":true,"mode":"precond","message":"%s"}\n' "$(msg star_precond)" ;;
         sli)                printf '{"ok":true,"mode":"sli","message":"%s"}\n' "$(msg star_sli)" ;;
@@ -2854,7 +2855,7 @@ cmd_wheelkey_mode() {
     _h=$(helper_path ioniq-starkey.sh)
     _m=${IQ_EXTRA:-off}
     case "$_m" in
-        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script|off) ;;
+        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off) ;;
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid steering-wheel Star mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
@@ -2867,6 +2868,7 @@ cmd_wheelkey_mode() {
         carplay_maps)       printf '{"ok":true,"wheel_mode":"carplay_maps","message":"%s"}\n' "$(msg wheel_carplay_maps)" ;;
         carplay_music)      printf '{"ok":true,"wheel_mode":"carplay_music","message":"%s"}\n' "$(msg wheel_carplay_music)" ;;
         carplay_nowplaying) printf '{"ok":true,"wheel_mode":"carplay_nowplaying","message":"%s"}\n' "$(msg wheel_carplay_nowplaying)" ;;
+        carplay_next)       printf '{"ok":true,"wheel_mode":"carplay_next","message":"%s"}\n' "$(msg wheel_carplay_next)" ;;
         climate)            printf '{"ok":true,"wheel_mode":"climate","message":"%s"}\n' "$(msg wheel_climate)" ;;
         precond)            printf '{"ok":true,"wheel_mode":"precond","message":"%s"}\n' "$(msg wheel_precond)" ;;
         sli)                printf '{"ok":true,"wheel_mode":"sli","message":"%s"}\n' "$(msg wheel_sli)" ;;
@@ -2879,7 +2881,7 @@ cmd_mapkey_mode() {
     _h=$(helper_path ioniq-starkey.sh)
     _m=${IQ_EXTRA:-off}
     case "$_m" in
-        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script|off) ;;
+        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off) ;;
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid MAP button mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
@@ -2892,6 +2894,7 @@ cmd_mapkey_mode() {
         carplay_maps)       printf '{"ok":true,"map_mode":"carplay_maps","message":"%s"}\n' "$(msg mapkey_carplay_maps)" ;;
         carplay_music)      printf '{"ok":true,"map_mode":"carplay_music","message":"%s"}\n' "$(msg mapkey_carplay_music)" ;;
         carplay_nowplaying) printf '{"ok":true,"map_mode":"carplay_nowplaying","message":"%s"}\n' "$(msg mapkey_carplay_nowplaying)" ;;
+        carplay_next)       printf '{"ok":true,"map_mode":"carplay_next","message":"%s"}\n' "$(msg mapkey_carplay_next)" ;;
         climate)            printf '{"ok":true,"map_mode":"climate","message":"%s"}\n' "$(msg mapkey_climate)" ;;
         precond)            printf '{"ok":true,"map_mode":"precond","message":"%s"}\n' "$(msg mapkey_precond)" ;;
         sli)                printf '{"ok":true,"map_mode":"sli","message":"%s"}\n' "$(msg mapkey_sli)" ;;
@@ -2904,7 +2907,7 @@ cmd_navkey_mode() {
     _h=$(helper_path ioniq-starkey.sh)
     _m=${IQ_EXTRA:-off}
     case "$_m" in
-        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script|off) ;;
+        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off) ;;
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid NAV button mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
@@ -2917,6 +2920,7 @@ cmd_navkey_mode() {
         carplay_maps)       printf '{"ok":true,"nav_mode":"carplay_maps","message":"%s"}\n' "$(msg navkey_carplay_maps)" ;;
         carplay_music)      printf '{"ok":true,"nav_mode":"carplay_music","message":"%s"}\n' "$(msg navkey_carplay_music)" ;;
         carplay_nowplaying) printf '{"ok":true,"nav_mode":"carplay_nowplaying","message":"%s"}\n' "$(msg navkey_carplay_nowplaying)" ;;
+        carplay_next)       printf '{"ok":true,"nav_mode":"carplay_next","message":"%s"}\n' "$(msg navkey_carplay_next)" ;;
         climate)            printf '{"ok":true,"nav_mode":"climate","message":"%s"}\n' "$(msg navkey_climate)" ;;
         precond)            printf '{"ok":true,"nav_mode":"precond","message":"%s"}\n' "$(msg navkey_precond)" ;;
         sli)                printf '{"ok":true,"nav_mode":"sli","message":"%s"}\n' "$(msg navkey_sli)" ;;
@@ -2929,7 +2933,7 @@ cmd_mediakey_mode() {
     _h=$(helper_path ioniq-starkey.sh)
     _m=${IQ_EXTRA:-off}
     case "$_m" in
-        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script|off) ;;
+        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off) ;;
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid MEDIA button mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
@@ -2942,6 +2946,7 @@ cmd_mediakey_mode() {
         carplay_maps)       printf '{"ok":true,"media_mode":"carplay_maps","message":"%s"}\n' "$(msg mediakey_carplay_maps)" ;;
         carplay_music)      printf '{"ok":true,"media_mode":"carplay_music","message":"%s"}\n' "$(msg mediakey_carplay_music)" ;;
         carplay_nowplaying) printf '{"ok":true,"media_mode":"carplay_nowplaying","message":"%s"}\n' "$(msg mediakey_carplay_nowplaying)" ;;
+        carplay_next)       printf '{"ok":true,"media_mode":"carplay_next","message":"%s"}\n' "$(msg mediakey_carplay_next)" ;;
         climate)            printf '{"ok":true,"media_mode":"climate","message":"%s"}\n' "$(msg mediakey_climate)" ;;
         precond)            printf '{"ok":true,"media_mode":"precond","message":"%s"}\n' "$(msg mediakey_precond)" ;;
         sli)                printf '{"ok":true,"media_mode":"sli","message":"%s"}\n' "$(msg mediakey_sli)" ;;
@@ -2954,7 +2959,7 @@ cmd_modekey_mode() {
     _h=$(helper_path ioniq-starkey.sh)
     _m=${IQ_EXTRA:-off}
     case "$_m" in
-        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|climate|precond|sli|script|off) ;;
+        control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off) ;;
         *) printf '{"ok":false,"error":"invalid_mode","message":"Invalid steering-wheel MODE button mode."}\n'; return ;;
     esac
     [ "$_m" != "precond" ] || require_ev || return
@@ -2967,6 +2972,7 @@ cmd_modekey_mode() {
         carplay_maps)       printf '{"ok":true,"mode_mode":"carplay_maps","message":"%s"}\n' "$(msg modekey_carplay_maps)" ;;
         carplay_music)      printf '{"ok":true,"mode_mode":"carplay_music","message":"%s"}\n' "$(msg modekey_carplay_music)" ;;
         carplay_nowplaying) printf '{"ok":true,"mode_mode":"carplay_nowplaying","message":"%s"}\n' "$(msg modekey_carplay_nowplaying)" ;;
+        carplay_next)       printf '{"ok":true,"mode_mode":"carplay_next","message":"%s"}\n' "$(msg modekey_carplay_next)" ;;
         climate)            printf '{"ok":true,"mode_mode":"climate","message":"%s"}\n' "$(msg modekey_climate)" ;;
         precond)            printf '{"ok":true,"mode_mode":"precond","message":"%s"}\n' "$(msg modekey_precond)" ;;
         sli)                printf '{"ok":true,"mode_mode":"sli","message":"%s"}\n' "$(msg modekey_sli)" ;;

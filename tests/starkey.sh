@@ -5,11 +5,16 @@ set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
-fail() { echo "FAIL: $*" >&2; cat "$TMP/calls" >&2; exit 1; }
+HTTP_PID=""
+trap 'kill "${HTTP_PID:-}" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+fail() { echo "FAIL: $*" >&2; [ -f "$TMP/calls" ] && cat "$TMP/calls" >&2; [ -f "$TMP/popups" ] && cat "$TMP/popups" >&2; exit 1; }
 
-BASE="$TMP/base"; mkdir -p "$BASE/bin" "$TMP/run"
-for f in ioniq-starkey.sh ioniq-lang.sh ioniq-vehicle.sh; do cp "$ROOT/backend/$f" "$BASE/bin/"; done
+BASE="$TMP/base"; mkdir -p "$BASE/bin" "$TMP/run" "$TMP/iap2"
+for f in ioniq-starkey.sh ioniq-lang.sh ioniq-vehicle.sh lang_en.txt; do cp "$ROOT/backend/$f" "$BASE/bin/"; done
+cat > "$BASE/bin/ioniq-popup.sh" <<EOF2
+#!/bin/sh
+printf '%s|%s\n' "\$1" "\$2" >> "$TMP/popups"
+EOF2
 cat > "$BASE/bin/ioniqapp-ctl.sh" <<EOF2
 #!/bin/sh
 echo "ctl \$1" >> "$TMP/calls"
@@ -22,6 +27,9 @@ cat > "$TMP/dbus-send" <<EOF2
 #!/bin/sh
 case "\$*" in
     *info.ask_drawing_application\ int32:1) [ -s "$TMP/front" ] || exit 1; printf 'method return time=1.0\n   int32 %s\n' "\$(cat "$TMP/front")" ;;
+    *org.freedesktop.DBus.ListNames*)
+        [ -s "$TMP/vbtd_names" ] && cat "$TMP/vbtd_names"
+        ;;
     *) echo "\$*" | sed 's/.*screentransition/screentransition/' >> "$TMP/calls" ;;
 esac
 EOF2
@@ -280,5 +288,154 @@ sk swrc_swap on
 sk swrc_swap off
 [ ! -e "$BASE/swrc_swap" ] || fail "swrc_swap file not removed"
 if sk swrc_swap bogus 2>/dev/null; then fail "bad swrc_swap accepted"; fi
+
+# ---- #121: carplay_next (Switch Phone) across all 6 buttons + fallback + offline ----
+sk carplay_next
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" state)" = "carplay_next" ] || fail "panel carplay_next state"
+sk wheel carplay_next
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" wheel_state)" = "carplay_next" ] || fail "wheel carplay_next state"
+sk map carplay_next
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" map_state)" = "carplay_next" ] || fail "map carplay_next state"
+sk nav carplay_next
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" nav_state)" = "carplay_next" ] || fail "nav carplay_next state"
+sk media carplay_next
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" media_state)" = "carplay_next" ] || fail "media carplay_next state"
+sk mode carplay_next
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" mode_state)" = "carplay_next" ] || fail "mode carplay_next state"
+
+cat > "$TMP/mock_iap2.py" <<'PY'
+import http.server, os, sys
+
+tmp = sys.argv[1]
+mode_file = os.path.join(tmp, "http_mode")
+req_file = os.path.join(tmp, "http_reqs")
+port_file = os.path.join(tmp, "http_port")
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+    def do_GET(self):
+        with open(req_file, "a") as f:
+            f.write(self.path + "\n")
+        mode = open(mode_file).read().strip() if os.path.exists(mode_file) else "ok"
+        if self.path == "/switch-next":
+            if mode == "ok":
+                body = "OK\tAA:BB:CC:DD:EE:02\tJane's iPhone\n"
+                code = 200
+            elif mode == "only_one":
+                body = "ONLY_ONE\tAA:BB:CC:DD:EE:01\tAlex's iPhone\n"
+                code = 200
+            elif mode == "no_phone":
+                body = "NO_PHONE\n"
+                code = 200
+            elif mode == "busy":
+                body = "BUSY\n"
+                code = 200
+            elif mode == "404":
+                body = "Not Found\n"
+                code = 404
+            elif mode == "legacy_no":
+                body = "NO"
+                code = 200
+            else:
+                body = "NO"
+                code = 200
+        elif self.path.startswith("/switch?addr="):
+            body = "OK"
+            code = 200
+        else:
+            body = "NO"
+            code = 404
+        data = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+with open(port_file + ".tmp", "w") as f:
+    f.write(str(srv.server_address[1]))
+os.replace(port_file + ".tmp", port_file)
+srv.serve_forever()
+PY
+python3 "$TMP/mock_iap2.py" "$TMP" </dev/null >/dev/null 2>&1 &
+HTTP_PID=$!
+n=0; while [ ! -s "$TMP/http_port" ] && [ "$n" -lt 30 ]; do sleep 0.1 2>/dev/null || sleep 1; n=$((n + 1)); done
+[ -s "$TMP/http_port" ] || fail "mock iap2bt HTTP server failed to start"
+HTTP_PORT=$(cat "$TMP/http_port")
+export IONIQ_IAP2_URL="http://127.0.0.1:$HTTP_PORT"
+export IONIQ_LAST_SWITCH_MAC="$TMP/last_switch_mac"
+wait_popup() {
+    n=0; while [ ! -s "$TMP/popups" ] && [ "$n" -lt 40 ]; do sleep 0.1 2>/dev/null || sleep 1; n=$((n + 1)); done
+    [ -s "$TMP/popups" ] || fail "no popup emitted for $1"
+}
+
+# 1. OK response
+echo ok > "$TMP/http_mode"; : > "$TMP/popups"; : > "$TMP/http_reqs"; rm -f "$TMP/iap2/cpaac.requi" "$IONIQ_LAST_SWITCH_MAC"
+sk simulate panel
+wait_popup "carplay_next OK"
+[ "$(cat "$TMP/popups")" = "Switch Phone|Switching to Jane's iPhone..." ] || fail "OK popup: $(cat "$TMP/popups")"
+[ -f "$TMP/iap2/cpaac.requi" ] || fail "OK must write cpaac.requi"
+[ "$(cat "$IONIQ_LAST_SWITCH_MAC")" = "AA:BB:CC:DD:EE:02" ] || fail "OK last_mac: $(cat "$IONIQ_LAST_SWITCH_MAC")"
+grep -qx '/switch-next' "$TMP/http_reqs" || fail "OK did not request /switch-next"
+
+# 2. ONLY_ONE response
+echo only_one > "$TMP/http_mode"; : > "$TMP/popups"; rm -f "$TMP/iap2/cpaac.requi"
+sk simulate wheel
+wait_popup "carplay_next ONLY_ONE"
+[ "$(cat "$TMP/popups")" = "Switch Phone|Only one phone paired." ] || fail "ONLY_ONE popup: $(cat "$TMP/popups")"
+[ ! -e "$TMP/iap2/cpaac.requi" ] || fail "ONLY_ONE must not write cpaac.requi"
+
+# 3. NO_PHONE response
+echo no_phone > "$TMP/http_mode"; : > "$TMP/popups"; rm -f "$TMP/iap2/cpaac.requi"
+sk simulate map
+wait_popup "carplay_next NO_PHONE"
+[ "$(cat "$TMP/popups")" = "Switch Phone|No paired phones found." ] || fail "NO_PHONE popup: $(cat "$TMP/popups")"
+[ ! -e "$TMP/iap2/cpaac.requi" ] || fail "NO_PHONE must not write cpaac.requi"
+
+# 4. BUSY response
+echo busy > "$TMP/http_mode"; : > "$TMP/popups"
+sk simulate nav
+wait_popup "carplay_next BUSY"
+[ "$(cat "$TMP/popups")" = "Switch Phone|Phone switch already in progress." ] || fail "BUSY popup: $(cat "$TMP/popups")"
+
+# 5. HTTP 404 fallback via vbtd ListNames + /switch?addr=
+cat > "$TMP/vbtd_names" <<'EOF2'
+method return time=1.0
+   array [
+      string "org.freedesktop.DBus"
+      string "local.com.lge.vbtd.dev_aa_bb_cc_dd_ee_02"
+      string "local.com.lge.vbtd.dev_aa_bb_cc_dd_ee_01"
+   ]
+EOF2
+echo 'AA:BB:CC:DD:EE:01' > "$IONIQ_LAST_SWITCH_MAC"
+echo 404 > "$TMP/http_mode"; : > "$TMP/popups"; : > "$TMP/http_reqs"; rm -f "$TMP/iap2/cpaac.requi"
+sk simulate media
+wait_popup "carplay_next 404 fallback"
+[ "$(cat "$TMP/popups")" = "Switch Phone|Switching to AA:BB:CC:DD:EE:02..." ] || fail "404 fallback popup: $(cat "$TMP/popups")"
+[ -f "$TMP/iap2/cpaac.requi" ] || fail "404 fallback must write cpaac.requi"
+[ "$(cat "$IONIQ_LAST_SWITCH_MAC")" = "AA:BB:CC:DD:EE:02" ] || fail "404 fallback last_mac"
+grep -qx '/switch?addr=AA%3ABB%3ACC%3ADD%3AEE%3A02' "$TMP/http_reqs" || fail "404 fallback reqs: $(cat "$TMP/http_reqs")"
+
+# 6. Legacy HTTP 200 "NO" fallback (iap2bt < v1.2.99) wraps around 02 -> 01
+echo legacy_no > "$TMP/http_mode"; : > "$TMP/popups"; : > "$TMP/http_reqs"; rm -f "$TMP/iap2/cpaac.requi"
+sk simulate mode
+wait_popup "carplay_next legacy NO fallback"
+[ "$(cat "$TMP/popups")" = "Switch Phone|Switching to AA:BB:CC:DD:EE:01..." ] || fail "legacy NO fallback popup: $(cat "$TMP/popups")"
+[ -f "$TMP/iap2/cpaac.requi" ] || fail "legacy NO fallback must write cpaac.requi"
+[ "$(cat "$IONIQ_LAST_SWITCH_MAC")" = "AA:BB:CC:DD:EE:01" ] || fail "legacy NO fallback last_mac"
+grep -qx '/switch?addr=AA%3ABB%3ACC%3ADD%3AEE%3A01' "$TMP/http_reqs" || fail "legacy NO fallback reqs: $(cat "$TMP/http_reqs")"
+
+# 7. Bridge offline (mock server stopped)
+kill "$HTTP_PID" 2>/dev/null || true
+wait "$HTTP_PID" 2>/dev/null || true
+HTTP_PID=""
+: > "$TMP/popups"; rm -f "$TMP/iap2/cpaac.requi"
+sk simulate panel
+wait_popup "carplay_next offline"
+[ "$(cat "$TMP/popups")" = "Switch Phone|Wireless bridge is not running." ] || fail "offline popup: $(cat "$TMP/popups")"
+[ ! -e "$TMP/iap2/cpaac.requi" ] || fail "offline must not write cpaac.requi"
+
+sk off; sk wheel off; sk map off; sk nav off; sk media off; sk mode off
 
 echo "starkey.sh: ALL PASS"

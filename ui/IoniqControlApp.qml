@@ -1638,6 +1638,7 @@ Rectangle {
     function starModeLabel(m) {
         if (m === "control") return "App";
         if (m === "carplay") return "CarPlay/AA";
+        if (m === "carplay_next") return tr("Switch Phone");
         if (m === "precond") return tr("Pre-cond.|label");
         if (m === "sli") return "SLI/ISLA";
         if (m === "script") return tr("Script");
@@ -1652,6 +1653,7 @@ Rectangle {
         if (m === "carplay_maps") return tr("Opens CarPlay directly to Maps (falls back to AA)");
         if (m === "carplay_music") return tr("Opens Apple Music directly in CarPlay");
         if (m === "carplay_nowplaying") return tr("Opens CarPlay directly to Now Playing");
+        if (m === "carplay_next") return tr("Cycles wireless CarPlay / Android Auto to the next paired phone");
         if (m === "climate") return tr("Opens the native Climate control screen");
         if (m === "precond") return tr("Toggles battery pre-conditioning with native pop-up");
         if (m === "sli") return tr("Sends Speed Limit Info (ISLA mute) pulse + pop-up");
@@ -1680,11 +1682,12 @@ Rectangle {
 
     function hwKeyRow2() {
         var r = [
-            { val: "carplay_nowplaying", label: tr("Now Playing"), w: 178 },
-            { val: "climate",            label: tr("Climate"),     w: 156 },
-            { val: "precond",            label: tr("Pre-cond."),   w: 168 },
-            { val: "sli",                label: "SLI / ISLA",      w: 160 },
-            { val: "script",             label: tr("Script"),      w: 150 }
+            { val: "carplay_nowplaying", label: tr("Now Playing"),  w: 154 },
+            { val: "carplay_next",       label: tr("Switch Phone"), w: 156 },
+            { val: "climate",            label: tr("Climate"),      w: 126 },
+            { val: "precond",            label: tr("Pre-cond."),    w: 132 },
+            { val: "sli",                label: "SLI / ISLA",       w: 130 },
+            { val: "script",             label: tr("Script"),       w: 114 }
         ];
         return r.filter(function(o) { return evFeatures || o.val !== "precond"; });
     }

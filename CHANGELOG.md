@@ -6,7 +6,8 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 - Fixed HUD Auto-Brightness in Day / Night mode resetting HUD vertical position and rotation to the lowest level on startup on 3DHigh (EV6, IONIQ 6) and 2D/3DLow (IONIQ 5, Kona) vehicles by preserving the `AppSetup` no-change sentinels in the `+120 ms` CAN release frame (`0x04AA`: `00 c0 00 00 3e ff 03 00`, `0x0067`: `00 03 00 00 7c ff c0 00`) instead of transmitting all zeros (#119).
 - Delegated Day / Night HUD brightness updates to the native `AppSetup` TopBar bridge when live instead of sending redundant raw CAN frames on startup, keeping the corrected CAN path as the pre-reboot fallback (#119).
-- Expanded `tests/sli-faw.sh` to assert exact sentinel release bytes for `0x0067` and `0x04AA`, forbid all-zero HUD release frames, and cover both live-bridge and pre-reboot fallback paths.
+- Added a **Switch Phone** (`carplay_next`) physical button action across all 6 remappable buttons (Console Star, Steering-Wheel Star, MAP, NAV, MEDIA, MODE) that cycles wireless CarPlay / Android Auto to the next paired phone via `iap2bt` (`127.0.0.1:7099/switch-next`, with automatic `vbtd` D-Bus + `/switch?addr=` fallback on older `addioCable` builds) and shows a localized native toast notification across all 9 languages (#121).
+- Expanded `tests/sli-faw.sh` and `tests/starkey.sh` to cover HUD sentinel release frames, live-bridge delegation, and `carplay_next` (`OK`, `ONLY_ONE`, `NO_PHONE`, 404/legacy fallback, and bridge-offline handling).
 
 ## v2.8.65 (2026-12-28)
 

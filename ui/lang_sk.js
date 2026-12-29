@@ -947,5 +947,7 @@ var strings = {
     "Leaves factory Lane Safety behavior enabled on startup.": "Ponechá výrobné správanie asistenta jazdných pruhov pri štarte.",
     "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Prepne na upozornenie pri opustení pruhu (LDW) vo vozidlách s viacerými možnosťami alebo na Vypnutý v dvojstavových GSR2 vozidlách.",
     "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Vypne asistenta pruhov raz po každom štarte cez natívne nastavenie AppSetup.",
-    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Použije sa iba pri státí (počas jazdy sa preskočí, aby sa predišlo GSR2 hláseniam). Po prvom zapnutí raz reštartujte obrazovku, aby sa načítal mostík AppSetup."
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Použije sa iba pri státí (počas jazdy sa preskočí, aby sa predišlo GSR2 hláseniam). Po prvom zapnutí raz reštartujte obrazovku, aby sa načítal mostík AppSetup.",
+    "Switch Phone": "Prepnúť telefón",
+    "Cycles wireless CarPlay / Android Auto to the next paired phone": "Prepne bezdrôtové CarPlay / Android Auto na ďalší spárovaný telefón"
 };

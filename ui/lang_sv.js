@@ -947,5 +947,7 @@ var strings = {
     "Leaves factory Lane Safety behavior enabled on startup.": "Lämnar fabriksinställningen för filhållning aktiv vid start.",
     "Switches Lane Safety to Lane Departure Warning (LDW) on cars with multi-option Lane Safety, or Off on GSR2 2-state cars.": "Ändrar till filavvikelsevarning (LDW) på bilar med flera val, eller Av på GSR2-bilar med två lägen.",
     "Turns Lane Safety off once per ignition start via the head unit's native AppSetup setting.": "Stänger av filhållning en gång per tändningsstart via enhetens inbyggda AppSetup-inställning.",
-    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Tillämpas bara stillastående (hoppas över under körning för att undvika GSR2-varningar). Starta om skärmen en gång efter första aktiveringen så att AppSetup-bryggan laddas."
+    "Only applies while parked (skipped while driving to avoid GSR2 safety popups). Restart the screen once after first enabling so the native AppSetup bridge loads at startup.": "Tillämpas bara stillastående (hoppas över under körning för att undvika GSR2-varningar). Starta om skärmen en gång efter första aktiveringen så att AppSetup-bryggan laddas.",
+    "Switch Phone": "Byt telefon",
+    "Cycles wireless CarPlay / Android Auto to the next paired phone": "Växlar trådlös CarPlay / Android Auto till nästa parade telefon"
 };

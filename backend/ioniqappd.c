@@ -699,7 +699,7 @@ static int starkey_mode_file_armed(const char *path) {
         if (strcmp(s, "control") == 0 || strcmp(s, "carplay") == 0 ||
             strcmp(s, "carplay_home") == 0 || strcmp(s, "carplay_maps") == 0 ||
             strcmp(s, "carplay_music") == 0 || strcmp(s, "carplay_nowplaying") == 0 ||
-            strcmp(s, "climate") == 0 ||
+            strcmp(s, "carplay_next") == 0 || strcmp(s, "climate") == 0 ||
             strcmp(s, "precond") == 0 || strcmp(s, "sli") == 0 ||
             strcmp(s, "script") == 0) {
             armed = 1;
