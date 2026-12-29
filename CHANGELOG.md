@@ -4,12 +4,13 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
-- CarPlay that breaks off a second time in one drive is opened again as well, also when the pill of the first break had closed by itself.
-- The CarPlay Home button is no longer lost when CarPlay opens late, for example behind the reversing camera.
-- `install.sh --collect` removes an unused `uninstall` / `uninstall-all` from the stick. The car looked for that first and removed both projects.
-- **Swap MEDIA** and **Directions source**: a switch that was set with addioCable's USB marker is shown, and off means off.
-- An interrupted update no longer leaves a half-copied page, and "Installed" is only shown when IONIQ Tools will also start with the car.
-- No request to restart the screen while the start of CarPlay is stopped, no "Waiting for the picture" after the bridge was stopped, and no "saved" for a language, brand, vehicle type or forgotten network that could not be saved.
+- Split-screen EV dashboard: decodes 2D M-CAN outside temperature (`0x1DF`), 12V auxiliary battery SoC (`0x19F` / `0x169`), and 2D LDC power plus climate-off extra range (`0x56A`) on 2023 Hyundai Kona Electric (`OS_E_PE`) and Hyundai Inster (#132).
+- CarPlay that breaks off a second time in one drive is opened again as well, also when the pill of the first break had closed by itself (#134).
+- The CarPlay Home button is no longer lost when CarPlay opens late, for example behind the reversing camera (#134).
+- `install.sh --collect` removes an unused `uninstall` / `uninstall-all` from the stick so log collection never triggers an uninstall (#134).
+- **Reverse steering-wheel track rocker** (`swrc_swap`) and **Directions source** (`tbt_onboard`): switches set via `addioCable` USB markers stay synchronized with the UI (#134).
+- An interrupted update no longer leaves a half-copied page, and "Installed" is only shown when IONIQ Tools will also start with the car (#134).
+- No request to restart the screen while CarPlay startup is stopped, no "Waiting for the picture" after stopping the bridge, and no false "saved" banner when a language, brand, vehicle type, or forgotten network failed to persist (#134).
 
 ## v2.9.0-beta1 (2026-12-29)
 

@@ -725,7 +725,14 @@ if [ "$DO_DEPLOY" = "1" ]; then
         [ -f "$f" ] || continue
         bn=${f##*/}
         case "$bn" in .*) continue ;; esac
-        if ! cp -f "$f" "/rw_data/ioniqapp/ui/$bn.new" || ! mv -f "/rw_data/ioniqapp/ui/$bn.new" "/rw_data/ioniqapp/ui/$bn"; then
+        if ! cp -f "$f" "/rw_data/ioniqapp/ui/$bn.new" || ! chmod 644 "/rw_data/ioniqapp/ui/$bn.new"; then
+            rm -f "/rw_data/ioniqapp/ui/$bn.new" 2>/dev/null
+            log "ERROR: failed to install ui/$bn"
+            COPY_OK=0
+            continue
+        fi
+        chsmack -a '_' "/rw_data/ioniqapp/ui/$bn.new" 2>/dev/null || true
+        if ! mv -f "/rw_data/ioniqapp/ui/$bn.new" "/rw_data/ioniqapp/ui/$bn"; then
             rm -f "/rw_data/ioniqapp/ui/$bn.new" 2>/dev/null
             log "ERROR: failed to install ui/$bn"
             COPY_OK=0
