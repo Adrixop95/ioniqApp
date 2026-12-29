@@ -454,14 +454,14 @@ EOF2
     chmod 755 "$TMP/wrap_ioniqappd"
 
     echo ok > "$TMP/http_mode"; : > "$TMP/popups"; : > "$TMP/appd_calls"; rm -f "$TMP/iap2/cpaac.requi"
-    IONIQ_WGET="" IONIQ_HTTP_BIN="$TMP/wrap_ioniqappd" sk simulate panel
+    ( export IONIQ_WGET="" IONIQ_HTTP_BIN="$TMP/wrap_ioniqappd"; sk simulate panel )
     wait_popup "carplay_next ioniqappd OK"
     [ "$(cat "$TMP/popups")" = "Switch Phone|Switching to Jane's iPhone..." ] || fail "ioniqappd OK popup: $(cat "$TMP/popups")"
     grep -q "^APPD --http-get http://127.0.0.1:$HTTP_PORT/switch-next$" "$TMP/appd_calls" || fail "ioniqappd was not called for OK"
 
     echo 'AA:BB:CC:DD:EE:01' > "$IONIQ_LAST_SWITCH_MAC"
     echo 404 > "$TMP/http_mode"; : > "$TMP/popups"; : > "$TMP/appd_calls"; rm -f "$TMP/iap2/cpaac.requi"
-    IONIQ_WGET="" IONIQ_HTTP_BIN="$TMP/wrap_ioniqappd" sk simulate media
+    ( export IONIQ_WGET="" IONIQ_HTTP_BIN="$TMP/wrap_ioniqappd"; sk simulate media )
     wait_popup "carplay_next ioniqappd 404 fallback"
     [ "$(cat "$TMP/popups")" = "Switch Phone|Switching to AA:BB:CC:DD:EE:02..." ] || fail "ioniqappd 404 popup: $(cat "$TMP/popups")"
     grep -q "^APPD --http-get http://127.0.0.1:$HTTP_PORT/switch?addr=AA%3ABB%3ACC%3ADD%3AEE%3A02$" "$TMP/appd_calls" || fail "ioniqappd was not called for 404 fallback"
