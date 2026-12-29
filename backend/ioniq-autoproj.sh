@@ -404,12 +404,12 @@ stop_waiting() {
 
 # A press for Maps or Music: addioCable keeps the wish for 15 s only, and the phone took longer
 page_again() {
-    [ -n "${IONIQ_CP_PAGE:-}" ] && [ "$_step" -gt 3 ] || return 0
+    [ -n "${IONIQ_CP_PAGE+set}" ] && [ "$_step" -gt 3 ] || return 0     # set but empty: CarPlay's own Home
     printf '%s\n' "$IONIQ_CP_PAGE" > "$REQUI.tmp" 2>/dev/null || return 0
     chmod 644 "$REQUI.tmp" 2>/dev/null || true
     if command -v chsmack >/dev/null 2>&1; then chsmack -a '*' "$REQUI.tmp" 2>/dev/null || true; fi
     mv -f "$REQUI.tmp" "$REQUI" 2>/dev/null || true
-    log_ap "[button] asked for the page $IONIQ_CP_PAGE again"
+    log_ap "[button] asked for the page ${IONIQ_CP_PAGE:-Home} again"
 }
 
 # About a minute (40 steps of 1.5 s). The last press counts: it may come from another screen or be for the other

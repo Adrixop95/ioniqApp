@@ -492,6 +492,12 @@ WAIT_N=12 wait_case case36 '11\n'; opened case36 "$CP_OPEN"
 rm -f "$IONIQAPP_IAP2_RUN/cpaac.requi"; mkdir -p "$TMP/case37/dbus"; printf '1\n' > "$TMP/case37/dbus/cp_en"; printf '44.6 tunnel_start\n' > "$TMP/case37/iap2.state"
 wait_case case37 '11\n'; opened case37 "$CP_OPEN"
 [ ! -e "$IONIQAPP_IAP2_RUN/cpaac.requi" ] || fail "case37: asked twice"
+# a press for CarPlay's own Home asks for an empty page, which is a wish too
+export IONIQ_CP_PAGE=
+mkdir -p "$TMP/case36h/dbus"; printf '0\n0\n0\n0\n0\n1\n' > "$TMP/case36h/dbus/cp_en_seq"; printf '44.6 tunnel_start\n' > "$TMP/case36h/iap2.state"
+WAIT_N=12 wait_case case36h '11\n'; opened case36h "$CP_OPEN"
+[ -e "$IONIQAPP_IAP2_RUN/cpaac.requi" ] && [ -z "$(cat "$IONIQAPP_IAP2_RUN/cpaac.requi")" ] || fail "case36h: CarPlay Home is lost"
+rm -f "$IONIQAPP_IAP2_RUN/cpaac.requi"
 unset IONIQ_CP_PAGE
 # reversing after the opening is not the driver leaving CarPlay
 connects case38; : > "$TMP/case38/dbus/no_auto_draw_update"; STAB=6 trip case38 '11\n11\n11\n11\n11\n25\n25\n110\n'

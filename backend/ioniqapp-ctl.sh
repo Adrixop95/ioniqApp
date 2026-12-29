@@ -236,10 +236,11 @@ saved_del() {
     tmp="$SAVED_FILE.tmp.$$"
     if IQ_MATCH="$1" awk -F '\t' '$1 != ENVIRON["IQ_MATCH"] { print }' "$SAVED_FILE" > "$tmp" 2>/dev/null; then
         chmod 600 "$tmp" 2>/dev/null
-        mv -f "$tmp" "$SAVED_FILE" 2>/dev/null
+        mv -f "$tmp" "$SAVED_FILE" 2>/dev/null || { rm -f "$tmp" 2>/dev/null; return 1; }
         sync 2>/dev/null || true
     else
         rm -f "$tmp" 2>/dev/null
+        return 1
     fi
 }
 
@@ -1167,9 +1168,9 @@ build_tier12_status_json() {
     fi
     sk_tg=false; [ -f "$BASE/star_toggle" ] && sk_tg=true
     sk_w=false; pidfile_running "$RUN_IQ/starkey.pgid" "ioniq-starkey" && sk_w=true
-    sk_swap=false; [ -f "$BASE/swrc_swap" ] && sk_swap=true
+    sk_swap=false; if [ -f "$BASE/swrc_swap" ] || [ -f "$ADDIO_SWRC_SWAP" ]; then sk_swap=true; fi
     dual_nav=false; if [ -f "$BASE/dual_nav" ] || [ -f "$ADDIO_DUAL_NAV" ]; then dual_nav=true; fi
-    tbt_onboard=false; [ -f "$BASE/tbt_onboard" ] && tbt_onboard=true
+    tbt_onboard=false; if [ -f "$BASE/tbt_onboard" ] || [ -f "$ADDIO_TBT_ONBOARD" ]; then tbt_onboard=true; fi
     mute_pause=false; [ -f "$(mute_pause_file)" ] && mute_pause=true
     aa_dpi=$(read_aa_dpi)
     hudshim_active=false
@@ -2985,12 +2986,15 @@ cmd_swrc_swap() {
     _h=$(helper_path ioniq-starkey.sh)
     case "${IQ_EXTRA:-}" in
         on)  /bin/sh "$_h" swrc_swap on >/dev/null 2>&1; printf '{"ok":true,"swrc_swap":true,"message":"%s"}\n' "$(msg swrc_swap_on)" ;;
-        off) gone "$BASE/swrc_swap" || { save_failed; return; }; /bin/sh "$_h" swrc_swap off >/dev/null 2>&1; printf '{"ok":true,"swrc_swap":false,"message":"%s"}\n' "$(msg swrc_swap_off)" ;;
+        # addioCable has switches of its own on the stick for this and for tbt_onboard, and either one is enough
+        off) gone "$BASE/swrc_swap" && gone "$ADDIO_SWRC_SWAP" || { save_failed; return; }; /bin/sh "$_h" swrc_swap off >/dev/null 2>&1; printf '{"ok":true,"swrc_swap":false,"message":"%s"}\n' "$(msg swrc_swap_off)" ;;
         *)   printf '{"ok":false,"error":"invalid_mode"}\n' ;;
     esac
 }
 
 ADDIO_DUAL_NAV=${IONIQAPP_ADDIO_DUAL_NAV:-/rw_data/om/iap2/dual_nav}
+ADDIO_SWRC_SWAP=${IONIQAPP_ADDIO_SWRC_SWAP:-/rw_data/om/iap2/swrc_swap}
+ADDIO_TBT_ONBOARD=${IONIQAPP_ADDIO_TBT_ONBOARD:-/rw_data/om/iap2/tbt_onboard}
 sync_nav_flags() {
     _ir=${IONIQAPP_IAP2_RUN:-/run/iap2bt}
     mkdir -p "$_ir" 2>/dev/null || true
@@ -3005,7 +3009,7 @@ sync_nav_flags() {
     else
         rm -f "$_ir/cpaac.dual_nav" 2>/dev/null || true
     fi
-    if [ -f "$BASE/tbt_onboard" ]; then
+    if [ -f "$BASE/tbt_onboard" ] || [ -f "$ADDIO_TBT_ONBOARD" ]; then
         if printf '1\n' > "$_ir/tbt_onboard.tmp" 2>/dev/null; then
             chmod 644 "$_ir/tbt_onboard.tmp" 2>/dev/null || true
             chsmack -a '*' "$_ir/tbt_onboard.tmp" 2>/dev/null || true
@@ -3054,7 +3058,7 @@ cmd_tbt_source() {
             printf '{"ok":true,"tbt_onboard":true,"message":"%s"}\n' "$(msg tbt_source_onboard)"
             ;;
         phone|off)
-            gone "$BASE/tbt_onboard" || { save_failed; return; }
+            gone "$BASE/tbt_onboard" && gone "$ADDIO_TBT_ONBOARD" || { save_failed; return; }
             sync_nav_flags
             sync 2>/dev/null || true
             printf '{"ok":true,"tbt_onboard":false,"message":"%s"}\n' "$(msg tbt_source_phone)"
@@ -5375,7 +5379,8 @@ cmd_status() {
     # Reboot is ONLY needed if user wants CarPlay Wireless ON, a Wi-Fi radio is present (or expected),
     # and libcpaac.so shim wasn't loaded at boot
     cp_reboot_pending=false
-    if [ "$cp_autostart" = "true" ] && [ "$cp_shim" = "false" ] && [ "$cp_waiting_adapter" = "false" ]; then
+    # (with the start stopped after failed ones a restart changes nothing: the page offers to resume it)
+    if [ "$cp_autostart" = "true" ] && [ "$cp_shim" = "false" ] && [ "$cp_waiting_adapter" = "false" ] && [ "$cp_stopped" = "false" ]; then
         cp_reboot_pending=true
     fi
     if [ -s "$RUNDIR/hotspot.boot" ]; then
@@ -6275,7 +6280,7 @@ cmd_wifi_disconnect() {
 
 cmd_wifi_forget() {
     ssid=${IQ_SSID:-}
-    saved_del "$ssid"
+    saved_del "$ssid" || { log "wifi_forget: cannot write $SAVED_FILE"; save_failed; return; }
     printf '{"ok":true,"message":"%s"}\n' "$(jesc "$(msg wifi_forgot_name "$ssid")")"
 }
 
@@ -6292,7 +6297,7 @@ cmd_system_reboot() {
 
 # Off switches that only remove a file still work on a full disk, and so does starting CarPlay now.
 case "$ACTION" in
-    carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_radio|carplay_dock|carplay_corners|carplay_theme|carplay_hotspot|carplay_scale|\
+    set_lang|set_brand|set_vehicle|wifi_forget|carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_radio|carplay_dock|carplay_corners|carplay_theme|carplay_hotspot|carplay_scale|\
     confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|precond_max_min|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
     modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|lka_set|ota_enable|avatar_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero|drivedata_*)
         can_save || { log "$ACTION: cannot write to $BASE"; save_failed; exit 0; } ;;

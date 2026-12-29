@@ -659,6 +659,7 @@ static int link_stage(void)
         { "spp_connected", 1 }, { "session_start", 1 }, { "wifi_config_sent", 2 }, { "carplay_start_sent", 2 },
         { "aa_wpp_start", 2 }, { "tunnel_start", 3 }, { "aa_projection_active", 3 },
         { "tunnel_end", 0 }, { "tunnel_session_closed", 0 }, { "aa_projection_ended", 0 }, { "waiting_for_phone", 0 },
+        { "shutdown", 0 },   /* iap2bt was stopped */
     };
     const char *path = getenv("IONIQAPP_STATE_FILE");
     FILE *f = fopen(path ? path : "/run/iap2bt/state", "r");
