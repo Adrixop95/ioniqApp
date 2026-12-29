@@ -31,20 +31,66 @@ Rectangle {
         return I18n.translate(appLang, text, Array.prototype.slice.call(arguments, 1));
     }
 
-    // Automatic & manually overridable vehicle brand/theme (Hyundai Day/Night, Kia Eco Blue, Kia Neon Dark).
-    // Precedence: manual brandMode override -> cached detectedBrand -> initialBrand (seeded by Home).
+    // Automatic & manually overridable vehicle brand/theme (Hyundai Day/Night, Kia Eco Blue, Kia Neon Dark, Genesis Copper).
+    // Precedence: manual brandMode override -> cached detectedBrand -> -gui:2 Genesis -> initialBrand (seeded by Home).
+    property string launchGui: Vehicle.launchArg(Qt.application.arguments, "gui")
     property string initialBrand: "hyundai"
     property string brandMode: "auto"
     property string detectedBrand: ""
-    property string activeBrand: (brandMode === "kia" || brandMode === "kia_blue" || brandMode === "hyundai")
+    property string activeBrand: (brandMode === "kia" || brandMode === "kia_blue" || brandMode === "hyundai" || brandMode === "genesis")
                                  ? brandMode
-                                 : (detectedBrand.length ? detectedBrand : initialBrand)
+                                 : (detectedBrand.length ? detectedBrand : (launchGui === "2" ? "genesis" : initialBrand))
     property bool isKia: activeBrand === "kia" || activeBrand === "kia_blue"
     property bool isKiaBlue: activeBrand === "kia_blue"
+    property bool isGenesis: activeBrand === "genesis"
     property string brandAppName: isKia ? "Kia Control"
-                                   : Vehicle.launchArg(Qt.application.arguments, "gui") === "1" ? "Hyundai Control" : "IONIQ Control"
-    property string brandName: isKia ? "Kia" : "Hyundai"
+                                   : isGenesis ? "Genesis Control"
+                                   : launchGui === "1" ? "Hyundai Control" : "IONIQ Control"
+    property string brandName: isKia ? "Kia" : (isGenesis ? "Genesis" : "Hyundai")
     property string brandConnect: isKia ? "Kia Connect" : "Bluelink"
+
+    function hexToRgba(hex, alpha) {
+        if (!hex || hex.length < 7) return Qt.rgba(0, 0.71, 0.94, alpha);
+        var s = (hex.charAt(0) === "#") ? hex.slice(1) : hex;
+        if (s.length === 8) s = s.slice(2);
+        var r = parseInt(s.slice(0, 2), 16) / 255.0;
+        var g = parseInt(s.slice(2, 4), 16) / 255.0;
+        var b = parseInt(s.slice(4, 6), 16) / 255.0;
+        return Qt.rgba(r, g, b, alpha);
+    }
+
+    function hexToCssRgba(hex, alpha) {
+        if (!hex || hex.length < 7) return "rgba(0, 180, 240, " + alpha + ")";
+        var s = (hex.charAt(0) === "#") ? hex.slice(1) : hex;
+        if (s.length === 8) s = s.slice(2);
+        var r = parseInt(s.slice(0, 2), 16);
+        var g = parseInt(s.slice(2, 4), 16);
+        var b = parseInt(s.slice(4, 6), 16);
+        return "rgba(" + r + ", " + g + ", " + b + ", " + alpha + ")";
+    }
+
+    // Reusable crisp white checkmark Canvas for 40x40 Hyundai USM rounded-square checkboxes
+    Component {
+        id: usmCheckCanvasComp
+        Canvas {
+            anchors.fill: parent
+            antialiasing: true
+            onPaint: {
+                var ctx = getContext("2d");
+                ctx.clearRect(0, 0, width, height);
+                ctx.strokeStyle = "#FFFFFF";
+                ctx.lineWidth = 3.2;
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+                ctx.beginPath();
+                ctx.moveTo(width * 0.24, height * 0.52);
+                ctx.lineTo(width * 0.43, height * 0.71);
+                ctx.lineTo(width * 0.77, height * 0.30);
+                ctx.stroke();
+            }
+            Component.onCompleted: requestPaint()
+        }
+    }
 
     // Centralized Hyundai/Kia color tokens (edit ui/Theme.js to retheme all QML surfaces).
     property var th: Theme.palette(activeBrand, isDay)
@@ -2675,7 +2721,7 @@ Rectangle {
     }
 
     // =========================================================================
-    // OEM TITLE BAR (y: 90..180, height: 90px)
+    // OEM TITLE BAR (y: 90..180, height: 90px) — Luce USM Flat Chrome
     // =========================================================================
     Rectangle {
         id: titleBar
@@ -2690,12 +2736,12 @@ Rectangle {
 
         // Left OEM Title Buttons
         Row {
-            anchors.left: parent.left; anchors.leftMargin: 16
+            anchors.left: parent.left; anchors.leftMargin: 20
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 10
+            spacing: 12
 
             Rectangle {
-                width: 174; height: 68; radius: 14
+                width: 152; height: 60; radius: 12
                 color: backMa.pressed ? cBtnPressed : cBtnBg
                 border.color: backMa.pressed ? cAccent : cBtnBorder
                 border.width: 1
@@ -2704,7 +2750,8 @@ Rectangle {
                     text: "<  Home"
                     color: backMa.pressed ? cAccent : cText
                     font.family: "HKMC_FONT_R"
-                    font.pixelSize: 32
+                    font.bold: false
+                    font.pixelSize: 28
                 }
                 MouseArea {
                     id: backMa; anchors.fill: parent
@@ -2715,21 +2762,24 @@ Rectangle {
                 }
             }
 
+            // Safety UX: only show amber Reboot (required) next to < Home when a reboot is actually pending
             Rectangle {
-                width: rebootNeeded ? 280 : 196; height: 68; radius: 14
-                color: rbTopMa.pressed ? cBtnPressed : cBtnBg
-                border.color: rebootNeeded ? cWarn : (rbTopMa.pressed ? cAccent : cBtnBorder)
-                border.width: rebootNeeded ? 2 : 1
+                visible: rebootNeeded
+                width: 268; height: 60; radius: 12
+                color: rbTopMa.pressed ? cBtnPressed : cWarnBg
+                border.color: cWarn
+                border.width: 2
                 Text {
                     anchors.centerIn: parent
-                    text: rebootNeeded ? tr("Reboot (required)") : tr("Reboot")
-                    color: rebootNeeded ? cWarn : (rbTopMa.pressed ? cAccent : cText)
-                    font.family: rebootNeeded ? "HKMC_FONT_B" : "HKMC_FONT_R"
-                    font.pixelSize: 30
+                    text: tr("Reboot (required)")
+                    color: cWarn
+                    font.family: "HKMC_FONT_R"
+                    font.bold: false
+                    font.pixelSize: 25
                     width: parent.width - 16; height: parent.height
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     fontSizeMode: Text.HorizontalFit
-                    minimumPixelSize: 24
+                    minimumPixelSize: 20
                 }
                 MouseArea {
                     id: rbTopMa; anchors.fill: parent
@@ -2738,23 +2788,24 @@ Rectangle {
             }
         }
 
-        // Centered OEM Bold Title
+        // Centered Luce USM Regular Title
         Text {
             anchors.centerIn: parent
             text: brandAppName
-            color: cText
-            font.family: "HKMC_FONT_B"
-            font.pixelSize: 42
+            color: cTextStrong
+            font.family: "HKMC_FONT_R"
+            font.bold: false
+            font.pixelSize: 38
         }
 
-        // Right Status Indicator Pill
+        // Right Borderless Luce Status Indicator
         Row {
             anchors.right: parent.right; anchors.rightMargin: 28
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 12
+            spacing: 10
 
             Rectangle {
-                width: 12; height: 12; radius: 6
+                width: 8; height: 8; radius: 4
                 anchors.verticalCenter: parent.verticalCenter
                 color: !backendOnline ? (initialLoadPending ? cTextSub : cDanger) : (wifiConnected ? cTeal : cTextSub)
             }
@@ -2769,7 +2820,8 @@ Rectangle {
                       : (wifiConnected ? (wifiSsid + (wifiIpv4 ? (" · " + wifiIpv4) : "")) : tr("Wi-Fi disconnected"))
                 color: cTextSub
                 font.family: "HKMC_FONT_R"
-                font.pixelSize: fs(26)
+                font.bold: false
+                font.pixelSize: fs(23)
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 17
             }
@@ -2777,19 +2829,12 @@ Rectangle {
 
         Rectangle {
             anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-            height: 2; color: cDividerStrong
-        }
-        Rectangle {
-            x: 0; y: 90; width: 1920; height: 8
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: th.titleShadow }
-                GradientStop { position: 1.0; color: "#00000000" }
-            }
+            height: 1; color: cDividerStrong
         }
     }
 
     // =========================================================================
-    // LEFT CATEGORY MENU (x: 0..380, y: 180..720) — 6 OOTB Hyundai Tabs
+    // LEFT CATEGORY MENU (x: 0..380, y: 180..720) — Luce USM Bottom-Glow Rail
     // =========================================================================
     Rectangle {
         id: leftRail
@@ -2812,44 +2857,39 @@ Rectangle {
                     { title: tr("Settings"), sub: tr("Language & app info") }
                 ]
                 delegate: Rectangle {
-                    width: 378
-                    height: 70
+                    width: 379
+                    height: 68
                     property bool active: appRoot.currentTab === index
-                    color: tabMa.pressed ? cRowPressed : (active ? cRailActiveBg : "transparent")
+                    color: tabMa.pressed ? cRowPressed : "transparent"
 
-                    Column {
+                    // Bottom-up translucent accent glow on selected tab
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: parent.active
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: "transparent" }
+                            GradientStop { position: 1.0; color: appRoot.hexToRgba(cAccent, isDay ? 0.14 : 0.16) }
+                        }
+                    }
+
+                    Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left; anchors.leftMargin: 30
-                        anchors.right: parent.right; anchors.rightMargin: 18
-                        spacing: 2
-
-                        Text {
-                            text: modelData.title
-                            color: parent.parent.active ? cAccent : cText
-                            font.family: parent.parent.active ? "HKMC_FONT_B" : "HKMC_FONT_R"
-                            font.pixelSize: 28
-                            height: 34; verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
-                            width: parent.width
-                        }
-                        Text {
-                            text: modelData.sub
-                            color: parent.parent.active ? cAccent : cTextSub
-                            opacity: parent.parent.active ? 0.85 : 1.0
-                            font.family: "HKMC_FONT_R"
-                            font.pixelSize: fs(19)
-                            fontSizeMode: Text.HorizontalFit
-                            minimumPixelSize: 17
-                            elide: Text.ElideRight
-                            width: parent.width
-                            height: 28; verticalAlignment: Text.AlignVCenter
-                        }
+                        x: 34
+                        width: parent.width - 52
+                        text: modelData.title
+                        color: parent.active ? cTextStrong : cText
+                        opacity: parent.active ? 1.0 : 0.82
+                        font.family: "HKMC_FONT_R"
+                        font.bold: false
+                        font.pixelSize: 29
+                        height: 40; verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
                     }
 
                     Rectangle {
                         anchors.bottom: parent.bottom
                         anchors.left: parent.left; anchors.right: parent.right
-                        height: parent.active ? 3 : 1
+                        height: parent.active ? 2 : 1
                         color: parent.active ? cAccent : cDivider
                     }
 
@@ -2877,17 +2917,17 @@ Rectangle {
         }
 
         Text {
-            anchors.left: parent.left; anchors.leftMargin: 30
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 18
+            anchors.left: parent.left; anchors.leftMargin: 34
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 16
             text: (mockMode ? "VM Mock · " : "Gen5W_L · ") + "Uptime " + formatUptime(sysUptime)
             color: cTextSub
             font.family: "HKMC_FONT_R"
-            font.pixelSize: fs(20)
+            font.pixelSize: fs(19)
         }
 
         Rectangle {
             anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
-            width: 2; color: cDividerStrong
+            width: 1; color: cDividerStrong
         }
     }
 
@@ -2959,8 +2999,8 @@ Rectangle {
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left; anchors.leftMargin: 36
-                        anchors.right: cpSwitch.left; anchors.rightMargin: 24
+                        anchors.left: cpSwitch.right; anchors.leftMargin: 20
+                        anchors.right: parent.right; anchors.rightMargin: 28
                         spacing: 0
 
                         Text {
@@ -2993,37 +3033,32 @@ Rectangle {
 
                     Rectangle {
                         id: cpSwitch
-                        anchors.right: parent.right; anchors.rightMargin: 36
+                        anchors.left: parent.left; anchors.leftMargin: 28
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 104; height: 50; radius: 25
+                        width: 40; height: 40; radius: 8
                         color: cpApActive ? cAccent : cSwitchOff
-
-                        Rectangle {
-                            width: 40; height: 40; radius: 20
-                            y: 5
-                            x: cpApActive ? 59 : 5
-                            color: "#FFFFFF"
-                            Behavior on x { NumberAnimation { duration: 150 } }
-                        }
+                        border.width: 1
+                        border.color: cpApActive ? cAccent : cBtnBorder
+                        Loader { anchors.fill: parent; active: cpApActive; sourceComponent: usmCheckCanvasComp }
                     }
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
 
                     MouseArea {
                         id: rowCpHelpMa
-                        anchors.left: parent.left; anchors.right: rowCpMa.left
+                        anchors.left: rowCpMa.right; anchors.right: parent.right
                         anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: appRoot.selectHelp("cp_live")
                     }
 
                     MouseArea {
                         id: rowCpMa
-                        width: 168
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        width: 96
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (cpApActive) {
@@ -3050,8 +3085,8 @@ Rectangle {
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left; anchors.leftMargin: 36
-                        anchors.right: bootSwitch.left; anchors.rightMargin: 24
+                        anchors.left: bootSwitch.right; anchors.leftMargin: 20
+                        anchors.right: parent.right; anchors.rightMargin: 28
                         spacing: 0
 
                         Text {
@@ -3081,37 +3116,32 @@ Rectangle {
 
                     Rectangle {
                         id: bootSwitch
-                        anchors.right: parent.right; anchors.rightMargin: 36
+                        anchors.left: parent.left; anchors.leftMargin: 28
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 104; height: 50; radius: 25
+                        width: 40; height: 40; radius: 8
                         color: cpAutostart ? cAccent : cSwitchOff
-
-                        Rectangle {
-                            width: 40; height: 40; radius: 20
-                            y: 5
-                            x: cpAutostart ? 59 : 5
-                            color: "#FFFFFF"
-                            Behavior on x { NumberAnimation { duration: 150 } }
-                        }
+                        border.width: 1
+                        border.color: cpAutostart ? cAccent : cBtnBorder
+                        Loader { anchors.fill: parent; active: cpAutostart; sourceComponent: usmCheckCanvasComp }
                     }
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
 
                     MouseArea {
                         id: rowBootHelpMa
-                        anchors.left: parent.left; anchors.right: rowBootMa.left
+                        anchors.left: rowBootMa.right; anchors.right: parent.right
                         anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: appRoot.selectHelp("cp_boot")
                     }
 
                     MouseArea {
                         id: rowBootMa
-                        width: 168
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        width: 96
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (cpAutostart) {
@@ -3224,7 +3254,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -3318,7 +3348,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -3403,7 +3433,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -3498,7 +3528,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -3600,7 +3630,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -3692,7 +3722,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -3786,7 +3816,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -3875,7 +3905,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -3967,7 +3997,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -4057,7 +4087,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -4230,7 +4260,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -4242,8 +4272,8 @@ Rectangle {
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left; anchors.leftMargin: 36
-                        anchors.right: confSwitch.left; anchors.rightMargin: 24
+                        anchors.left: confSwitch.right; anchors.leftMargin: 20
+                        anchors.right: parent.right; anchors.rightMargin: 28
                         spacing: 0
 
                         Text {
@@ -4270,37 +4300,32 @@ Rectangle {
 
                     Rectangle {
                         id: confSwitch
-                        anchors.right: parent.right; anchors.rightMargin: 36
+                        anchors.left: parent.left; anchors.leftMargin: 28
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 104; height: 50; radius: 25
+                        width: 40; height: 40; radius: 8
                         color: confirmSkipEnabled ? cAccent : cSwitchOff
-
-                        Rectangle {
-                            width: 40; height: 40; radius: 20
-                            y: 5
-                            x: confirmSkipEnabled ? 59 : 5
-                            color: "#FFFFFF"
-                            Behavior on x { NumberAnimation { duration: 150 } }
-                        }
+                        border.width: 1
+                        border.color: confirmSkipEnabled ? cAccent : cBtnBorder
+                        Loader { anchors.fill: parent; active: confirmSkipEnabled; sourceComponent: usmCheckCanvasComp }
                     }
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
 
                     MouseArea {
                         id: rowConfHelpMa
-                        anchors.left: parent.left; anchors.right: rowConfMa.left
+                        anchors.left: rowConfMa.right; anchors.right: parent.right
                         anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: appRoot.selectHelp("skip_confirm")
                     }
 
                     MouseArea {
                         id: rowConfMa
-                        width: 168
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        width: 96
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (confirmSkipEnabled) {
@@ -4328,8 +4353,8 @@ Rectangle {
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left; anchors.leftMargin: 36
-                        anchors.right: apOpenSwitch.left; anchors.rightMargin: 24
+                        anchors.left: apOpenSwitch.right; anchors.leftMargin: 20
+                        anchors.right: parent.right; anchors.rightMargin: 28
                         spacing: 0
 
                         Text {
@@ -4356,37 +4381,32 @@ Rectangle {
 
                     Rectangle {
                         id: apOpenSwitch
-                        anchors.right: parent.right; anchors.rightMargin: 36
+                        anchors.left: parent.left; anchors.leftMargin: 28
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 104; height: 50; radius: 25
+                        width: 40; height: 40; radius: 8
                         color: autoProjEnabled ? cAccent : cSwitchOff
-
-                        Rectangle {
-                            width: 40; height: 40; radius: 20
-                            y: 5
-                            x: autoProjEnabled ? 59 : 5
-                            color: "#FFFFFF"
-                            Behavior on x { NumberAnimation { duration: 150 } }
-                        }
+                        border.width: 1
+                        border.color: autoProjEnabled ? cAccent : cBtnBorder
+                        Loader { anchors.fill: parent; active: autoProjEnabled; sourceComponent: usmCheckCanvasComp }
                     }
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
 
                     MouseArea {
                         id: rowApOpenHelpMa
-                        anchors.left: parent.left; anchors.right: rowApOpenMa.left
+                        anchors.left: rowApOpenMa.right; anchors.right: parent.right
                         anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: appRoot.selectHelp("auto_proj")
                     }
 
                     MouseArea {
                         id: rowApOpenMa
-                        width: 168
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        width: 96
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (autoProjEnabled) {
@@ -4414,8 +4434,8 @@ Rectangle {
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left; anchors.leftMargin: 36
-                        anchors.right: dualNavSwitch.left; anchors.rightMargin: 24
+                        anchors.left: dualNavSwitch.right; anchors.leftMargin: 20
+                        anchors.right: parent.right; anchors.rightMargin: 28
                         spacing: 0
 
                         Text {
@@ -4445,37 +4465,32 @@ Rectangle {
 
                     Rectangle {
                         id: dualNavSwitch
-                        anchors.right: parent.right; anchors.rightMargin: 36
+                        anchors.left: parent.left; anchors.leftMargin: 28
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 104; height: 50; radius: 25
+                        width: 40; height: 40; radius: 8
                         color: dualNavEnabled ? cAccent : cSwitchOff
-
-                        Rectangle {
-                            width: 40; height: 40; radius: 20
-                            y: 5
-                            x: dualNavEnabled ? 59 : 5
-                            color: "#FFFFFF"
-                            Behavior on x { NumberAnimation { duration: 150 } }
-                        }
+                        border.width: 1
+                        border.color: dualNavEnabled ? cAccent : cBtnBorder
+                        Loader { anchors.fill: parent; active: dualNavEnabled; sourceComponent: usmCheckCanvasComp }
                     }
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
 
                     MouseArea {
                         id: rowDualNavHelpMa
-                        anchors.left: parent.left; anchors.right: rowDualNavMa.left
+                        anchors.left: rowDualNavMa.right; anchors.right: parent.right
                         anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: appRoot.selectHelp("dual_nav")
                     }
 
                     MouseArea {
                         id: rowDualNavMa
-                        width: 168
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        width: 96
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             runAction(tr("Updating navigation setting..."), "/api/dual_nav", "extra=" + (dualNavEnabled ? "off" : "on"));
@@ -4491,8 +4506,8 @@ Rectangle {
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left; anchors.leftMargin: 36
-                        anchors.right: mutePauseSwitch.left; anchors.rightMargin: 24
+                        anchors.left: mutePauseSwitch.right; anchors.leftMargin: 20
+                        anchors.right: parent.right; anchors.rightMargin: 28
                         spacing: 0
 
                         Text {
@@ -4522,37 +4537,32 @@ Rectangle {
 
                     Rectangle {
                         id: mutePauseSwitch
-                        anchors.right: parent.right; anchors.rightMargin: 36
+                        anchors.left: parent.left; anchors.leftMargin: 28
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 104; height: 50; radius: 25
+                        width: 40; height: 40; radius: 8
                         color: mutePause ? cAccent : cSwitchOff
-
-                        Rectangle {
-                            width: 40; height: 40; radius: 20
-                            y: 5
-                            x: mutePause ? 59 : 5
-                            color: "#FFFFFF"
-                            Behavior on x { NumberAnimation { duration: 150 } }
-                        }
+                        border.width: 1
+                        border.color: mutePause ? cAccent : cBtnBorder
+                        Loader { anchors.fill: parent; active: mutePause; sourceComponent: usmCheckCanvasComp }
                     }
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
 
                     MouseArea {
                         id: rowMutePauseHelpMa
-                        anchors.left: parent.left; anchors.right: rowMutePauseMa.left
+                        anchors.left: rowMutePauseMa.right; anchors.right: parent.right
                         anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: appRoot.selectHelp("mute_pause")
                     }
 
                     MouseArea {
                         id: rowMutePauseMa
-                        width: 168
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        width: 96
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             runAction(tr("Updating mute setting..."), "/api/mute_pause", "extra=" + (mutePause ? "off" : "on"));
@@ -4632,7 +4642,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -4645,8 +4655,8 @@ Rectangle {
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left; anchors.leftMargin: 36
-                        anchors.right: fbSwitch.left; anchors.rightMargin: 24
+                        anchors.left: fbSwitch.right; anchors.leftMargin: 20
+                        anchors.right: parent.right; anchors.rightMargin: 28
                         spacing: 0
 
                         Text {
@@ -4673,37 +4683,32 @@ Rectangle {
 
                     Rectangle {
                         id: fbSwitch
-                        anchors.right: parent.right; anchors.rightMargin: 36
+                        anchors.left: parent.left; anchors.leftMargin: 28
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 104; height: 50; radius: 25
+                        width: 40; height: 40; radius: 8
                         color: fastBootEnabled ? cAccent : cSwitchOff
-
-                        Rectangle {
-                            width: 40; height: 40; radius: 20
-                            y: 5
-                            x: fastBootEnabled ? 59 : 5
-                            color: "#FFFFFF"
-                            Behavior on x { NumberAnimation { duration: 150 } }
-                        }
+                        border.width: 1
+                        border.color: fastBootEnabled ? cAccent : cBtnBorder
+                        Loader { anchors.fill: parent; active: fastBootEnabled; sourceComponent: usmCheckCanvasComp }
                     }
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
 
                     MouseArea {
                         id: rowFbHelpMa
-                        anchors.left: parent.left; anchors.right: rowFbMa.left
+                        anchors.left: rowFbMa.right; anchors.right: parent.right
                         anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: appRoot.selectHelp("fast_boot")
                     }
 
                     MouseArea {
                         id: rowFbMa
-                        width: 168
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        width: 96
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (fastBootEnabled) {
@@ -4731,8 +4736,8 @@ Rectangle {
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left; anchors.leftMargin: 36
-                        anchors.right: otaSwitch.left; anchors.rightMargin: 24
+                        anchors.left: otaSwitch.right; anchors.leftMargin: 20
+                        anchors.right: parent.right; anchors.rightMargin: 28
                         spacing: 0
 
                         Text {
@@ -4759,37 +4764,32 @@ Rectangle {
 
                     Rectangle {
                         id: otaSwitch
-                        anchors.right: parent.right; anchors.rightMargin: 36
+                        anchors.left: parent.left; anchors.leftMargin: 28
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 104; height: 50; radius: 25
+                        width: 40; height: 40; radius: 8
                         color: otaEnabled ? cAccent : cSwitchOff
-
-                        Rectangle {
-                            width: 40; height: 40; radius: 20
-                            y: 5
-                            x: otaEnabled ? 59 : 5
-                            color: "#FFFFFF"
-                            Behavior on x { NumberAnimation { duration: 150 } }
-                        }
+                        border.width: 1
+                        border.color: otaEnabled ? cAccent : cBtnBorder
+                        Loader { anchors.fill: parent; active: otaEnabled; sourceComponent: usmCheckCanvasComp }
                     }
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
 
                     MouseArea {
                         id: rowOtaHelpMa
-                        anchors.left: parent.left; anchors.right: rowOtaMa.left
+                        anchors.left: rowOtaMa.right; anchors.right: parent.right
                         anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: appRoot.selectHelp("ota_block")
                     }
 
                     MouseArea {
                         id: rowOtaMa
-                        width: 168
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        width: 96
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (otaEnabled) {
@@ -4816,8 +4816,8 @@ Rectangle {
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.left: parent.left; anchors.leftMargin: 36
-                        anchors.right: sshSwitch.left; anchors.rightMargin: 24
+                        anchors.left: sshSwitch.right; anchors.leftMargin: 20
+                        anchors.right: parent.right; anchors.rightMargin: 28
                         spacing: 0
 
                         Text {
@@ -4846,37 +4846,32 @@ Rectangle {
 
                     Rectangle {
                         id: sshSwitch
-                        anchors.right: parent.right; anchors.rightMargin: 36
+                        anchors.left: parent.left; anchors.leftMargin: 28
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 104; height: 50; radius: 25
+                        width: 40; height: 40; radius: 8
                         color: sshRunning ? cAccent : cSwitchOff
-
-                        Rectangle {
-                            width: 40; height: 40; radius: 20
-                            y: 5
-                            x: sshRunning ? 59 : 5
-                            color: "#FFFFFF"
-                            Behavior on x { NumberAnimation { duration: 150 } }
-                        }
+                        border.width: 1
+                        border.color: sshRunning ? cAccent : cBtnBorder
+                        Loader { anchors.fill: parent; active: sshRunning; sourceComponent: usmCheckCanvasComp }
                     }
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
 
                     MouseArea {
                         id: rowSshHelpMa
-                        anchors.left: parent.left; anchors.right: rowSshMa.left
+                        anchors.left: rowSshMa.right; anchors.right: parent.right
                         anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: appRoot.selectHelp("ssh_access")
                     }
 
                     MouseArea {
                         id: rowSshMa
-                        width: 168
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        width: 96
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (sshRunning) {
@@ -4949,15 +4944,15 @@ Rectangle {
 
                     MouseArea {
                         id: rowWifiHelpMa
-                        anchors.left: parent.left; anchors.right: rowWifiMa.left
+                        anchors.left: rowWifiMa.right; anchors.right: parent.right
                         anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: appRoot.selectHelp("wifi_jump")
                     }
 
                     MouseArea {
                         id: rowWifiMa
-                        width: 168
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        width: 96
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             appRoot.currentTab = 4;
@@ -4974,168 +4969,353 @@ Rectangle {
                 color: cDivider
             }
 
-            // Right Contextual Info Panel
+            // Right Contextual 3D Studio Stage & Info Panel
             Item {
                 x: 951; y: 0; width: 589; height: parent.height
 
                 Column {
                     visible: appRoot.helpTopic === ""
-                    anchors.top: parent.top; anchors.topMargin: 22
-                    anchors.left: parent.left; anchors.leftMargin: 36
-                    anchors.right: parent.right; anchors.rightMargin: 36
-                    spacing: 14
-                    Row {
-                        width: parent.width
-                        spacing: 20
+                    anchors.top: parent.top; anchors.topMargin: 12
+                    anchors.left: parent.left; anchors.leftMargin: 32
+                    anchors.right: parent.right; anchors.rightMargin: 32
+                    anchors.bottom: tab0FootRow.top; anchors.bottomMargin: 10
+                    spacing: 10
 
-                        Rectangle {
-                            width: 92; height: 92; radius: 20
-                            color: cCardBg
-                            border.color: cDividerStrong
-                            border.width: 1
+                    // Live 3D Studio Stage: Dual-Screen Dashboard (stage_dash.jpg, 640x360 -> 512x288)
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 512; height: 288; radius: 14
+                        color: "#0A0B0D"
+                        border.color: cDividerStrong; border.width: isDay ? 1 : 0
+                        clip: true
+
+                        Image {
+                            anchors.fill: parent
+                            source: "stage_dash.jpg"
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: false
+                            visible: status === Image.Ready
+                        }
+
+                        Canvas {
+                            id: dashStageCanvas
+                            anchors.fill: parent
+                            antialiasing: true
+                            property bool stActive: appRoot.cpApActive || appRoot.cpIap2bt
+                            property string stUltra: appRoot.cpUltraMode
+                            property string stStyle: appRoot.cpUltraStyle
+                            property string stDock: appRoot.cpDockMode
+                            property string stCorners: appRoot.cpCornersMode
+                            property bool stSplit: appRoot.cpSplitScreen || appRoot.evPanelEnabled
+                            property bool stTbt: appRoot.cpHudshimEnabled
+                            property string stAccent: appRoot.cAccent
+                            property string stTeal: appRoot.cTeal
+                            onStActiveChanged: requestPaint()
+                            onStUltraChanged: requestPaint()
+                            onStStyleChanged: requestPaint()
+                            onStDockChanged: requestPaint()
+                            onStCornersChanged: requestPaint()
+                            onStSplitChanged: requestPaint()
+                            onStTbtChanged: requestPaint()
+                            onStAccentChanged: requestPaint()
+                            onStTealChanged: requestPaint()
+                            Component.onCompleted: requestPaint()
+
+                            onPaint: {
+                                var ctx = getContext("2d");
+                                var W = width, H = height;
+                                ctx.clearRect(0, 0, W, H);
+
+                                // Calibrated 12.3" glass bezel quad (normalized to 608x342 reference)
+                                var p0 = [W * 274 / 608, H * 108 / 342];
+                                var p1 = [W * 407 / 608, H * 116 / 342];
+                                var p2 = [W * 411 / 608, H * 173 / 342];
+                                var p3 = [W * 274 / 608, H * 162 / 342];
+                                function bilerp(u, v) {
+                                    var tx = p0[0] + (p1[0] - p0[0]) * u;
+                                    var ty = p0[1] + (p1[1] - p0[1]) * u;
+                                    var bx = p3[0] + (p2[0] - p3[0]) * u;
+                                    var by = p3[1] + (p2[1] - p3[1]) * u;
+                                    return [tx + (bx - tx) * v, ty + (by - ty) * v];
+                                }
+                                function quadPath(u0, v0, u1, v1) {
+                                    var a = bilerp(u0, v0), b = bilerp(u1, v0), c = bilerp(u1, v1), d = bilerp(u0, v1);
+                                    ctx.beginPath();
+                                    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+                                    ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
+                                    ctx.closePath();
+                                }
+
+                                // Soft ambient screen spill glow
+                                if (stActive) {
+                                    var gc = bilerp(0.5, 0.5);
+                                    var g = ctx.createRadialGradient(gc[0], gc[1], 4, gc[0], gc[1], W * 0.16);
+                                    g.addColorStop(0.0, appRoot.hexToCssRgba(stAccent, 0.22));
+                                    g.addColorStop(1.0, appRoot.hexToCssRgba(stAccent, 0.0));
+                                    ctx.fillStyle = g;
+                                    ctx.fillRect(0, 0, W, H);
+                                }
+
+                                // Clip strictly inside the tilted 12.3" screen bezel
+                                ctx.save();
+                                quadPath(0, 0, 1, 1);
+                                ctx.clip();
+
+                                // Base dark CarPlay canvas
+                                ctx.fillStyle = stActive ? "#0D1520" : "#0A0C10";
+                                quadPath(0, 0, 1, 1);
+                                ctx.fill();
+
+                                // Subtle map grid & route inside main area
+                                var mapU0 = (stDock === "bottom") ? 0.02 : 0.14;
+                                var mapU1 = stSplit ? 0.68 : 0.98;
+                                var mapV1 = (stDock === "bottom") ? 0.78 : (stUltra !== "off" ? 0.74 : 0.96);
+
+                                ctx.strokeStyle = stActive ? "rgba(255, 255, 255, 0.10)" : "rgba(255, 255, 255, 0.04)";
+                                ctx.lineWidth = 1;
+                                for (var r = 1; r <= 3; r++) {
+                                    var ra = bilerp(mapU0, r * 0.24), rb = bilerp(mapU1, r * 0.24);
+                                    ctx.beginPath(); ctx.moveTo(ra[0], ra[1]); ctx.lineTo(rb[0], rb[1]); ctx.stroke();
+                                }
+                                // Glowing route polyline
+                                var rt0 = bilerp(mapU0 + 0.10, mapV1 - 0.10);
+                                var rt1 = bilerp(mapU0 + 0.24, 0.52);
+                                var rt2 = bilerp(mapU0 + 0.36, 0.34);
+                                var rt3 = bilerp(mapU1 - 0.10, 0.22);
+                                ctx.strokeStyle = stActive ? stAccent : "#35404E";
+                                ctx.lineWidth = 2.4;
+                                ctx.beginPath();
+                                ctx.moveTo(rt0[0], rt0[1]); ctx.lineTo(rt1[0], rt1[1]);
+                                ctx.lineTo(rt2[0], rt2[1]); ctx.lineTo(rt3[0], rt3[1]);
+                                ctx.stroke();
+
+                                // Dock bar (left side vs bottom)
+                                ctx.fillStyle = stActive ? "rgba(20, 28, 40, 0.92)" : "rgba(18, 22, 28, 0.7)";
+                                if (stDock === "bottom") {
+                                    quadPath(0.01, 0.80, 0.99, 0.99);
+                                    ctx.fill();
+                                    for (var di = 0; di < 4; di++) {
+                                        ctx.fillStyle = (di === 0 && stActive) ? stAccent : "rgba(255,255,255,0.28)";
+                                        quadPath(0.14 + di * 0.18, 0.84, 0.22 + di * 0.18, 0.95);
+                                        ctx.fill();
+                                    }
+                                } else {
+                                    quadPath(0.01, 0.02, 0.12, 0.98);
+                                    ctx.fill();
+                                    for (var dj = 0; dj < 4; dj++) {
+                                        ctx.fillStyle = (dj === 0 && stActive) ? stAccent : "rgba(255,255,255,0.28)";
+                                        quadPath(0.03, 0.09 + dj * 0.22, 0.10, 0.23 + dj * 0.22);
+                                        ctx.fill();
+                                    }
+                                }
+
+                                // CarPlay Ultra Climate / Car bar cards
+                                if (stUltra !== "off" && stDock !== "bottom") {
+                                    ctx.fillStyle = "rgba(18, 209, 180, 0.22)";
+                                    quadPath(mapU0, 0.78, mapU0 + 0.24, 0.95); ctx.fill();
+                                    ctx.fillStyle = "rgba(0, 180, 240, 0.22)";
+                                    quadPath(mapU0 + 0.27, 0.78, mapU1 - 0.02, 0.95); ctx.fill();
+                                }
+
+                                // Right 1/3 Split-Screen EV / Telemetry curve
+                                if (stSplit) {
+                                    ctx.fillStyle = "rgba(12, 18, 28, 0.92)";
+                                    quadPath(0.70, 0.02, 0.99, (stDock === "bottom" ? 0.78 : 0.98));
+                                    ctx.fill();
+                                    ctx.strokeStyle = stActive ? stTeal : "#3A4654";
+                                    ctx.lineWidth = 1.6;
+                                    var sp0 = bilerp(0.73, 0.62), sp1 = bilerp(0.80, 0.42), sp2 = bilerp(0.88, 0.50), sp3 = bilerp(0.96, 0.26);
+                                    ctx.beginPath();
+                                    ctx.moveTo(sp0[0], sp0[1]); ctx.lineTo(sp1[0], sp1[1]);
+                                    ctx.lineTo(sp2[0], sp2[1]); ctx.lineTo(sp3[0], sp3[1]);
+                                    ctx.stroke();
+                                }
+
+                                // Dim when paused/inactive
+                                if (!stActive) {
+                                    ctx.fillStyle = "rgba(10, 11, 13, 0.68)";
+                                    quadPath(0, 0, 1, 1);
+                                    ctx.fill();
+                                }
+                                ctx.restore();
+
+                                // Crisp bezel rim
+                                ctx.strokeStyle = stActive ? (stCorners === "rounded" ? appRoot.hexToCssRgba(stAccent, 0.55) : "rgba(255, 255, 255, 0.35)") : "rgba(255, 255, 255, 0.12)";
+                                ctx.lineWidth = 1.2;
+                                quadPath(0, 0, 1, 1);
+                                ctx.stroke();
+
+                                // Left Instrument Cluster Turn-by-Turn arrow at (246/608, 134/342)
+                                if (stTbt && stActive) {
+                                    var cx = W * 246 / 608, cy = H * 134 / 342;
+                                    var cg = ctx.createRadialGradient(cx, cy, 1, cx, cy, 16);
+                                    cg.addColorStop(0.0, appRoot.hexToCssRgba(stAccent, 0.45));
+                                    cg.addColorStop(1.0, appRoot.hexToCssRgba(stAccent, 0.0));
+                                    ctx.fillStyle = cg;
+                                    ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2); ctx.fill();
+                                    ctx.strokeStyle = stAccent;
+                                    ctx.lineWidth = 2.0;
+                                    ctx.lineCap = "round"; ctx.lineJoin = "round";
+                                    ctx.beginPath();
+                                    ctx.moveTo(cx - 2, cy + 6); ctx.lineTo(cx - 2, cy - 2); ctx.lineTo(cx + 5, cy - 2);
+                                    ctx.moveTo(cx + 2, cy - 5); ctx.lineTo(cx + 5, cy - 2); ctx.lineTo(cx + 2, cy + 1);
+                                    ctx.stroke();
+                                }
+                            }
+                        }
+                    }
+
+                    // Compact Wi-Fi & Cluster TBT readout below the 3D stage
+                    Flickable {
+                        width: parent.width
+                        height: parent.height - 298
+                        contentWidth: width
+                        contentHeight: tab0InfoCol.height
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        Column {
+                            id: tab0InfoCol
+                            width: parent.width
+                            spacing: 8
 
                             Row {
-                                anchors.centerIn: parent
-                                spacing: 7
-                                Repeater {
-                                    model: 4
-                                    delegate: Rectangle {
-                                        width: 12
-                                        height: 15 + index * 11
-                                        radius: 3
-                                        anchors.bottom: parent.bottom
-                                        color: (wifiConnected && wifiBars > index) ? cAccent : cSwitchOff
-                                    }
-                                }
-                            }
-                        }
-
-                        Column {
-                            width: parent.width - 112
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 0
-
-                            Text {
-                                text: wifiConnected ? wifiSsid : tr("Wi-Fi disconnected")
-                                color: cTextStrong
-                                font.family: "HKMC_FONT_B"
-                                font.pixelSize: 30
-                                height: 38; verticalAlignment: Text.AlignVCenter
-                                elide: Text.ElideRight
                                 width: parent.width
-                            }
-                            Text {
-                                text: wifiModeLabel()
-                                color: wifiConnected ? cAccent : cTextSub
-                                font.family: "HKMC_FONT_R"
-                                font.pixelSize: fs(24)
-                                height: 36; verticalAlignment: Text.AlignVCenter
-                            }
-                            Text {
-                                text: wifiIpv4 ? ("IP: " + wifiIpv4) : tr("No IP address")
-                                color: cTextSub
-                                font.family: "HKMC_FONT_R"
-                                font.pixelSize: fs(22)
-                                height: 34; verticalAlignment: Text.AlignVCenter
-                            }
-                        }
-                    }
+                                spacing: 14
 
-                    Text {
-                        width: parent.width
-                        text: tr("SSH works alongside CarPlay AP. Pause CarPlay to join another Wi-Fi network without rebooting.")
-                        color: cText
-                        font.family: "HKMC_FONT_R"
-                        font.pixelSize: fs(21)
-                        lineHeightMode: Text.FixedHeight; lineHeight: 35
-                        wrapMode: Text.WordWrap
-                    }
+                                Row {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 4
+                                    Repeater {
+                                        model: 4
+                                        delegate: Rectangle {
+                                            width: 6; height: 8 + index * 5; radius: 2
+                                            anchors.bottom: parent.bottom
+                                            color: (wifiConnected && wifiBars > index) ? cAccent : cSwitchOff
+                                        }
+                                    }
+                                }
 
-                    // addioCable Cluster/HUD TBT Filter quick status & live toggle
-                    Rectangle {
-                        visible: cpInstalled
-                        width: parent.width; height: 84; radius: 14
-                        color: cCardBg
-                        border.color: cpHudshimEnabled ? cAccent : cDividerStrong
-                        border.width: 1
-
-                        Column {
-                            anchors.left: parent.left; anchors.leftMargin: 18
-                            anchors.right: hudBtn.left; anchors.rightMargin: 12
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 0
-                            Text {
-                                text: tr("Cluster/HUD TBT Filter")
-                                color: cTextStrong
-                                font.family: "HKMC_FONT_B"; font.pixelSize: fs(22)
-                                height: 31; verticalAlignment: Text.AlignVCenter; width: parent.width
-                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
-                            }
-                            Text {
-                                text: cpHudshimEnabled
-                                      ? (cpHudshimLoaded ? tr("Active (libhudshim loaded)") : tr("Enabled on next boot"))
-                                      : tr("Pass-through (stock compass)")
-                                color: cTextSub
-                                font.family: "HKMC_FONT_R"; font.pixelSize: fs(19); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
-                                height: 31; verticalAlignment: Text.AlignVCenter
-                                elide: Text.ElideRight; width: parent.width
-                            }
-                        }
-
-                        Rectangle {
-                            id: hudBtn
-                            anchors.right: parent.right; anchors.rightMargin: 14
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 112; height: 50; radius: 10
-                            color: hudMa.pressed ? cBtnPressed : (cpHudshimEnabled ? cAccent : cBtnBg)
-                            border.color: cpHudshimEnabled ? cAccent : cBtnBorder
-                            border.width: 1
-                            Text {
-                                anchors.centerIn: parent
-                                text: cpHudshimEnabled ? tr("ON") : tr("Off")
-                                color: cpHudshimEnabled ? "#FFFFFF" : cText
-                                font.family: "HKMC_FONT_B"; font.pixelSize: fs(22); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 19
-                            }
-                            MouseArea {
-                                id: hudMa; anchors.fill: parent
-                                onClicked: {
-                                    playBeep();
-                                    if (cpHudshimEnabled) {
-                                        runAction(
-                                            tr("Disabling TBT filter..."),
-                                            "/api/carplay/hudshim-off", "", null,
-                                            tr("Cluster/HUD TBT filter disabled (live pass-through).")
-                                        );
-                                    } else {
-                                        runAction(
-                                            tr("Enabling TBT filter..."),
-                                            "/api/carplay/hudshim-on", "", null,
-                                            tr("Cluster/HUD TBT filter enabled.")
-                                        );
+                                Column {
+                                    width: parent.width - 48
+                                    spacing: 0
+                                    Text {
+                                        text: (wifiConnected ? wifiSsid : tr("Wi-Fi disconnected")) + " · " + wifiModeLabel()
+                                        color: cTextStrong
+                                        font.family: "HKMC_FONT_R"; font.pixelSize: fs(21)
+                                        elide: Text.ElideRight; width: parent.width
+                                    }
+                                    Text {
+                                        text: wifiIpv4 ? ("IP: " + wifiIpv4) : tr("No IP address")
+                                        color: cTextSub
+                                        font.family: "HKMC_FONT_R"; font.pixelSize: fs(18)
+                                        elide: Text.ElideRight; width: parent.width
                                     }
                                 }
                             }
+
+                            // addioCable Cluster/HUD TBT Filter quick status & live toggle
+                            Rectangle {
+                                visible: cpInstalled
+                                width: parent.width; height: 64
+                                color: "transparent"
+
+                                Rectangle { anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: cDivider }
+                                Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: cDivider }
+
+                                Column {
+                                    anchors.left: parent.left
+                                    anchors.right: hudBtn.left; anchors.rightMargin: 12
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 0
+                                    Text {
+                                        text: tr("Cluster/HUD TBT Filter")
+                                        color: cTextStrong
+                                        font.family: "HKMC_FONT_R"; font.pixelSize: fs(21)
+                                        height: 28; verticalAlignment: Text.AlignVCenter; width: parent.width
+                                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                    }
+                                    Text {
+                                        text: cpHudshimEnabled
+                                              ? (cpHudshimLoaded ? tr("Active (libhudshim loaded)") : tr("Enabled on next boot"))
+                                              : tr("Pass-through (stock compass)")
+                                        color: cTextSub
+                                        font.family: "HKMC_FONT_R"; font.pixelSize: fs(17); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15
+                                        height: 24; verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight; width: parent.width
+                                    }
+                                }
+
+                                Rectangle {
+                                    id: hudBtn
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 96; height: 42; radius: 9
+                                    color: hudMa.pressed ? cBtnPressed : (cpHudshimEnabled ? cAccent : cBtnBg)
+                                    border.color: cpHudshimEnabled ? cAccent : cBtnBorder
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: cpHudshimEnabled ? tr("ON") : tr("Off")
+                                        color: cpHudshimEnabled ? "#FFFFFF" : cText
+                                        font.family: "HKMC_FONT_R"; font.pixelSize: fs(20)
+                                        width: parent.width - 12; height: parent.height
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
+                                    }
+                                    MouseArea {
+                                        id: hudMa; anchors.fill: parent
+                                        onClicked: {
+                                            playBeep();
+                                            if (cpHudshimEnabled) {
+                                                runAction(
+                                                    tr("Disabling TBT filter..."),
+                                                    "/api/carplay/hudshim-off", "", null,
+                                                    tr("Cluster/HUD TBT filter disabled (live pass-through).")
+                                                );
+                                            } else {
+                                                runAction(
+                                                    tr("Enabling TBT filter..."),
+                                                    "/api/carplay/hudshim-on", "", null,
+                                                    tr("Cluster/HUD TBT filter enabled.")
+                                                );
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                width: parent.width
+                                text: tr("SSH works alongside CarPlay AP. Pause CarPlay to join another Wi-Fi network without rebooting.")
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(17)
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Text {
+                                width: parent.width
+                                text: tr("Tip: Tap any setting name on the left for a detailed option guide.")
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(17)
+                                wrapMode: Text.WordWrap
+                            }
                         }
-                    }
-                    Text {
-                        width: parent.width
-                        text: tr("Tip: Tap any setting name on the left for a detailed option guide.")
-                        color: cTextSub
-                        font.family: "HKMC_FONT_R"
-                        font.pixelSize: fs(18)
-                        wrapMode: Text.WordWrap
                     }
                 }
 
                 Row {
+                    id: tab0FootRow
                     visible: appRoot.helpTopic === ""
-                    anchors.left: parent.left; anchors.leftMargin: 36
-                    anchors.right: parent.right; anchors.rightMargin: 36
-                    anchors.bottom: parent.bottom; anchors.bottomMargin: 28
-                    spacing: 14
+                    anchors.left: parent.left; anchors.leftMargin: 32
+                    anchors.right: parent.right; anchors.rightMargin: 32
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 16
+                    spacing: 12
 
                     Rectangle {
-                        width: (parent.width - 14) / 2; height: 68; radius: 14
+                        width: (parent.width - 12) / 2; height: 56; radius: 12
                         color: detQMa.pressed ? cBtnPressed : cBtnBg
                         border.color: detQMa.pressed ? cAccent : cBtnBorder
                         border.width: 1
@@ -5144,13 +5324,13 @@ Rectangle {
                             text: tr("Wi-Fi Details")
                             color: detQMa.pressed ? cAccent : cText
                             font.family: "HKMC_FONT_R"
-                            font.pixelSize: fs(26)
+                            font.pixelSize: fs(23)
                             width: parent.width - 16
                             height: parent.height
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             fontSizeMode: Text.HorizontalFit
-                            minimumPixelSize: 23
+                            minimumPixelSize: 19
                         }
                         MouseArea {
                             id: detQMa; anchors.fill: parent
@@ -5159,7 +5339,7 @@ Rectangle {
                     }
 
                     Rectangle {
-                        width: (parent.width - 14) / 2; height: 68; radius: 14
+                        width: (parent.width - 12) / 2; height: 56; radius: 12
                         color: refQMa.pressed ? cBtnPressed : cBtnBg
                         border.color: refQMa.pressed ? cAccent : cBtnBorder
                         border.width: 1
@@ -5168,13 +5348,13 @@ Rectangle {
                             text: tr("Refresh|status")
                             color: refQMa.pressed ? cAccent : cText
                             font.family: "HKMC_FONT_R"
-                            font.pixelSize: fs(26)
+                            font.pixelSize: fs(23)
                             width: parent.width - 16
                             height: parent.height
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             fontSizeMode: Text.HorizontalFit
-                            minimumPixelSize: 23
+                            minimumPixelSize: 19
                         }
                         MouseArea {
                             id: refQMa; anchors.fill: parent
@@ -5248,7 +5428,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDividerStrong
                     }
                 }
@@ -6301,8 +6481,8 @@ Rectangle {
 
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: parent.left; anchors.leftMargin: 36
-                                anchors.right: rcLogSwitch.left; anchors.rightMargin: 24
+                                anchors.left: rcLogSwitch.right; anchors.leftMargin: 20
+                                anchors.right: parent.right; anchors.rightMargin: 28
                                 spacing: 3
 
                                 Text {
@@ -6329,31 +6509,26 @@ Rectangle {
 
                             Rectangle {
                                 id: rcLogSwitch
-                                anchors.right: parent.right; anchors.rightMargin: 36
+                                anchors.left: parent.left; anchors.leftMargin: 28
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 104; height: 50; radius: 25
+                                width: 40; height: 40; radius: 8
                                 color: rcLogEnabled ? cAccent : cSwitchOff
-
-                                Rectangle {
-                                    width: 40; height: 40; radius: 20
-                                    y: 5
-                                    x: rcLogEnabled ? 59 : 5
-                                    color: "#FFFFFF"
-                                    Behavior on x { NumberAnimation { duration: 150 } }
-                                }
+                                border.width: 1
+                                border.color: rcLogEnabled ? cAccent : cBtnBorder
+                                Loader { anchors.fill: parent; active: rcLogEnabled; sourceComponent: usmCheckCanvasComp }
                             }
 
                             MouseArea {
                                 id: rowRcLogHelpMa
-                                anchors.left: parent.left; anchors.right: rowRcLogMa.left
+                                anchors.left: rowRcLogMa.right; anchors.right: parent.right
                                 anchors.top: parent.top; anchors.bottom: parent.bottom
                                 onClicked: appRoot.selectHelp("rc_log")
                             }
 
                             MouseArea {
                                 id: rowRcLogMa
-                                width: 168
-                                anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                width: 96
+                                anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                                 onClicked: {
                                     playBeep();
                                     runAction(
@@ -6372,89 +6547,202 @@ Rectangle {
                 color: cDivider
             }
 
-            // Right Climate Summary Panel
+            // Right Climate 3D Studio Stage & Summary Panel
             Item {
                 x: 951; y: 0; width: 589; height: parent.height
 
                 Column {
                     visible: appRoot.helpTopic === ""
-                    anchors.top: parent.top; anchors.topMargin: 18
+                    anchors.top: parent.top; anchors.topMargin: 12
                     anchors.left: parent.left; anchors.leftMargin: 32
                     anchors.right: parent.right; anchors.rightMargin: 32
-                    spacing: 12
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 12
+                    spacing: 10
 
-                    Text {
-                        text: tr("Climate Services Status")
-                        color: cTextStrong
-                        font.family: "HKMC_FONT_B"
-                        font.pixelSize: fs(26)
-                        height: 38; verticalAlignment: Text.AlignVCenter
-                    }
-
+                    // Live 3D Studio Stage: 5-Seat Cabin Thermal Map (stage_cabin.jpg, 640x360 -> 512x288)
                     Rectangle {
-                        width: parent.width; height: evFeatures ? 246 : 214; radius: 14
-                        color: cCardBg
-                        border.color: cDividerStrong
-                        border.width: 1
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 512; height: 288; radius: 14
+                        color: "#0A0B0D"
+                        border.color: cDividerStrong; border.width: isDay ? 1 : 0
+                        clip: true
 
-                        Column {
+                        Image {
                             anchors.fill: parent
-                            anchors.leftMargin: 18; anchors.rightMargin: 18
-                            anchors.topMargin: 12; anchors.bottomMargin: 12
-                            spacing: 4
+                            source: "stage_cabin.jpg"
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: false
+                            visible: status === Image.Ready
+                        }
 
-                            Repeater {
-                                model: [
-                                    { k: tr("Ignition auto-heat"), v: autoHeatStatusLabel(), hi: (ahEnabled || ahVentIgn !== "off") },
-                                    { k: tr("Summer Vent-Only"), v: ventOnlyModeLabel(rcVentOnly), hi: rcVentOnly !== "off" },
-                                    { k: tr("Air intake"), v: recircModeLabel(rcRecirc), hi: rcRecirc !== "stock" },
-                                    { k: tr("Remote seat heat"), v: seatLevelLabel(rcSeats), hi: rcSeats !== "off" },
-                                    { k: tr("Remote seat vent"), v: seatLevelLabel(rcSeatsVent), hi: rcSeatsVent !== "off" },
-                                    { ev: true, k: tr("Climatization time"), v: (rcMinMin === rcMaxMin) ? formatRcMin(rcMinMin) : (formatRcMin(rcMinMin) + " – " + formatRcMin(rcMaxMin)), hi: (rcMinMin !== 15 || rcMaxMin !== 15) },
-                                    { k: tr("Remote climate log"), v: rcLogEnabled ? tr("ON") : tr("Off"), hi: rcLogEnabled }
-                                ].filter(function(o) { return evFeatures || !o.ev; })
-                                delegate: Row {
-                                    width: parent ? parent.width : 0
-                                    Text {
-                                        width: parent.width * 0.56
-                                        text: modelData.k
-                                        color: cTextSub
-                                        font.family: "HKMC_FONT_R"; font.pixelSize: fs(20); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; height: 28; verticalAlignment: Text.AlignVCenter
-                                        elide: Text.ElideRight
+                        Canvas {
+                            id: cabinStageCanvas
+                            anchors.fill: parent
+                            antialiasing: true
+                            property string stWhl: appRoot.ahWheel
+                            property string stDrv: appRoot.ahDrv
+                            property string stPas: appRoot.ahPas
+                            property string stRl: appRoot.ahRl
+                            property string stRr: appRoot.ahRr
+                            property string stVentIgn: appRoot.ahVentIgn
+                            property string stRcVent: appRoot.rcVentOnly
+                            property string stRcSeats: appRoot.rcSeats
+                            property string stRcSeatsVent: appRoot.rcSeatsVent
+                            property string stAccent: appRoot.cAccent
+                            onStWhlChanged: requestPaint()
+                            onStDrvChanged: requestPaint()
+                            onStPasChanged: requestPaint()
+                            onStRlChanged: requestPaint()
+                            onStRrChanged: requestPaint()
+                            onStVentIgnChanged: requestPaint()
+                            onStRcVentChanged: requestPaint()
+                            onStRcSeatsChanged: requestPaint()
+                            onStRcSeatsVentChanged: requestPaint()
+                            onStAccentChanged: requestPaint()
+                            Component.onCompleted: requestPaint()
+
+                            onPaint: {
+                                var ctx = getContext("2d");
+                                var W = width, H = height;
+                                ctx.clearRect(0, 0, W, H);
+
+                                function glow(nx, ny, r, c0, c1) {
+                                    var x = W * nx / 640, y = H * ny / 360;
+                                    var g = ctx.createRadialGradient(x, y, 2, x, y, r);
+                                    g.addColorStop(0.0, c0);
+                                    g.addColorStop(0.55, c1);
+                                    g.addColorStop(1.0, "rgba(0,0,0,0)");
+                                    ctx.fillStyle = g;
+                                    ctx.beginPath();
+                                    ctx.arc(x, y, r, 0, Math.PI * 2);
+                                    ctx.fill();
+                                }
+
+                                // Steering wheel rim (377/640, 95/360)
+                                if (stWhl !== "off") {
+                                    glow(377, 95, 34, "rgba(255, 161, 20, 0.70)", "rgba(255, 161, 20, 0.24)");
+                                }
+
+                                // Seats: warm amber #FF8A00 (auto/always/heat), emerald-teal #12D1B4 (door/vent)
+                                function seatGlow(nx, ny, mode, radius) {
+                                    if (mode === "door") {
+                                        glow(nx, ny, radius, "rgba(18, 209, 180, 0.68)", "rgba(18, 209, 180, 0.22)");
+                                    } else if (mode !== "off") {
+                                        glow(nx, ny, radius, "rgba(255, 138, 0, 0.70)", "rgba(255, 138, 0, 0.24)");
+                                    } else if (stRcSeats !== "off") {
+                                        glow(nx, ny, radius * 0.85, "rgba(255, 138, 0, 0.45)", "rgba(255, 138, 0, 0.14)");
+                                    } else if (stRcSeatsVent !== "off") {
+                                        glow(nx, ny, radius * 0.85, "rgba(18, 209, 180, 0.45)", "rgba(18, 209, 180, 0.14)");
                                     }
-                                    Text {
-                                        width: parent.width * 0.44
-                                        horizontalAlignment: Text.AlignRight
-                                        text: modelData.v
-                                        color: modelData.hi ? cAccent : cTextStrong
-                                        font.family: modelData.hi ? "HKMC_FONT_B" : "HKMC_FONT_R"
-                                        font.pixelSize: fs(20); height: 28; verticalAlignment: Text.AlignVCenter
-                                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; elide: Text.ElideRight
+                                }
+                                seatGlow(318, 145, stDrv, 44);
+                                seatGlow(418, 214, stPas, 44);
+                                seatGlow(216, 184, stRl, 38);
+                                seatGlow(276, 250, stRr, 38);
+
+                                // Fresh-air ventilation streamlines from dash vent (454,114) to cabin (388,158)
+                                if (stRcVent !== "off" || stVentIgn !== "off") {
+                                    var x0 = W * 454 / 640, y0 = H * 114 / 360;
+                                    var x1 = W * 388 / 640, y1 = H * 158 / 360;
+                                    ctx.strokeStyle = stAccent;
+                                    ctx.lineCap = "round";
+                                    for (var k = -1; k <= 1; k++) {
+                                        ctx.globalAlpha = (k === 0) ? 0.72 : 0.45;
+                                        ctx.lineWidth = (k === 0) ? 2.4 : 1.6;
+                                        ctx.beginPath();
+                                        ctx.moveTo(x0 + k * 7, y0 + k * 5);
+                                        ctx.quadraticCurveTo((x0 + x1) * 0.5 + k * 10, (y0 + y1) * 0.5 - 10 + k * 6, x1 + k * 12, y1 + k * 8);
+                                        ctx.stroke();
                                     }
+                                    ctx.globalAlpha = 1.0;
                                 }
                             }
                         }
                     }
 
-                    Text {
+                    // Compact hairline Climate Services Status readout
+                    Flickable {
                         width: parent.width
-                        text: appRoot.climateSubTab === 0
-                              ? tr("Ignition auto-heat triggers once per cold startup based on outside temperature and live door boarding without overriding manual changes.")
-                              : tr("Smart Vent-Only flushes hot summer cabin air with fresh outside air (A/C & PTC off) on mild %1 starts while keeping Max Cooling (LO) A/C and winter heating active.", brandConnect)
-                        color: cText
-                        font.family: "HKMC_FONT_R"
-                        font.pixelSize: fs(20)
-                        lineHeightMode: Text.FixedHeight; lineHeight: 28
-                        wrapMode: Text.WordWrap
-                    }
+                        height: parent.height - 298
+                        contentWidth: width
+                        contentHeight: tab1InfoCol.height
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
 
-                    Text {
-                        width: parent.width
-                        text: tr("Tip: Tap any setting name on the left for a detailed option guide.")
-                        color: cTextSub
-                        font.family: "HKMC_FONT_R"
-                        font.pixelSize: fs(18)
-                        wrapMode: Text.WordWrap
+                        Column {
+                            id: tab1InfoCol
+                            width: parent.width
+                            spacing: 6
+
+                            Text {
+                                text: tr("Climate Services Status")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(21)
+                                height: 28; verticalAlignment: Text.AlignVCenter
+                            }
+
+                            Column {
+                                width: parent.width
+                                spacing: 0
+
+                                Repeater {
+                                    model: [
+                                        { k: tr("Ignition auto-heat"), v: autoHeatStatusLabel(), hi: (ahEnabled || ahVentIgn !== "off") },
+                                        { k: tr("Summer Vent-Only"), v: ventOnlyModeLabel(rcVentOnly), hi: rcVentOnly !== "off" },
+                                        { k: tr("Air intake"), v: recircModeLabel(rcRecirc), hi: rcRecirc !== "stock" },
+                                        { k: tr("Remote seat heat"), v: seatLevelLabel(rcSeats), hi: rcSeats !== "off" },
+                                        { k: tr("Remote seat vent"), v: seatLevelLabel(rcSeatsVent), hi: rcSeatsVent !== "off" },
+                                        { ev: true, k: tr("Climatization time"), v: (rcMinMin === rcMaxMin) ? formatRcMin(rcMinMin) : (formatRcMin(rcMinMin) + " – " + formatRcMin(rcMaxMin)), hi: (rcMinMin !== 15 || rcMaxMin !== 15) },
+                                        { k: tr("Remote climate log"), v: rcLogEnabled ? tr("ON") : tr("Off"), hi: rcLogEnabled }
+                                    ].filter(function(o) { return evFeatures || !o.ev; })
+                                    delegate: Item {
+                                        width: parent ? parent.width : 0
+                                        height: 25
+                                        Row {
+                                            anchors.fill: parent
+                                            Text {
+                                                width: parent.width * 0.56
+                                                text: modelData.k
+                                                color: cTextSub
+                                                font.family: "HKMC_FONT_R"; font.pixelSize: fs(17); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; height: 24; verticalAlignment: Text.AlignVCenter
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                width: parent.width * 0.44
+                                                horizontalAlignment: Text.AlignRight
+                                                text: modelData.v
+                                                color: modelData.hi ? cAccent : cTextStrong
+                                                font.family: "HKMC_FONT_R"
+                                                font.pixelSize: fs(17); height: 24; verticalAlignment: Text.AlignVCenter
+                                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; elide: Text.ElideRight
+                                            }
+                                        }
+                                        Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: cDivider }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                width: parent.width
+                                text: appRoot.climateSubTab === 0
+                                      ? tr("Ignition auto-heat triggers once per cold startup based on outside temperature and live door boarding without overriding manual changes.")
+                                      : tr("Smart Vent-Only flushes hot summer cabin air with fresh outside air (A/C & PTC off) on mild %1 starts while keeping Max Cooling (LO) A/C and winter heating active.", brandConnect)
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(17)
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Text {
+                                width: parent.width
+                                text: tr("Tip: Tap any setting name on the left for a detailed option guide.")
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(17)
+                                wrapMode: Text.WordWrap
+                            }
+                        }
                     }
                 }
 
@@ -6500,8 +6788,8 @@ Rectangle {
 
                         Column {
                             anchors.top: parent.top; anchors.topMargin: 16
-                            anchors.left: parent.left; anchors.leftMargin: 36
-                            anchors.right: pcSwitch.left; anchors.rightMargin: 24
+                            anchors.left: pcSwitch.right; anchors.leftMargin: 20
+                            anchors.right: parent.right; anchors.rightMargin: 28
                             spacing: 4
 
                             Text {
@@ -6528,24 +6816,19 @@ Rectangle {
 
                         Rectangle {
                             id: pcSwitch
-                            anchors.right: parent.right; anchors.rightMargin: 36
+                            anchors.left: parent.left; anchors.leftMargin: 28
                             anchors.top: parent.top; anchors.topMargin: 30
-                            width: 104; height: 50; radius: 25
+                            width: 40; height: 40; radius: 8
                             color: precondRunning ? cWarn : cSwitchOff
-
-                            Rectangle {
-                                width: 40; height: 40; radius: 20
-                                y: 5
-                                x: precondRunning ? 59 : 5
-                                color: "#FFFFFF"
-                                Behavior on x { NumberAnimation { duration: 150 } }
-                            }
+                            border.width: 1
+                            border.color: precondRunning ? cWarn : cBtnBorder
+                            Loader { anchors.fill: parent; active: precondRunning; sourceComponent: usmCheckCanvasComp }
                         }
 
                         MouseArea {
                             id: rowPcMa
-                            width: 168; height: 104
-                            anchors.right: parent.right; anchors.top: parent.top
+                            width: 96; height: 104
+                            anchors.left: parent.left; anchors.top: parent.top
                             onClicked: {
                                 playBeep();
                                 if (precondRunning) {
@@ -6636,8 +6919,8 @@ Rectangle {
 
                         Column {
                             anchors.top: parent.top; anchors.topMargin: 16
-                            anchors.left: parent.left; anchors.leftMargin: 36
-                            anchors.right: pcAutoSwitch.left; anchors.rightMargin: 24
+                            anchors.left: pcAutoSwitch.right; anchors.leftMargin: 20
+                            anchors.right: parent.right; anchors.rightMargin: 28
                             spacing: 4
 
                             Text {
@@ -6666,24 +6949,19 @@ Rectangle {
 
                         Rectangle {
                             id: pcAutoSwitch
-                            anchors.right: parent.right; anchors.rightMargin: 36
+                            anchors.left: parent.left; anchors.leftMargin: 28
                             anchors.top: parent.top; anchors.topMargin: 28
-                            width: 104; height: 50; radius: 25
+                            width: 40; height: 40; radius: 8
                             color: precondAuto ? cAccent : cSwitchOff
-
-                            Rectangle {
-                                width: 40; height: 40; radius: 20
-                                y: 5
-                                x: precondAuto ? 59 : 5
-                                color: "#FFFFFF"
-                                Behavior on x { NumberAnimation { duration: 150 } }
-                            }
+                            border.width: 1
+                            border.color: precondAuto ? cAccent : cBtnBorder
+                            Loader { anchors.fill: parent; active: precondAuto; sourceComponent: usmCheckCanvasComp }
                         }
 
                         MouseArea {
                             id: rowPcAutoMa
-                            width: 168; height: 106
-                            anchors.right: parent.right; anchors.top: parent.top
+                            width: 96; height: 106
+                            anchors.left: parent.left; anchors.top: parent.top
                             onClicked: {
                                 playBeep();
                                 runAction(
@@ -7365,8 +7643,8 @@ Rectangle {
 
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left; anchors.leftMargin: 36
-                            anchors.right: swrcSwapSwitch.left; anchors.rightMargin: 24
+                            anchors.left: swrcSwapSwitch.right; anchors.leftMargin: 20
+                            anchors.right: parent.right; anchors.rightMargin: 28
                             spacing: 0
 
                             Text {
@@ -7397,18 +7675,13 @@ Rectangle {
 
                         Rectangle {
                             id: swrcSwapSwitch
-                            anchors.right: parent.right; anchors.rightMargin: 36
+                            anchors.left: parent.left; anchors.leftMargin: 28
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 104; height: 50; radius: 25
+                            width: 40; height: 40; radius: 8
                             color: swrcSwap ? cAccent : cSwitchOff
-
-                            Rectangle {
-                                width: 40; height: 40; radius: 20
-                                y: 5
-                                x: swrcSwap ? 59 : 5
-                                color: "#FFFFFF"
-                                Behavior on x { NumberAnimation { duration: 150 } }
-                            }
+                            border.width: 1
+                            border.color: swrcSwap ? cAccent : cBtnBorder
+                            Loader { anchors.fill: parent; active: swrcSwap; sourceComponent: usmCheckCanvasComp }
                         }
 
                         Rectangle {
@@ -7419,15 +7692,15 @@ Rectangle {
 
                         MouseArea {
                             id: rowSwrcSwapHelpMa
-                            anchors.left: parent.left; anchors.right: rowSwrcSwapMa.left
+                            anchors.left: rowSwrcSwapMa.right; anchors.right: parent.right
                             anchors.top: parent.top; anchors.bottom: parent.bottom
                             onClicked: appRoot.selectHelp("swrc_swap")
                         }
 
                         MouseArea {
                             id: rowSwrcSwapMa
-                            width: 168
-                            anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            width: 96
+                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                             onClicked: {
                                 playBeep();
                                 runAction(tr("Configuring track controls..."), "/api/swrc_swap", "extra=" + (swrcSwap ? "off" : "on"));
@@ -7443,8 +7716,8 @@ Rectangle {
 
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left; anchors.leftMargin: 36
-                            anchors.right: starTgSwitch.left; anchors.rightMargin: 24
+                            anchors.left: starTgSwitch.right; anchors.leftMargin: 20
+                            anchors.right: parent.right; anchors.rightMargin: 28
                             spacing: 0
 
                             Text {
@@ -7471,18 +7744,13 @@ Rectangle {
 
                         Rectangle {
                             id: starTgSwitch
-                            anchors.right: parent.right; anchors.rightMargin: 36
+                            anchors.left: parent.left; anchors.leftMargin: 28
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 104; height: 50; radius: 25
+                            width: 40; height: 40; radius: 8
                             color: starKeyToggle ? cAccent : cSwitchOff
-
-                            Rectangle {
-                                width: 40; height: 40; radius: 20
-                                y: 5
-                                x: starKeyToggle ? 59 : 5
-                                color: "#FFFFFF"
-                                Behavior on x { NumberAnimation { duration: 150 } }
-                            }
+                            border.width: 1
+                            border.color: starKeyToggle ? cAccent : cBtnBorder
+                            Loader { anchors.fill: parent; active: starKeyToggle; sourceComponent: usmCheckCanvasComp }
                         }
 
                         Rectangle {
@@ -7493,15 +7761,15 @@ Rectangle {
 
                         MouseArea {
                             id: rowStarTgHelpMa
-                            anchors.left: parent.left; anchors.right: rowStarTgMa.left
+                            anchors.left: rowStarTgMa.right; anchors.right: parent.right
                             anchors.top: parent.top; anchors.bottom: parent.bottom
                             onClicked: appRoot.selectHelp("star_toggle")
                         }
 
                         MouseArea {
                             id: rowStarTgMa
-                            width: 168
-                            anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            width: 96
+                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                             onClicked: {
                                 playBeep();
                                 runAction(tr("Configuring Star button..."), "/api/starkey/toggle", "extra=" + (starKeyToggle ? "off" : "on"));
@@ -7517,8 +7785,8 @@ Rectangle {
 
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left; anchors.leftMargin: 36
-                            anchors.right: sbSwitch.left; anchors.rightMargin: 24
+                            anchors.left: sbSwitch.right; anchors.leftMargin: 20
+                            anchors.right: parent.right; anchors.rightMargin: 28
                             spacing: 0
 
                             Text {
@@ -7547,18 +7815,13 @@ Rectangle {
 
                         Rectangle {
                             id: sbSwitch
-                            anchors.right: parent.right; anchors.rightMargin: 36
+                            anchors.left: parent.left; anchors.leftMargin: 28
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 104; height: 50; radius: 25
+                            width: 40; height: 40; radius: 8
                             color: statusBarEnabled ? cAccent : cSwitchOff
-
-                            Rectangle {
-                                width: 40; height: 40; radius: 20
-                                y: 5
-                                x: statusBarEnabled ? 59 : 5
-                                color: "#FFFFFF"
-                                Behavior on x { NumberAnimation { duration: 150 } }
-                            }
+                            border.width: 1
+                            border.color: statusBarEnabled ? cAccent : cBtnBorder
+                            Loader { anchors.fill: parent; active: statusBarEnabled; sourceComponent: usmCheckCanvasComp }
                         }
 
                         Rectangle {
@@ -7569,15 +7832,15 @@ Rectangle {
 
                         MouseArea {
                             id: rowSbHelpMa
-                            anchors.left: parent.left; anchors.right: rowSbMa.left
+                            anchors.left: rowSbMa.right; anchors.right: parent.right
                             anchors.top: parent.top; anchors.bottom: parent.bottom
                             onClicked: appRoot.selectHelp("statusbar")
                         }
 
                         MouseArea {
                             id: rowSbMa
-                            width: 168
-                            anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            width: 96
+                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                             onClicked: {
                                 playBeep();
                                 if (statusBarEnabled) {
@@ -8180,13 +8443,37 @@ Rectangle {
                     // Row 7: Auto-Disable Forward Attention Warning (FAW) on Ignition (#96)
                     Rectangle {
                         width: parent.width; height: 112
-                        color: appRoot.helpTopic === "faw" ? cRailActiveBg : (fawHelpMa.pressed ? cRowPressed : "transparent")
+                        color: appRoot.helpTopic === "faw" ? cRailActiveBg : ((fawHelpMa.pressed || fawCheckMa.pressed) ? cRowPressed : "transparent")
                         Rectangle { visible: appRoot.helpTopic === "faw"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
                         MouseArea { id: fawHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("faw") }
 
+                        Rectangle {
+                            id: fawSwitch
+                            anchors.left: parent.left; anchors.leftMargin: 28
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 40; height: 40; radius: 8
+                            color: fawEnabled ? cAccent : cSwitchOff
+                            border.width: 1
+                            border.color: fawEnabled ? cAccent : cBtnBorder
+                            Loader { anchors.fill: parent; active: fawEnabled; sourceComponent: usmCheckCanvasComp }
+                        }
+                        MouseArea {
+                            id: fawCheckMa
+                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            width: 92
+                            onClicked: {
+                                playBeep();
+                                appRoot.selectHelp("faw");
+                                runAction(
+                                    tr("Updating Forward Attention Warning..."),
+                                    "/api/faw/set", "extra=" + (fawEnabled ? "off" : "on")
+                                );
+                            }
+                        }
+
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.left: fawSwitch.right; anchors.leftMargin: 20
                             anchors.right: fawCtrlRow.left; anchors.rightMargin: 16
                             spacing: 4
 
@@ -8216,12 +8503,12 @@ Rectangle {
 
                         Row {
                             id: fawCtrlRow
-                            anchors.right: parent.right; anchors.rightMargin: 32
+                            anchors.right: parent.right; anchors.rightMargin: 28
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 12
 
                             Rectangle {
-                                width: 88; height: 54; radius: 12
+                                width: 88; height: 54; radius: 9
                                 color: fawTestMa.pressed ? cBtnPressed : cBtnBg
                                 border.color: fawTestMa.pressed ? cAccent : cBtnBorder
                                 border.width: 1
@@ -8248,36 +8535,11 @@ Rectangle {
                                     }
                                 }
                             }
-
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 104; height: 50; radius: 25
-                                color: fawEnabled ? cAccent : cSwitchOff
-
-                                Rectangle {
-                                    width: 40; height: 40; radius: 20
-                                    y: 5
-                                    x: fawEnabled ? 59 : 5
-                                    color: "#FFFFFF"
-                                    Behavior on x { NumberAnimation { duration: 150 } }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        playBeep();
-                                        appRoot.selectHelp("faw");
-                                        runAction(
-                                            tr("Updating Forward Attention Warning..."),
-                                            "/api/faw/set", "extra=" + (fawEnabled ? "off" : "on")
-                                        );
-                                    }
-                                }
-                            }
                         }
 
                         Rectangle {
                             anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            anchors.leftMargin: 20; anchors.rightMargin: 20
                             height: 1; color: cDivider
                         }
                     }
@@ -8696,108 +8958,255 @@ Rectangle {
                 color: cDivider
             }
 
-            // Right Contextual Info & Quick Actions Panel
+            // Right Contextual 3D Studio Stage & Quick Actions Panel
             Item {
                 x: 951; y: 0; width: 589; height: parent.height
 
                 Column {
                     visible: appRoot.helpTopic === ""
-                    anchors.top: parent.top; anchors.topMargin: 18
+                    anchors.top: parent.top; anchors.topMargin: 12
                     anchors.left: parent.left; anchors.leftMargin: 32
                     anchors.right: parent.right; anchors.rightMargin: 32
-                    spacing: 12
+                    anchors.bottom: tab2FootRow.top; anchors.bottomMargin: 10
+                    spacing: 10
 
-                    Text {
-                        text: tr("Vehicle Services Status")
-                        color: cTextStrong
-                        font.family: "HKMC_FONT_B"
-                        font.pixelSize: fs(26)
-                        height: 38; verticalAlignment: Text.AlignVCenter
-                    }
-
+                    // Live 3D Studio Stage: Driver Cockpit AR-HUD & Hardware Keys (stage_cockpit.jpg, 640x360 -> 512x288)
                     Rectangle {
-                        width: parent.width; height: 304; radius: 14
-                        color: cCardBg
-                        border.color: cDividerStrong
-                        border.width: 1
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 512; height: 288; radius: 14
+                        color: "#0A0B0D"
+                        border.color: cDividerStrong; border.width: isDay ? 1 : 0
+                        clip: true
 
-                        Column {
+                        Image {
                             anchors.fill: parent
-                            anchors.leftMargin: 18; anchors.rightMargin: 18
-                            anchors.topMargin: 12; anchors.bottomMargin: 12
-                            spacing: 3
+                            source: "stage_cockpit.jpg"
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: false
+                            visible: status === Image.Ready
+                        }
 
-                            Repeater {
-                                model: [
-                                    { ev: true, k: tr("Pre-conditioning"), v: precondRunning ? (tr("ACTIVE (%1m)", Math.floor(precondElapsed / 60))) : tr("Off"), hi: precondRunning },
-                                    { k: tr("Ignition auto-heat"), v: autoHeatStatusLabel(), hi: ahEnabled },
-                                    { k: tr("Remote seat heat"), v: seatLevelLabel(rcSeats), hi: rcSeats !== "off" },
-                                    { k: tr("Star (★) button"), v: starModeLabel(starKeyMode) + " / " + starModeLabel(wheelKeyMode), hi: (starKeyMode !== "off" || wheelKeyMode !== "off") },
-                                    { k: tr("Speed Limit Info"), v: sliModeLabel(sliMode), hi: sliMode !== "off" },
-                                    { k: tr("Attention warning"), v: fawEnabled ? tr("Auto-off") : tr("Off"), hi: fawEnabled },
-                                    { k: tr("Lane safety"), v: lkaMode === "disable" ? tr("Off") : (lkaMode === "warn" ? tr("Warning Only") : tr("Stock")), hi: lkaMode !== "off" },
-                                    { k: tr("Status bar icons"), v: statusBarBound ? tr("Bound (tmpfs)") : (statusBarEnabled ? tr("Armed") : tr("Off")), hi: statusBarBound },
-                                    { ev: true, k: tr("Split-screen EV"), v: evPanelBound ? (tr("Bound (tmpfs)") + " · " + evPanelSlotLabel(evPanelSlot)) : (evPanelEnabled ? (tr("Armed") + " · " + evPanelSlotLabel(evPanelSlot)) : tr("Off")), hi: evPanelBound },
-                                    { fuel: true, k: tr("Side panel"), v: fuelPanelSlot === "off" ? tr("Off") : (fuelPanelBound ? tr("Bound (tmpfs)") : tr("Armed")) + " · " + evPanelSlotLabel(fuelPanelSlot), hi: fuelPanelBound },
-                                    { fuel: true, k: tr("Service"), v: serviceLeft === null ? "--" : (serviceLeft < 0 ? tr("Overdue") : serviceLeft + " km"), hi: serviceKm !== "off" },
-                                    { k: tr("OTA guard"), v: otaEnabled ? (tr("ON (%1)", otaClientState)) : tr("Off"), hi: otaEnabled }
-                                ].filter(function(o) { return evFeatures ? !o.fuel : !o.ev; })
-                                delegate: Row {
-                                    width: parent ? parent.width : 0
-                                    Text {
-                                        width: parent.width * 0.54
-                                        text: modelData.k
-                                        color: cTextSub
-                                        font.family: "HKMC_FONT_R"; font.pixelSize: fs(20); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17; height: 28; verticalAlignment: Text.AlignVCenter
-                                        elide: Text.ElideRight
-                                    }
-                                    Text {
-                                        width: parent.width * 0.46
-                                        horizontalAlignment: Text.AlignRight
-                                        text: modelData.v
-                                        color: modelData.hi ? cAccent : cTextStrong
-                                        font.family: modelData.hi ? "HKMC_FONT_B" : "HKMC_FONT_R"
-                                        font.pixelSize: fs(20)
-                                        height: 28; verticalAlignment: Text.AlignVCenter
-                                        fontSizeMode: Text.HorizontalFit
-                                        minimumPixelSize: 17
-                                        elide: Text.ElideRight
-                                    }
+                        Canvas {
+                            id: cockpitStageCanvas
+                            anchors.fill: parent
+                            antialiasing: true
+                            property string stHud: appRoot.hudMode
+                            property string stLka: appRoot.lkaMode
+                            property string stSli: appRoot.sliMode
+                            property bool stFaw: appRoot.fawEnabled
+                            property string stStar: appRoot.starKeyMode
+                            property string stWheel: appRoot.wheelKeyMode
+                            property string stMap: appRoot.mapKeyMode
+                            property string stNav: appRoot.navKeyMode
+                            property string stMedia: appRoot.mediaKeyMode
+                            property string stMode: appRoot.modeKeyMode
+                            property bool stSwap: appRoot.swrcSwap
+                            property string stAccent: appRoot.cAccent
+                            property string stTeal: appRoot.cTeal
+                            onStHudChanged: requestPaint()
+                            onStLkaChanged: requestPaint()
+                            onStSliChanged: requestPaint()
+                            onStFawChanged: requestPaint()
+                            onStStarChanged: requestPaint()
+                            onStWheelChanged: requestPaint()
+                            onStMapChanged: requestPaint()
+                            onStNavChanged: requestPaint()
+                            onStMediaChanged: requestPaint()
+                            onStModeChanged: requestPaint()
+                            onStSwapChanged: requestPaint()
+                            onStAccentChanged: requestPaint()
+                            onStTealChanged: requestPaint()
+                            Component.onCompleted: requestPaint()
+
+                            onPaint: {
+                                var ctx = getContext("2d");
+                                var W = width, H = height;
+                                ctx.clearRect(0, 0, W, H);
+
+                                // 1. Frameless windshield AR-HUD at (236/640, 58/360)
+                                var hx = W * 236 / 640, hy = H * 58 / 360;
+                                var hudAlpha = (stHud === "off") ? 0.30 : 0.92;
+                                ctx.save();
+                                ctx.globalAlpha = hudAlpha;
+
+                                // Subtle HUD ambient projection glow
+                                var hg = ctx.createRadialGradient(hx, hy, 4, hx, hy, 56);
+                                hg.addColorStop(0.0, appRoot.hexToCssRgba(stAccent, 0.24));
+                                hg.addColorStop(1.0, appRoot.hexToCssRgba(stAccent, 0.0));
+                                ctx.fillStyle = hg;
+                                ctx.beginPath(); ctx.arc(hx, hy, 56, 0, Math.PI * 2); ctx.fill();
+
+                                // Lane lines (teal when LKA override active, muted otherwise)
+                                ctx.strokeStyle = (stLka !== "off") ? stTeal : "rgba(255, 255, 255, 0.35)";
+                                ctx.lineWidth = 1.8;
+                                ctx.beginPath();
+                                ctx.moveTo(hx - 32, hy + 18); ctx.lineTo(hx - 14, hy - 10);
+                                ctx.moveTo(hx + 32, hy + 18); ctx.lineTo(hx + 14, hy - 10);
+                                ctx.stroke();
+
+                                // Speed readout
+                                ctx.fillStyle = "#FFFFFF";
+                                ctx.font = "15px HKMC_FONT_R";
+                                ctx.textAlign = "center";
+                                ctx.fillText("108", hx, hy + 6);
+
+                                // Speed-limit "50" circle with mute slash when SLI active
+                                var sx = hx + 46, sy = hy;
+                                ctx.strokeStyle = (stSli !== "off") ? "#EF5350" : "rgba(255, 255, 255, 0.45)";
+                                ctx.lineWidth = 2.0;
+                                ctx.beginPath(); ctx.arc(sx, sy, 11, 0, Math.PI * 2); ctx.stroke();
+                                ctx.fillStyle = "#FFFFFF";
+                                ctx.font = "10px HKMC_FONT_R";
+                                ctx.fillText("50", sx, sy + 3.5);
+                                if (stSli !== "off") {
+                                    ctx.strokeStyle = stAccent;
+                                    ctx.lineWidth = 2.2;
+                                    ctx.beginPath();
+                                    ctx.moveTo(sx - 9, sy + 9); ctx.lineTo(sx + 9, sy - 9);
+                                    ctx.stroke();
                                 }
+                                ctx.restore();
+
+                                // 2. Illuminated hardware key rims + dashed callout lines
+                                function drawKeyCallout(nx, ny, lx, ly, label, active) {
+                                    var x = W * nx / 640, y = H * ny / 360;
+                                    var tx = W * lx / 640, ty = H * ly / 360;
+                                    if (active) {
+                                        var kg = ctx.createRadialGradient(x, y, 2, x, y, 18);
+                                        kg.addColorStop(0.0, appRoot.hexToCssRgba(stAccent, 0.48));
+                                        kg.addColorStop(1.0, appRoot.hexToCssRgba(stAccent, 0.0));
+                                        ctx.fillStyle = kg;
+                                        ctx.beginPath(); ctx.arc(x, y, 18, 0, Math.PI * 2); ctx.fill();
+                                    }
+                                    ctx.strokeStyle = active ? stAccent : "rgba(255, 255, 255, 0.36)";
+                                    ctx.lineWidth = active ? 2.0 : 1.2;
+                                    ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.stroke();
+
+                                    // Dashed callout connector
+                                    ctx.save();
+                                    ctx.strokeStyle = active ? stAccent : "rgba(255, 255, 255, 0.28)";
+                                    ctx.lineWidth = 1.0;
+                                    if (ctx.setLineDash) ctx.setLineDash([3, 3]);
+                                    ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(tx, ty + 5); ctx.stroke();
+                                    ctx.restore();
+
+                                    ctx.fillStyle = active ? "#FFFFFF" : "rgba(230, 233, 238, 0.65)";
+                                    ctx.font = "12px HKMC_FONT_R";
+                                    ctx.textAlign = "center";
+                                    ctx.fillText(label, tx, ty);
+                                }
+
+                                drawKeyCallout(301, 210, 286, 154, "★ Wheel", stWheel !== "off" || stMode !== "off" || stSwap);
+                                drawKeyCallout(386, 254, 378, 186, "MAP", stMap !== "off" || stNav !== "off");
+                                drawKeyCallout(454, 254, 464, 186, "★ Console", stStar !== "off" || stMedia !== "off");
+                                drawKeyCallout(507, 264, 548, 198, "TUNE", false);
                             }
                         }
                     }
 
-                    Text {
-                        visible: evFeatures
+                    // Compact hairline Vehicle Services Status readout
+                    Flickable {
                         width: parent.width
-                        text: tr("Manual pre-conditioning sends CAN 0x4ED/0x0C7 frames (auto-stops after 30 min). Requires Battery conditioning mode ON in EV settings and pack < ~21 C.")
-                        color: cText
-                        font.family: "HKMC_FONT_R"
-                        font.pixelSize: 19  // no fs(): four lines just fit above the buttons
-                        lineHeightMode: Text.FixedHeight; lineHeight: 23
-                        wrapMode: Text.WordWrap
-                    }
-                    Text {
-                        visible: !evFeatures
-                        width: parent.width
-                        text: tr("Tip: Tap any setting name on the left for a detailed option guide.")
-                        color: cTextSub
-                        font.family: "HKMC_FONT_R"
-                        font.pixelSize: fs(18)
-                        wrapMode: Text.WordWrap
+                        height: parent.height - 298
+                        contentWidth: width
+                        contentHeight: tab2InfoCol.height
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        Column {
+                            id: tab2InfoCol
+                            width: parent.width
+                            spacing: 6
+
+                            Text {
+                                text: tr("Vehicle Services Status")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(21)
+                                height: 28; verticalAlignment: Text.AlignVCenter
+                            }
+
+                            Column {
+                                width: parent.width
+                                spacing: 0
+
+                                Repeater {
+                                    model: [
+                                        { ev: true, k: tr("Pre-conditioning"), v: precondRunning ? (tr("ACTIVE (%1m)", Math.floor(precondElapsed / 60))) : tr("Off"), hi: precondRunning },
+                                        { k: tr("Ignition auto-heat"), v: autoHeatStatusLabel(), hi: ahEnabled },
+                                        { k: tr("Remote seat heat"), v: seatLevelLabel(rcSeats), hi: rcSeats !== "off" },
+                                        { k: tr("Star (★) button"), v: starModeLabel(starKeyMode) + " / " + starModeLabel(wheelKeyMode), hi: (starKeyMode !== "off" || wheelKeyMode !== "off") },
+                                        { k: tr("Speed Limit Info"), v: sliModeLabel(sliMode), hi: sliMode !== "off" },
+                                        { k: tr("Attention warning"), v: fawEnabled ? tr("Auto-off") : tr("Off"), hi: fawEnabled },
+                                        { k: tr("Lane safety"), v: lkaMode === "disable" ? tr("Off") : (lkaMode === "warn" ? tr("Warning Only") : tr("Stock")), hi: lkaMode !== "off" },
+                                        { k: tr("Status bar icons"), v: statusBarBound ? tr("Bound (tmpfs)") : (statusBarEnabled ? tr("Armed") : tr("Off")), hi: statusBarBound },
+                                        { ev: true, k: tr("Split-screen EV"), v: evPanelBound ? (tr("Bound (tmpfs)") + " · " + evPanelSlotLabel(evPanelSlot)) : (evPanelEnabled ? (tr("Armed") + " · " + evPanelSlotLabel(evPanelSlot)) : tr("Off")), hi: evPanelBound },
+                                        { fuel: true, k: tr("Side panel"), v: fuelPanelSlot === "off" ? tr("Off") : (fuelPanelBound ? tr("Bound (tmpfs)") : tr("Armed")) + " · " + evPanelSlotLabel(fuelPanelSlot), hi: fuelPanelBound },
+                                        { fuel: true, k: tr("Service"), v: serviceLeft === null ? "--" : (serviceLeft < 0 ? tr("Overdue") : serviceLeft + " km"), hi: serviceKm !== "off" },
+                                        { k: tr("OTA guard"), v: otaEnabled ? (tr("ON (%1)", otaClientState)) : tr("Off"), hi: otaEnabled }
+                                    ].filter(function(o) { return evFeatures ? !o.fuel : !o.ev; })
+                                    delegate: Item {
+                                        width: parent ? parent.width : 0
+                                        height: 28
+                                        Row {
+                                            anchors.fill: parent
+                                            Text {
+                                                width: parent.width * 0.54
+                                                text: modelData.k
+                                                color: cTextSub
+                                                font.family: "HKMC_FONT_R"; font.pixelSize: fs(18); fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15; height: 26; verticalAlignment: Text.AlignVCenter
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                width: parent.width * 0.46
+                                                horizontalAlignment: Text.AlignRight
+                                                text: modelData.v
+                                                color: modelData.hi ? cAccent : cTextStrong
+                                                font.family: "HKMC_FONT_R"
+                                                font.pixelSize: fs(18)
+                                                height: 26; verticalAlignment: Text.AlignVCenter
+                                                fontSizeMode: Text.HorizontalFit
+                                                minimumPixelSize: 15
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                        Rectangle { anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right; height: 1; color: cDivider }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: evFeatures
+                                width: parent.width
+                                text: tr("Manual pre-conditioning sends CAN 0x4ED/0x0C7 frames (auto-stops after 30 min). Requires Battery conditioning mode ON in EV settings and pack < ~21 C.")
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 17
+                                wrapMode: Text.WordWrap
+                            }
+                            Text {
+                                visible: !evFeatures
+                                width: parent.width
+                                text: tr("Tip: Tap any setting name on the left for a detailed option guide.")
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(17)
+                                wrapMode: Text.WordWrap
+                            }
+                        }
                     }
                 }
 
                 Row {
+                    id: tab2FootRow
                     visible: appRoot.helpTopic === ""
                     anchors.left: parent.left; anchors.leftMargin: 32
                     anchors.right: parent.right; anchors.rightMargin: 32
-                    anchors.bottom: parent.bottom; anchors.bottomMargin: 22
-                    spacing: 14
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 16
+                    spacing: 12
 
                     Rectangle {
-                        width: (parent.width - 14) / 2; height: 64; radius: 14
+                        width: (parent.width - 12) / 2; height: 56; radius: 12
                         color: cpFrontMa.pressed ? cBtnPressed : cBtnBg
                         border.color: cpFrontMa.pressed ? cAccent : cBtnBorder
                         border.width: 1
@@ -8806,13 +9215,13 @@ Rectangle {
                             text: tr("Open CarPlay")
                             color: cpFrontMa.pressed ? cAccent : cText
                             font.family: "HKMC_FONT_R"
-                            font.pixelSize: fs(25)
+                            font.pixelSize: fs(23)
                             width: parent.width - 16
                             height: parent.height
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             fontSizeMode: Text.HorizontalFit
-                            minimumPixelSize: 22
+                            minimumPixelSize: 19
                         }
                         MouseArea {
                             id: cpFrontMa; anchors.fill: parent
@@ -8824,7 +9233,7 @@ Rectangle {
                     }
 
                     Rectangle {
-                        width: (parent.width - 14) / 2; height: 64; radius: 14
+                        width: (parent.width - 12) / 2; height: 56; radius: 12
                         color: popTestMa.pressed ? cBtnPressed : cBtnBg
                         border.color: popTestMa.pressed ? cAccent : cBtnBorder
                         border.width: 1
@@ -8833,13 +9242,13 @@ Rectangle {
                             text: tr("Test Pop-up")
                             color: popTestMa.pressed ? cAccent : cText
                             font.family: "HKMC_FONT_R"
-                            font.pixelSize: fs(25)
+                            font.pixelSize: fs(23)
                             width: parent.width - 16
                             height: parent.height
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             fontSizeMode: Text.HorizontalFit
-                            minimumPixelSize: 22
+                            minimumPixelSize: 19
                         }
                         MouseArea {
                             id: popTestMa; anchors.fill: parent
@@ -8908,7 +9317,7 @@ Rectangle {
                     }
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDivider
                     }
                 }
@@ -10237,8 +10646,8 @@ Rectangle {
 
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left; anchors.leftMargin: 32
-                            anchors.right: canSwitch.left; anchors.rightMargin: 20
+                            anchors.left: canSwitch.right; anchors.leftMargin: 20
+                            anchors.right: parent.right; anchors.rightMargin: 28
                             spacing: 0
 
                             Text {
@@ -10263,18 +10672,13 @@ Rectangle {
 
                         Rectangle {
                             id: canSwitch
-                            anchors.right: parent.right; anchors.rightMargin: 32
+                            anchors.left: parent.left; anchors.leftMargin: 28
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 104; height: 50; radius: 25
+                            width: 40; height: 40; radius: 8
                             color: canLogRunning ? cDanger : cSwitchOff
-
-                            Rectangle {
-                                width: 40; height: 40; radius: 20
-                                y: 5
-                                x: canLogRunning ? 59 : 5
-                                color: "#FFFFFF"
-                                Behavior on x { NumberAnimation { duration: 150 } }
-                            }
+                            border.width: 1
+                            border.color: canLogRunning ? cDanger : cBtnBorder
+                            Loader { anchors.fill: parent; active: canLogRunning; sourceComponent: usmCheckCanvasComp }
                         }
 
                         Rectangle {
@@ -10311,8 +10715,8 @@ Rectangle {
 
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left; anchors.leftMargin: 32
-                            anchors.right: radSwitch.left; anchors.rightMargin: 20
+                            anchors.left: radSwitch.right; anchors.leftMargin: 20
+                            anchors.right: parent.right; anchors.rightMargin: 28
                             spacing: 0
 
                             Text {
@@ -10337,18 +10741,13 @@ Rectangle {
 
                         Rectangle {
                             id: radSwitch
-                            anchors.right: parent.right; anchors.rightMargin: 32
+                            anchors.left: parent.left; anchors.leftMargin: 28
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 104; height: 50; radius: 25
+                            width: 40; height: 40; radius: 8
                             color: radioLogRunning ? cDanger : cSwitchOff
-
-                            Rectangle {
-                                width: 40; height: 40; radius: 20
-                                y: 5
-                                x: radioLogRunning ? 59 : 5
-                                color: "#FFFFFF"
-                                Behavior on x { NumberAnimation { duration: 150 } }
-                            }
+                            border.width: 1
+                            border.color: radioLogRunning ? cDanger : cBtnBorder
+                            Loader { anchors.fill: parent; active: radioLogRunning; sourceComponent: usmCheckCanvasComp }
                         }
 
                         Rectangle {
@@ -11181,7 +11580,7 @@ Rectangle {
                     }
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDividerStrong
                     }
                     MouseArea { id: langHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("lang") }
@@ -11336,7 +11735,7 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 32; anchors.rightMargin: 32
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
                         height: 1; color: cDividerStrong
                     }
                 }
@@ -11394,34 +11793,38 @@ Rectangle {
                 Flickable {
                     id: appPrefsFlick
                     visible: appRoot.helpTopic === ""
-                    anchors.fill: parent
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: tab6FootBtn.top
+                    anchors.bottomMargin: 10
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     contentWidth: width
-                    contentHeight: appPrefsCol.height + 44
+                    contentHeight: appPrefsCol.height + 28
                     interactive: contentHeight > height
 
                     Column {
                         id: appPrefsCol
-                        x: 36; y: 22
-                        width: appPrefsFlick.width - 72
-                        spacing: 16
+                        x: 32; y: 16
+                        width: appPrefsFlick.width - 64
+                        spacing: 11
 
                     Text {
                         text: tr("App Preferences")
                         color: cTextStrong
-                        font.family: "HKMC_FONT_B"
-                        font.pixelSize: 30
-                        height: 40; verticalAlignment: Text.AlignVCenter
+                        font.family: "HKMC_FONT_R"
+                        font.pixelSize: 27
+                        height: 34; verticalAlignment: Text.AlignVCenter
                     }
 
                     Text {
                         width: parent.width
                         text: tr("Select the display language for %1.\n\nYour preference is saved in /rw_data/ioniqapp/settings.conf, applies immediately to all screens and the touch keyboard, and persists across reboots.", brandAppName)
-                        color: cText
+                        color: cTextSub
                         font.family: "HKMC_FONT_R"
-                        font.pixelSize: fs(23)
-                        lineHeightMode: Text.FixedHeight; lineHeight: 37
+                        font.pixelSize: fs(19)
+                        lineHeightMode: Text.FixedHeight; lineHeight: 27
                         wrapMode: Text.WordWrap
                     }
 
@@ -11434,8 +11837,8 @@ Rectangle {
                     Text {
                         text: tr("Vehicle Brand & Theme")
                         color: cTextStrong
-                        font.family: "HKMC_FONT_B"
-                        font.pixelSize: fs(26)
+                        font.family: "HKMC_FONT_R"
+                        font.pixelSize: fs(24)
                     }
 
                     Text {
@@ -11449,7 +11852,7 @@ Rectangle {
                                     : tr("Manual override: Hyundai (Day / Night)")))
                         color: cAccent
                         font.family: "HKMC_FONT_R"
-                        font.pixelSize: fs(20)
+                        font.pixelSize: fs(19)
                         wrapMode: Text.WordWrap
                     }
 
@@ -11468,8 +11871,8 @@ Rectangle {
                             ]
                             delegate: Rectangle {
                                 width: Math.floor((parent.width - 10) / 2)
-                                height: 54
-                                radius: 12
+                                height: 48
+                                radius: 10
                                 property bool sel: appRoot.brandMode === modelData.val
                                 color: sel ? cAccent : (brandMa.pressed ? cBtnPressed : cBtnBg)
                                 border.color: sel ? cAccent : cBtnBorder
@@ -11482,7 +11885,7 @@ Rectangle {
                                     text: modelData.label
                                     color: parent.sel ? "#FFFFFF" : cText
                                     font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
-                                    font.pixelSize: fs(22)
+                                    font.pixelSize: fs(21)
                                     fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
                                     elide: Text.ElideRight
                                 }
@@ -11501,9 +11904,34 @@ Rectangle {
                         text: tr("Tip: Tap any setting name on the left for a detailed option guide.")
                         color: cTextSub
                         font.family: "HKMC_FONT_R"
-                        font.pixelSize: fs(19)
+                        font.pixelSize: fs(17)
                         wrapMode: Text.WordWrap
                     }
+                    }
+                }
+
+                // Pinned manual Reboot button in Settings footer (moved out of top title bar for safety)
+                Rectangle {
+                    id: tab6FootBtn
+                    visible: appRoot.helpTopic === ""
+                    anchors.left: parent.left; anchors.leftMargin: 32
+                    anchors.right: parent.right; anchors.rightMargin: 32
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 16
+                    height: 54; radius: 12
+                    color: rbSetMa.pressed ? cBtnPressed : (rebootNeeded ? cWarnBg : cBtnBg)
+                    border.color: rebootNeeded ? cWarn : (rbSetMa.pressed ? cAccent : cBtnBorder)
+                    border.width: rebootNeeded ? 2 : 1
+                    Text {
+                        anchors.centerIn: parent
+                        text: rebootNeeded ? tr("Reboot (required)") : tr("Reboot")
+                        color: rebootNeeded ? cWarn : (rbSetMa.pressed ? cAccent : cText)
+                        font.family: "HKMC_FONT_R"
+                        font.bold: false
+                        font.pixelSize: fs(23)
+                    }
+                    MouseArea {
+                        id: rbSetMa; anchors.fill: parent
+                        onClicked: { playBeep(); rebootModalVisible = true; }
                     }
                 }
 

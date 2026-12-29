@@ -54,7 +54,7 @@ EOF2
 mkdir -p "$TMP/import/HMIEVENTS"; cp "$M/hmievents.js" "$TMP/import/HMIEVENTS/"
 printf 'module HMIEVENTS\nHMIEVENTS 1.0 hmievents.js\n' > "$TMP/import/HMIEVENTS/qmldir"
 # Our files, with the paths of the car: the panels stand four folders deep and import /rw_data/ioniqapp/ui
-UI="$TMP/rw_data/ioniqapp/ui"; mkdir -p "$UI" "$TMP/app/share/AW/qml"; cp "$ROOT"/ui/*.qml "$ROOT"/ui/*.js "$UI/"
+UI="$TMP/rw_data/ioniqapp/ui"; mkdir -p "$UI" "$TMP/app/share/AW/qml"; cp "$ROOT"/ui/*.qml "$ROOT"/ui/*.js "$ROOT"/ui/stage_*.jpg "$UI/"
 cp "$ROOT"/ui/Ioniq*Panel.qml "$TMP/app/share/AW/qml/"
 
 cat > "$TMP/stock/component/QMenuPageNoDrag.qml" <<'EOF2'
@@ -337,7 +337,7 @@ show "connecting pill" 20
 
 # ---- Control before the first answer of the backend: covered, and in the language of the last time ----
 mkdir -p "$TMP/rw_data/ioniqapp"; printf 'DETECTED_LANG=de\nLANG=pl\nLANG_MODE=auto\n' > "$TMP/rw_data/ioniqapp/settings.conf"
-rm -rf "$TMP/app"; mkdir -p "$TMP/app"; cp "$UI"/*.qml "$UI"/*.js "$TMP/app/"
+rm -rf "$TMP/app"; mkdir -p "$TMP/app"; cp "$UI"/*.qml "$UI"/*.js "$UI"/stage_*.jpg "$TMP/app/"
 # port 9: nobody answers there, also when an IONIQ Tools backend runs on this computer
 sed -e "s|file:///rw_data|file://$TMP/rw_data|g" -e 's|127\.0\.0\.1:8787|127.0.0.1:9|g' "$UI/IoniqControlApp.qml" > "$TMP/app/IoniqControlApp.qml"
 cat > "$TMP/app/main.qml" <<'EOF2'
@@ -753,7 +753,10 @@ Item {
                 check(a.sliMode === "off" && a.hudMode === "daynight" && a.rebootUndo.length === 1 && count(a, "Reboot (required)") === 1, "the newest is undone, the other one waits")
                 a.undoRebootChange()
             } else if (step === 8) {
-                check(a.hudMode === "off" && !a.rebootUndo.length && !a.rebootModalVisible && count(a, "Reboot") === 1, "all undone: no restart needed")
+                check(a.hudMode === "off" && !a.rebootUndo.length && !a.rebootModalVisible && !count(a, "Reboot (required)"), "all undone: no restart needed")
+                a.currentTab = 6
+                check(count(a, "Reboot") === 1, "manual Reboot remains available in Settings")
+                a.currentTab = 0
                 hud("cluster")
             } else if (step === 9) {
                 a.rebootUndo = []; a.rebootModalVisible = false; hud("cluster")   // the page was opened again in the meantime

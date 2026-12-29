@@ -109,6 +109,7 @@ release: daemon termd qmlpatch autoheat carinfo avatar check-abi check-i18n icon
 	cp ui/IoniqFuelPanel.qml $(STAGE)/ui/
 	cp ui/TouchKeyboard.qml $(STAGE)/ui/
 	cp ui/I18n.js ui/Theme.js ui/lang_*.js ui/Vehicle.js $(STAGE)/ui/
+	cp ui/stage_*.jpg $(STAGE)/ui/
 	cp $(BUILD)/icon_ioniq_control*.png $(STAGE)/ui/
 	cp $(BUILD)/icon_ioniq_terminal*.png $(STAGE)/ui/
 	cp $(BUILD)/bar_precond.png $(STAGE)/ui/
