@@ -445,7 +445,7 @@ Item {
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             var b = ("" + xhr.responseText).replace(/\s+/g, "").toLowerCase()
-            if (b === "kia" || b === "kia_blue" || b === "hyundai") root.activeBrand = b
+            if (b === "kia" || b === "kia_blue" || b === "genesis" || b === "hyundai") root.activeBrand = b
         }
         try { xhr.open("GET", "file:///rw_data/ioniqapp/brand", true); xhr.send(null) } catch (e) {}
     }

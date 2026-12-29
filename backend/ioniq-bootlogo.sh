@@ -203,7 +203,7 @@ detect_target_from_vehicle_meta() {
         [ -f "$_vf" ] || continue
         _ver=$(sed -n '1p' "$_vf" 2>/dev/null | tr -d '\r\n' | tr '[:lower:]' '[:upper:]')
         case "$_ver" in
-            JX*|JK*|RG3*|IK*)
+            JW*|JX*|JK*|RG3*|IK*)
                 _brand="genesis"; break ;;
             CV_E*|CV.*|CV*|SG2*|MV*|NQ5*|DL3*|DE*|QL*|CD*|MQ4*|SK3*|KA4*|JA*|YB*|SP2*|CK*|SV*|SW*)
                 _brand="kia"; break ;;

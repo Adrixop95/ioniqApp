@@ -58,8 +58,14 @@ mkdir -p /rw_data/eco-home-tiles
 chmod 755 "$stage" "$stage/HomeScreen" "$stage/component"
 chmod 644 "$stage"/*/*.qml
 if command -v chsmack >/dev/null 2>&1; then
-    for path in "$stage" "$stage"/* "$stage"/*/*.qml /rw_data/eco-home-tiles; do
+    for path in "$stage" "$stage"/* "$stage"/*/*.qml; do
         chsmack -a "_" "$path"
+    done
+    # AppHomeScreen runs as Smack label App::home and writes layout-*.json via XMLHttpRequest PUT.
+    # Star ('*') allows App::home to read and update persisted tile layouts under enforcing Smack.
+    chsmack -a "*" /rw_data/eco-home-tiles 2>/dev/null || true
+    for jf in /rw_data/eco-home-tiles/*.json; do
+        [ -e "$jf" ] && chsmack -a "*" "$jf" 2>/dev/null || true
     done
 fi
 mounted=""

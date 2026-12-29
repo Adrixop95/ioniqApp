@@ -1832,9 +1832,12 @@ static int open_live_can_socket(void) {
 }
 
 /*
- * Passive kernel-filtered PF_CAN socket watching ONLY CLU_02 (0x226 / 0x08822501) so cmd_watch()
- * records the cluster's displayed integer C in /run/ioniqapp/autoheat.clu_temp with near-zero wakeups.
- * Mask omits CAN_EFF_FLAG so both standard 0x226 and MICOM SPI EFF-tagged 0x80000226 match.
+ * Passive kernel-filtered PF_CAN socket watching:
+ *   - CLU_02 (0x226 / 0x08822501) on any bus so cmd_watch() records the cluster's displayed integer C
+ *     in /run/ioniqapp/autoheat.clu_temp with near-zero wakeups.
+ *   - ICU_02/03/08 & CGW1 (0x411, 0x412, 0x418, 0x541) on can1 so cmd_watch() detects late passenger
+ *     seat-pressure / seatbelt transitions during the first 120 s after IGN ON.
+ * Mask omits CAN_EFF_FLAG so both standard 11-bit and MICOM SPI EFF-tagged frames match.
  */
 static int open_clu_226_can_socket(void) {
     int s = socket(PF_CAN, SOCK_RAW, CAN_RAW);
@@ -1844,13 +1847,16 @@ static int open_clu_226_can_socket(void) {
     int nb = fcntl(s, F_GETFL, 0);
     if (nb >= 0) fcntl(s, F_SETFL, nb | O_NONBLOCK);
 
-    struct can_filter flt[2];
+    static const uint32_t kWatchIds[] = {
+        0x226u, 0x08822501u, 0x411u, 0x412u, 0x418u, 0x541u
+    };
+    struct can_filter flt[sizeof(kWatchIds) / sizeof(kWatchIds[0])];
     memset(flt, 0, sizeof(flt));
-    flt[0].can_id = 0x226u;
-    flt[0].can_mask = CAN_EFF_MASK | CAN_RTR_FLAG;
-    flt[1].can_id = 0x08822501u;
-    flt[1].can_mask = CAN_EFF_MASK | CAN_RTR_FLAG;
-    if (setsockopt(s, SOL_CAN_RAW, CAN_RAW_FILTER, flt, sizeof(flt)) != 0) {
+    for (size_t i = 0; i < sizeof(kWatchIds) / sizeof(kWatchIds[0]); i++) {
+        flt[i].can_id = kWatchIds[i];
+        flt[i].can_mask = CAN_EFF_MASK | CAN_RTR_FLAG;
+    }
+    if (setsockopt(s, SOL_CAN_RAW, CAN_RAW_FILTER, flt, (socklen_t)sizeof(flt)) != 0) {
         int e = -errno;
         close(s);
         return e;
@@ -1868,6 +1874,16 @@ static int open_clu_226_can_socket(void) {
     return s;
 }
 #endif
+
+static int config_needs_occupancy(const AutoHeatConfig *cfg_opt) {
+    if (!cfg_opt) return 0;
+    for (int z = ZONE_PAS; z < NUM_SEATS; z++) {
+        if (cfg_opt->seat_mode[z] == MODE_DOOR) return 1;
+    }
+    if (cfg_opt->vent_ign == VENT_DOOR) return 1;
+    if (cfg_opt->driver_only_mode == MODE_SOLO) return 1;
+    return 0;
+}
 
 static int snapshot_has_wanted_frames(const CanSnapshot *snap, const AutoHeatConfig *cfg_opt) {
     if (!(snap->has_31c || snap->has_226)) return 0;
@@ -1936,8 +1952,11 @@ static int prime_and_read_can_snapshot(DbusConn *prime_bus, const AutoHeatConfig
         int64_t rem = deadline - now;
         if (rem <= 0) break;
 
+        int need_sbr_wait = (config_needs_occupancy(cfg_opt) &&
+                             snap->can_door_open_mask == 0 && snap->sbr_seen_mask == 0) ? 1 : 0;
         if (elapsed >= 450 && snapshot_has_wanted_frames(snap, cfg_opt) &&
-            (snap->has_226 || elapsed >= 850)) {
+            (snap->has_226 || elapsed >= 850) &&
+            (!need_sbr_wait || elapsed >= 1200)) {
             break;
         }
         if (!reprimed && prime_bus && prime_bus->fd >= 0 && elapsed >= 750 &&
@@ -2532,8 +2551,12 @@ static int cmd_watch(void) {
     dbus_conn_init(&sys_bus);
     dbus_conn_init(&sess_bus);
     int clu_can_fd = -1;
+    int watch_can1_ifidx = 0;
 #ifdef __linux__
     clu_can_fd = open_clu_226_can_socket();
+    watch_can1_ifidx = (int)if_nametoindex("can1");
+#else
+    (void)watch_can1_ifidx;
 #endif
 
     DoorTracker dt;
@@ -2546,6 +2569,8 @@ static int cmd_watch(void) {
         (void)loaded_ign;
     }
     int synced_initial_ign = 0;
+    int64_t ign_on_ms = 0;
+    uint8_t sbr_watch_occ = 0;
     int64_t eval_due_ms = 0;
     const char *eval_reason = "ign_on";
     int initial_pass_done = 0;
@@ -2592,6 +2617,8 @@ static int cmd_watch(void) {
                         synced_initial_ign = 1;
                         if (q == 1 && !ign_on) {
                             ign_on = 1;
+                            ign_on_ms = now;
+                            sbr_watch_occ = 0;
                             initial_pass_done = 0;
                             memset(zone_done, 0, sizeof(zone_done));
                             front_ign_active[0] = 0;
@@ -2669,7 +2696,11 @@ static int cmd_watch(void) {
         if (clu_pidx >= 0 && (pfds[clu_pidx].revents & (POLLIN | POLLHUP | POLLERR))) {
             for (;;) {
                 struct can_frame cf;
-                ssize_t cn = read(clu_can_fd, &cf, sizeof(cf));
+                struct sockaddr_can src_addr;
+                socklen_t src_len = sizeof(src_addr);
+                memset(&src_addr, 0, sizeof(src_addr));
+                ssize_t cn = recvfrom(clu_can_fd, &cf, sizeof(cf), 0,
+                                      (struct sockaddr *)&src_addr, &src_len);
                 if (cn != (ssize_t)sizeof(cf)) {
                     if (cn < 0 && (errno == EAGAIN || errno == EINTR)) break;
                     close(clu_can_fd);
@@ -2681,11 +2712,43 @@ static int cmd_watch(void) {
                 if ((cid == 0x226u || cid == 0x08822501u) && cf.can_dlc >= 4 &&
                     cf.data[3] >= 1 && cf.data[3] <= 140) {
                     clu_temp_cache_save((double)cf.data[3] - 40.0, now);
+                } else if (ign_on && initial_pass_done && ign_on_ms > 0 &&
+                           (now - ign_on_ms) <= 120000 &&
+                           watch_can1_ifidx > 0 && src_addr.can_ifindex == watch_can1_ifidx &&
+                           (cid == 0x411u || cid == 0x412u || cid == 0x418u || cid == 0x541u)) {
+                    CanSnapshot sbr_tmp;
+                    memset(&sbr_tmp, 0, sizeof(sbr_tmp));
+                    uint8_t dlc = cf.can_dlc <= 8 ? cf.can_dlc : 8;
+                    parse_can_frame_bus(cf.can_id, (cf.can_id & CAN_EFF_FLAG) ? 1 : 0, 1, dlc, cf.data, &sbr_tmp);
+                    uint8_t seen_pas = (uint8_t)(sbr_tmp.sbr_seen_mask & 0x0Eu);
+                    uint8_t occ_pas  = (uint8_t)(sbr_tmp.sbr_occ_mask & 0x0Eu);
+                    uint8_t new_occ  = (uint8_t)(occ_pas & ~sbr_watch_occ);
+                    sbr_watch_occ = (uint8_t)((sbr_watch_occ & ~seen_pas) | occ_pas);
+                    if (new_occ != 0) {
+                        int need_sbr_eval = 0;
+                        for (int z = ZONE_PAS; z < NUM_SEATS; z++) {
+                            if (new_occ & (1u << z)) {
+                                dt.live_boarded_mask |= (uint8_t)(1u << z);
+                                if (cfg.seat_mode[z] == MODE_DOOR && !zone_done[z]) need_sbr_eval = 1;
+                                if (z == ZONE_PAS && cfg.vent_ign == VENT_DOOR && !zone_done[ZONE_PAS]) need_sbr_eval = 1;
+                                if (cfg.driver_only_mode == MODE_SOLO && drv_only_state != 2) need_sbr_eval = 1;
+                            }
+                        }
+                        door_tracker_save(&dt, ign_on, now);
+                        if (need_sbr_eval && eval_due_ms == 0) {
+                            eval_due_ms = now + 400;
+                            eval_reason = "sbr_board";
+                            log_msg("can1 SBR/buckle occupancy detected within 120s of IGN ON (mask=0x%X) -> evaluating",
+                                    new_occ);
+                        }
+                    }
                 }
             }
         }
 #else
         (void)clu_pidx;
+        (void)ign_on_ms;
+        (void)sbr_watch_occ;
 #endif
 
         /* Drain System D-Bus signals (0x8340 power & 0x834B per-door CAR_IF) */
@@ -2712,6 +2775,8 @@ static int cmd_watch(void) {
                                     door_tracker_on_ign_edge(&dt, ign_on, now);
                                     door_tracker_save(&dt, ign_on, now);
                                     if (ign_on) {
+                                        ign_on_ms = now;
+                                        sbr_watch_occ = 0;
                                         initial_pass_done = 0;
                                         memset(zone_done, 0, sizeof(zone_done));
                                         front_ign_active[0] = 0;
@@ -2724,6 +2789,8 @@ static int cmd_watch(void) {
                                         log_msg("MICOM 0x8340 IGN 0 -> 1 (open=0x%X) -> scheduling auto-heat in 5s",
                                                 dt.cur_open_mask);
                                     } else {
+                                        ign_on_ms = 0;
+                                        sbr_watch_occ = 0;
                                         eval_due_ms = 0;
                                         initial_pass_done = 0;
                                         front_ign_active[0] = 0;
@@ -2788,6 +2855,8 @@ static int cmd_watch(void) {
                                 door_tracker_on_ign_edge(&dt, ign_on, now);
                                 door_tracker_save(&dt, ign_on, now);
                                 if (ign_on) {
+                                    ign_on_ms = now;
+                                    sbr_watch_occ = 0;
                                     initial_pass_done = 0;
                                     memset(zone_done, 0, sizeof(zone_done));
                                     front_ign_active[0] = 0;
@@ -2799,6 +2868,8 @@ static int cmd_watch(void) {
                                     write_ign_seats_state(1, 0, 0);
                                     log_msg("Session ign_status 0 -> 1 -> scheduling auto-heat in 5s");
                                 } else {
+                                    ign_on_ms = 0;
+                                    sbr_watch_occ = 0;
                                     eval_due_ms = 0;
                                     initial_pass_done = 0;
                                     front_ign_active[0] = 0;
@@ -3136,6 +3207,31 @@ typedef struct {
     int has_tsoc;   int tsoc_x2;
 } EvChgSnap;
 
+/* Single source of truth shared between evchg_parse_frame(), cmd_evchg() CAN_RAW_FILTER, and --selftest */
+static const uint32_t kEvchgIds[] = {
+    0x0C030A01u, 0x30Bu, /* VCMS_02_100MS_1: plug / evrdy / finished */
+    0x0C030A04u, 0x30Eu, /* VCMS_04: EVSE power display */
+    0x0CC33A01u, 0x33Bu, /* CCM_01_1: EVSE max V / max A */
+    0x0CC33A02u, 0x33Cu, /* CCM_01_2: EVSE live V / A */
+    0x0CC33A03u, 0x33Du, /* CCM_01_3: EVSE max kW / mains */
+    0x0C030A02u, 0x30Cu, /* VCMS_02_2: charger derating / max V */
+    0x0C832003u, 0x323u, /* BMS demand V / A */
+    0x08C23502u, 0x237u, /* BMS pack V / SoC */
+    0x0EC3BA01u, 0x3BBu, /* BMS pack A */
+    0x09425A02u, 0x25Cu, /* DC charging state */
+    0x07C1F502u, 0x1F7u, /* Quick-charge remaining min */
+    0x0CC33004u, 0x334u  /* Target SoC */
+};
+
+static int evchg_id_in_filter(uint32_t raw_id) {
+    if (raw_id & 0x60000000u) return 0;
+    uint32_t id = raw_id & 0x1FFFFFFFu;
+    for (size_t i = 0; i < sizeof(kEvchgIds) / sizeof(kEvchgIds[0]); i++) {
+        if (id == kEvchgIds[i]) return 1;
+    }
+    return 0;
+}
+
 static void evchg_parse_frame(uint32_t raw_id, uint8_t dlc, const uint8_t *d, EvChgSnap *s) {
     if ((raw_id & 0x60000000u) || dlc < 8) return;
     uint32_t id = raw_id & 0x1FFFFFFFu;
@@ -3250,14 +3346,9 @@ static int cmd_evchg(int window_ms) {
     if (!ifidx) return 1;
     int s = socket(PF_CAN, SOCK_RAW | SOCK_CLOEXEC, CAN_RAW);
     if (s < 0) return 1;
-    static const uint32_t kIds[] = {
-        0x0C030A04u, 0x30Eu, 0x0CC33A02u, 0x33Cu, 0x0CC33A03u, 0x33Du,
-        0x0C030A02u, 0x30Cu, 0x08C23502u, 0x237u, 0x0EC3BA01u, 0x3BBu,
-        0x09425A02u, 0x25Cu, 0x07C1F502u, 0x1F7u, 0x0CC33004u, 0x334u
-    };
-    struct can_filter flt[sizeof(kIds) / sizeof(kIds[0])];
-    for (size_t i = 0; i < sizeof(kIds) / sizeof(kIds[0]); i++) {
-        flt[i].can_id = kIds[i];
+    struct can_filter flt[sizeof(kEvchgIds) / sizeof(kEvchgIds[0])];
+    for (size_t i = 0; i < sizeof(kEvchgIds) / sizeof(kEvchgIds[0]); i++) {
+        flt[i].can_id = kEvchgIds[i];
         flt[i].can_mask = CAN_EFF_MASK;
     }
     (void)setsockopt(s, SOL_CAN_RAW, CAN_RAW_FILTER, flt, (socklen_t)sizeof(flt));
@@ -3472,6 +3563,10 @@ static int run_selftest(void) {
     CHECK(s.driver_only_seen && s.driver_only_on == 1, "EFF-tagged 0x384 Driver Only ON");
     config_parse_text(&cfg, "drv=auto\nwheel=auto\ndriver_only=solo\n");
     CHECK(snapshot_has_wanted_frames(&s, &cfg) == 1, "snapshot_has_wanted_frames satisfied");
+    CHECK(config_needs_occupancy(&cfg) == 1, "config_needs_occupancy true for driver_only=solo");
+    AutoHeatConfig cfg_noocc;
+    config_parse_text(&cfg_noocc, "drv=auto\npas=off\nrl=off\nrr=off\nvent_ign=off\ndriver_only=off\n");
+    CHECK(config_needs_occupancy(&cfg_noocc) == 0, "config_needs_occupancy false when no occupancy mode");
 
     /* Also verify 29-bit CAN-FD sub-frame IDs */
     memset(&s, 0, sizeof(s));
@@ -3688,6 +3783,15 @@ static int run_selftest(void) {
         static const uint8_t f_25c[8] = {0x50, 0x00, 0x42, 0x00, 0x75, 0x3b, 0x13, 0x00};
         static const uint8_t f_1f7[8] = {0x42, 0x00, 0xc0, 0x08, 0xc9, 0x03, 0x00, 0x00};
         static const uint8_t f_334[8] = {0xc8, 0x10, 0x00, 0x00, 0xab, 0x87, 0xab, 0x87};
+        CHECK(evchg_id_in_filter(0x8C030A04u) && evchg_id_in_filter(0x30Eu), "evchg filter has 0x0C030A04/0x30E");
+        CHECK(evchg_id_in_filter(0x8CC33A02u) && evchg_id_in_filter(0x33Cu), "evchg filter has 0x0CC33A02/0x33C");
+        CHECK(evchg_id_in_filter(0x8CC33A03u) && evchg_id_in_filter(0x33Du), "evchg filter has 0x0CC33A03/0x33D");
+        CHECK(evchg_id_in_filter(0x8C030A02u) && evchg_id_in_filter(0x30Cu), "evchg filter has 0x0C030A02/0x30C");
+        CHECK(evchg_id_in_filter(0x88C23502u) && evchg_id_in_filter(0x237u), "evchg filter has 0x08C23502/0x237");
+        CHECK(evchg_id_in_filter(0x8EC3BA01u) && evchg_id_in_filter(0x3BBu), "evchg filter has 0x0EC3BA01/0x3BB");
+        CHECK(evchg_id_in_filter(0x89425A02u) && evchg_id_in_filter(0x25Cu), "evchg filter has 0x09425A02/0x25C");
+        CHECK(evchg_id_in_filter(0x87C1F502u) && evchg_id_in_filter(0x1F7u), "evchg filter has 0x07C1F502/0x1F7");
+        CHECK(evchg_id_in_filter(0x8CC33004u) && evchg_id_in_filter(0x334u), "evchg filter has 0x0CC33004/0x334");
         evchg_parse_frame(0x8C030A04u, 8, f_30e, &es);
         evchg_parse_frame(0x8CC33A02u, 8, f_33c, &es);
         evchg_parse_frame(0x8CC33A03u, 8, f_33d, &es);
@@ -3719,6 +3823,9 @@ static int run_selftest(void) {
         static const uint8_t f_33d_200[8] = {0x00, 0x10, 0x27, 0x20, 0x4e, 0x81, 0x1f, 0x6c};
         static const uint8_t f_33d_150[8] = {0x00, 0x10, 0x27, 0x98, 0x3a, 0x81, 0x1f, 0x6c};
         static const uint8_t f_323_64[8]  = {0x40, 0x20, 0x6d, 0x03, 0x00, 0x00, 0x00, 0x00};
+        CHECK(evchg_id_in_filter(0x8C030A01u) && evchg_id_in_filter(0x30Bu), "evchg filter has 0x0C030A01/0x30B (#62)");
+        CHECK(evchg_id_in_filter(0x8CC33A01u) && evchg_id_in_filter(0x33Bu), "evchg filter has 0x0CC33A01/0x33B (#62)");
+        CHECK(evchg_id_in_filter(0x8C832003u) && evchg_id_in_filter(0x323u), "evchg filter has 0x0C832003/0x323 (#62)");
         evchg_parse_frame(0x8C030A01u, 8, f_30b_on, &es8);
         evchg_parse_frame(0x8C030A04u, 8, f_30e_64, &es8);
         evchg_parse_frame(0x8CC33A01u, 8, f_33b_200, &es8);

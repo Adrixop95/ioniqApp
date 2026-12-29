@@ -196,7 +196,7 @@ show() {  # label, number of checks, seconds: runs $TMP/app/main.qml
     wait "$pid" || fail "$1: exit code"
     ! grep -q 'CHECK bad' "$TMP/log" || fail "$1"
     [ "$(grep -c 'CHECK ok' "$TMP/log")" = "$2" ] || fail "$1: not every check ran"
-    if grep -E 'ReferenceError|TypeError|SyntaxError|is not a type|FINAL|Cannot assign|non-existent|is not installed|Unable to assign|is overridden|Duplicate' "$TMP/log" > "$TMP/errors"; then
+    if grep -E 'ReferenceError|TypeError|SyntaxError|Binding loop|is not a type|FINAL|Cannot assign|non-existent|is not installed|Unable to assign|is overridden|Duplicate' "$TMP/log" > "$TMP/errors"; then
         fail "$1: QML errors"
     fi
 }

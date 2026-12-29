@@ -206,7 +206,18 @@ case "${1:-state}" in
             _w=$((_w + 1))
         done
         if is_running; then
-            kill -TERM "-$_p" 2>/dev/null || kill "$_p" 2>/dev/null || true
+            _kill_pid=$_p
+            _pgid=""
+            if [ -r "$PROC/$_kill_pid/stat" ]; then
+                _pgid=$(sed 's/^.*) //' "$PROC/$_kill_pid/stat" 2>/dev/null | awk '{print $3}')
+            else
+                _pgid=$(ps -o pgid= -p "$_kill_pid" 2>/dev/null | tr -d ' \r\n' || echo "")
+            fi
+            if [ -n "$_pgid" ] && [ "$_pgid" = "$_kill_pid" ]; then
+                kill -TERM "-$_kill_pid" 2>/dev/null || kill -TERM "$_kill_pid" 2>/dev/null || true
+            else
+                kill -TERM "$_kill_pid" 2>/dev/null || true
+            fi
             finish
         fi
         echo "stopped"

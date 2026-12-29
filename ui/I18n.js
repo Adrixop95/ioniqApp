@@ -14,8 +14,8 @@
 
 // Shown in Settings, in this order
 var languages = [
+    { code: "en", name: "English",  hint: "English" },
     { code: "it", name: "Italiano", hint: "Italian" },
-    { code: "en", name: "English",  hint: "Inglese" },
     { code: "fr", name: "Français", hint: "French" },
     { code: "de", name: "Deutsch",  hint: "German" },
     { code: "sv", name: "Svenska",  hint: "Swedish" },

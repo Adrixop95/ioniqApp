@@ -820,7 +820,7 @@ static void handle_client(int cfd) {
                 while (bl > 0 && (raw_b[bl - 1] == '\n' || raw_b[bl - 1] == '\r' || raw_b[bl - 1] == ' ')) {
                     raw_b[--bl] = '\0';
                 }
-                if (strcmp(raw_b, "kia") == 0 || strcmp(raw_b, "kia_blue") == 0) {
+                if (strcmp(raw_b, "kia") == 0 || strcmp(raw_b, "kia_blue") == 0 || strcmp(raw_b, "genesis") == 0) {
                     snprintf(brand, sizeof(brand), "%s", raw_b);
                 }
             }

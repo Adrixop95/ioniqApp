@@ -2,6 +2,14 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.9.0-beta5 (2026-12-29)
+
+- Split-screen EV charging dashboard (`#62`): unified the `evchg` `CAN_RAW_FILTER` whitelist with a single `kEvchgIds[]` table so live BMS charging demand (`0x0C832003` / `0x323`), EVSE current and power limits (`0x0CC33A01` / `0x33B`), and plug status (`0x0C030A01` / `0x30B`) reach user space instead of being filtered out in kernel space.
+- `v2.9.0` Control UI fixes: restored full-row tap navigation on **Wi-Fi Connections** (`>`), moved Option Guide triggers to dedicated `i` buttons on USM checkbox rows, added horizontal auto-fit / elision across translated row titles, gated `addioCable`-only rows when standalone, kept toast banners inside Column 2, and suppressed false AAC shim warnings on Wi-Fi-less Kia EV6 (`vbtd-63`) units.
+- End-to-end **Genesis** Copper theme support (`QMLPATCH_VER=10`): detects `JW*` / `JX*` / `JK*` / `RG3*` / `IK*` and `-gui:2` across `ioniq-lang.sh`, `ioniq-bootlogo.sh`, `ioniqapp-ctl.sh`, `ioniqappd`, `ioniq-qmlpatch`, and the Control UI, and adds a manual **Genesis** theme option in **Settings**.
+- Home screen custom tile layout (`HomeTiles`): reloads automatically on late Micom D-Bus `ecoTypeChanged` / `isWideScrChanged` transitions without recursion (`AppHomeScreen`) and sets Smack `*` labels on `/rw_data/eco-home-tiles` JSON files.
+- Auto-Heat & diagnostics: added a 120 s post-ignition passenger seatbelt/occupancy watch on `can1`, removed remaining Italian UI fallback strings, fixed BusyBox `ps` PGID lookup in `ioniq-radiolog.sh`, and added a 10-vehicle CI regression matrix (`tests/vehicle-matrix.sh`).
+
 ## v2.9.0-beta4 (2026-12-29)
 
 - Custom Boot Logo (`#146`): resolves the vehicle's active `/app/bin/*.mp4` boot animation dynamically instead of hardcoding `/app/bin/hyundaiENew.mp4`, fixing custom and preset boot videos on Kia EV6 (`kiaE.mp4`), Kia non-EV (`kia.mp4` / `kiaN.mp4` / `kia8.mp4`), and Genesis (`genesis.mp4` / `genesisN.mp4`) units while normalizing the unit's own default preset back to `stock` without self-bind-mounting.

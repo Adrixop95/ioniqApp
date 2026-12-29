@@ -51,7 +51,7 @@ function init(editor,    anchor, handler, guard, code, connectHome) {
 
 function main(    key, syncConn) {
     init(0)
-    after("AppHomeModel.prepareAdvancedDisplayList(nbrItemsPerPage);", "prepareTiles()")
+    edit("AppHomeModel.prepareAdvancedDisplayList(nbrItemsPerPage);", "customTiles = null\n        AppHomeModel.prepareAdvancedDisplayList(nbrItemsPerPage);\n        prepareTiles()")
     key = "AppHomeModel.checkTotalPageFromMD()"
     edit("var index = " key, "var index = customTiles ? customTiles.pages : " key)
     after("function getPageDisplayListModel(index)\n    {", "if (customTiles) return customTiles.view[index]")
@@ -64,7 +64,7 @@ function main(    key, syncConn) {
     syncConn = "    Connections { target: typeof AllMenuPage1Display !== \"undefined\" ? AllMenuPage1Display : null; ignoreUnknownSignals: true; onDataChanged: if (customTiles) customTiles.refresh(AppHomeModel) }\n" \
                "    Connections { target: typeof AllMenuPage2Display !== \"undefined\" ? AllMenuPage2Display : null; ignoreUnknownSignals: true; onDataChanged: if (customTiles) customTiles.refresh(AppHomeModel) }\n" \
                "    Connections { target: typeof AllMenuPage3Display !== \"undefined\" ? AllMenuPage3Display : null; ignoreUnknownSignals: true; onDataChanged: if (customTiles) customTiles.refresh(AppHomeModel) }\n" \
-               "    Connections { target: AppHomeModel; ignoreUnknownSignals: true; onRegionChanged: if (tileSource) { constructMenuModel(); homePageItem = getModelList() } onVehicleVariantChanged: if (tileSource) { constructMenuModel(); homePageItem = getModelList() } }\n"
+               "    Connections { target: AppHomeModel; ignoreUnknownSignals: true; onRegionChanged: if (tileSource) { constructMenuModel(); homePageItem = getModelList() } onVehicleVariantChanged: if (tileSource) { constructMenuModel(); homePageItem = getModelList() } onEcoTypeChanged: if (tileSource) { constructMenuModel(); homePageItem = getModelList() } onIsWideScrChanged: if (tileSource) { constructMenuModel(); homePageItem = getModelList() } }\n"
     edit("    Connections {\n        target: AppHomeModel", syncConn "    Connections {\n        target: AppHomeModel")
     if (index(source, "function ioniqCountEmptySlots"))
         edit("if (index >= 1 && index < 3 && ioniqCountEmptySlots", "if (!customTiles && index >= 1 && index < 3 && ioniqCountEmptySlots")

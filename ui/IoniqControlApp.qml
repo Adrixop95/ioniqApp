@@ -47,7 +47,7 @@ Rectangle {
                                    : isGenesis ? "Genesis Control"
                                    : launchGui === "1" ? "Hyundai Control" : "IONIQ Control"
     property string brandName: isKia ? "Kia" : (isGenesis ? "Genesis" : "Hyundai")
-    property string brandConnect: isKia ? "Kia Connect" : "Bluelink"
+    property string brandConnect: isKia ? "Kia Connect" : (isGenesis ? "Genesis Connected Services" : "Bluelink")
 
     function hexToRgba(hex, alpha) {
         if (!hex || hex.length < 7) return Qt.rgba(0, 0.71, 0.94, alpha);
@@ -692,10 +692,10 @@ Rectangle {
                 if (d.settings.detected_lang && I18n.isSupported(d.settings.detected_lang)) {
                     detectedLang = d.settings.detected_lang;
                 }
-                if (d.settings.brand_mode === "auto" || d.settings.brand_mode === "hyundai" || d.settings.brand_mode === "kia" || d.settings.brand_mode === "kia_blue") {
+                if (d.settings.brand_mode === "auto" || d.settings.brand_mode === "hyundai" || d.settings.brand_mode === "kia" || d.settings.brand_mode === "kia_blue" || d.settings.brand_mode === "genesis") {
                     brandMode = d.settings.brand_mode;
                 }
-                if (d.settings.detected_brand === "hyundai" || d.settings.detected_brand === "kia" || d.settings.detected_brand === "kia_blue") {
+                if (d.settings.detected_brand === "hyundai" || d.settings.detected_brand === "kia" || d.settings.detected_brand === "kia_blue" || d.settings.detected_brand === "genesis") {
                     detectedBrand = d.settings.detected_brand;
                 }
             }
@@ -1096,7 +1096,7 @@ Rectangle {
     }
 
     function setBrandMode(mode) {
-        if (busy || (mode !== "auto" && mode !== "hyundai" && mode !== "kia" && mode !== "kia_blue")) return;
+        if (busy || (mode !== "auto" && mode !== "hyundai" && mode !== "kia" && mode !== "kia_blue" && mode !== "genesis")) return;
         brandMode = mode;
         runAction(
             tr("Updating brand theme..."),
@@ -1104,10 +1104,10 @@ Rectangle {
             "extra=" + encodeURIComponent(mode),
             function(err, d) {
                 if (!err && d && d.ok) {
-                    if (d.brand_mode === "auto" || d.brand_mode === "hyundai" || d.brand_mode === "kia" || d.brand_mode === "kia_blue") {
+                    if (d.brand_mode === "auto" || d.brand_mode === "hyundai" || d.brand_mode === "kia" || d.brand_mode === "kia_blue" || d.brand_mode === "genesis") {
                         brandMode = d.brand_mode;
                     }
-                    if (d.detected_brand === "hyundai" || d.detected_brand === "kia" || d.detected_brand === "kia_blue") {
+                    if (d.detected_brand === "hyundai" || d.detected_brand === "kia" || d.detected_brand === "kia_blue" || d.detected_brand === "genesis") {
                         detectedBrand = d.detected_brand;
                     }
                 }
@@ -1120,7 +1120,7 @@ Rectangle {
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return;
             var b = ("" + xhr.responseText).replace(/\s+/g, "").toLowerCase();
-            if (b === "kia" || b === "hyundai") initialBrand = b;
+            if (b === "kia" || b === "kia_blue" || b === "genesis" || b === "hyundai") initialBrand = b;
         };
         try { xhr.open("GET", "file:///rw_data/ioniqapp/brand", true); xhr.send(null); } catch (e) {}
     }
@@ -2143,7 +2143,7 @@ Rectangle {
                 summary: tr("Chooses which navigation system draws Turn-by-Turn arrows and distance in the instrument cluster and Head-Up Display."),
                 options: [
                     { name: tr("Phone (CarPlay / AA)"), desc: tr("Displays Apple Maps / Google Maps directions from CarPlay / Android Auto on the cluster and HUD.") },
-                    { name: tr("Built-in Navigation"), desc: tr("Keeps factory Hyundai/Kia navigation arrows on the cluster and HUD (ideal when using Dual Navigation or Waze).") }
+                    { name: tr("Built-in Navigation"), desc: tr("Keeps factory Hyundai/Kia navigation arrows on the cluster and HUD (ideal when using Dual Navigation or CarPlay Waze).") }
                 ],
                 note: tr("Requires addioCable installed (takes effect live with no reboot).")
             };
@@ -2506,7 +2506,7 @@ Rectangle {
         }
         if (key === "lang") {
             return {
-                title: tr("Language / Lingua"),
+                title: tr("Language"),
                 summary: tr("Changes the display language of IONIQ Control, backend toast notifications, and the on-screen touch keyboard immediately without rebooting."),
                 options: [
                     { name: tr("Persistent Preference"), desc: tr("Saved in /rw_data/ioniqapp/settings.conf and remembered across reboots.") }
@@ -2960,11 +2960,11 @@ Rectangle {
         id: contentArea
         x: 380; y: 180; width: 1540; height: 540
 
-        // Floating OEM Toast Notification
+        // Floating OEM Toast Notification (confined to Column 2 so Column 3 Reboot/footer stays unobstructed)
         Rectangle {
             id: toastBanner
             visible: toastText.length > 0
-            x: 36; y: parent.height - 76; width: parent.width - 72; height: 58; radius: 12
+            x: 24; y: parent.height - 76; width: 902; height: 58; radius: 12
             z: 90
             color: toastIsError ? cToastErrBg : cToastBg
 
@@ -3015,17 +3015,21 @@ Rectangle {
 
                 // Row 1: CarPlay Wireless (Live Toggle)
                 Rectangle {
+                    visible: cpInstalled
                     width: parent.width; height: 90
+                    opacity: (cpWaitingAdapter && !cpShimLoaded) ? 0.55 : 1.0
                     color: appRoot.helpTopic === "cp_live" ? cRailActiveBg : ((rowCpHelpMa.pressed || rowCpMa.pressed) ? cRowPressed : "transparent")
                     Rectangle { visible: appRoot.helpTopic === "cp_live"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
 
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: cpSwitch.right; anchors.leftMargin: 20
-                        anchors.right: parent.right; anchors.rightMargin: 28
+                        anchors.right: parent.right; anchors.rightMargin: 88
                         spacing: 0
 
                         Text {
+                            width: parent.width; elide: Text.ElideRight
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                             text: "CarPlay Wireless"
                             color: cTextStrong
                             font.family: "HKMC_FONT_R"
@@ -3070,17 +3074,31 @@ Rectangle {
                         height: 1; color: cDivider
                     }
 
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38; height: 38; radius: 19; z: 2
+                        color: rowCpHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "cp_live" ? cAccent : cBtnBg)
+                        border.color: appRoot.helpTopic === "cp_live" ? cAccent : cBtnBorder
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "i"
+                            color: appRoot.helpTopic === "cp_live" ? "#FFFFFF" : cTextSub
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                        }
+                    }
                     MouseArea {
                         id: rowCpHelpMa
-                        anchors.left: rowCpMa.right; anchors.right: parent.right
-                        anchors.top: parent.top; anchors.bottom: parent.bottom
-                        onClicked: appRoot.selectHelp("cp_live")
+                        width: 84; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                        onClicked: { playBeep(); appRoot.selectHelp("cp_live"); }
                     }
 
                     MouseArea {
                         id: rowCpMa
-                        width: 96
-                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        enabled: !cpWaitingAdapter || cpShimLoaded
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (cpApActive) {
@@ -3101,6 +3119,7 @@ Rectangle {
 
                 // Row 2: CarPlay Autostart at boot
                 Rectangle {
+                    visible: cpInstalled
                     width: parent.width; height: 90
                     color: appRoot.helpTopic === "cp_boot" ? cRailActiveBg : ((rowBootHelpMa.pressed || rowBootMa.pressed) ? cRowPressed : "transparent")
                     Rectangle { visible: appRoot.helpTopic === "cp_boot"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
@@ -3108,10 +3127,12 @@ Rectangle {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: bootSwitch.right; anchors.leftMargin: 20
-                        anchors.right: parent.right; anchors.rightMargin: 28
+                        anchors.right: parent.right; anchors.rightMargin: 88
                         spacing: 0
 
                         Text {
+                            width: parent.width; elide: Text.ElideRight
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                             text: tr("CarPlay auto-start on boot")
                             color: cTextStrong
                             font.family: "HKMC_FONT_R"
@@ -3120,12 +3141,12 @@ Rectangle {
                         }
                         Text {
                             text: cpStartStopped ? tr("Stopped after several failed starts — switch on to try again")
-                                  : (cpWaitingAdapter && cpAutostart && !cpShimLoaded)
+                                  : (cpWaitingAdapter && !cpShimLoaded)
                                   ? tr("Waiting for 5 GHz USB Wi-Fi adapter — wired projection active")
                                   : cpShimLoaded
                                   ? tr("AAC audio shim loaded — switch CarPlay & Wi-Fi/SSH without reboot")
                                   : tr("Booted without AAC shim: enable and reboot once for wireless audio")
-                            color: (cpShimLoaded || (cpWaitingAdapter && cpAutostart)) && !cpStartStopped ? cTextSub : cWarn
+                            color: (cpShimLoaded || cpWaitingAdapter) && !cpStartStopped ? cTextSub : cWarn
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: fs(21)
                             height: 32; verticalAlignment: Text.AlignVCenter
@@ -3153,17 +3174,30 @@ Rectangle {
                         height: 1; color: cDivider
                     }
 
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38; height: 38; radius: 19; z: 2
+                        color: rowBootHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "cp_boot" ? cAccent : cBtnBg)
+                        border.color: appRoot.helpTopic === "cp_boot" ? cAccent : cBtnBorder
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "i"
+                            color: appRoot.helpTopic === "cp_boot" ? "#FFFFFF" : cTextSub
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                        }
+                    }
                     MouseArea {
                         id: rowBootHelpMa
-                        anchors.left: rowBootMa.right; anchors.right: parent.right
-                        anchors.top: parent.top; anchors.bottom: parent.bottom
-                        onClicked: appRoot.selectHelp("cp_boot")
+                        width: 84; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                        onClicked: { playBeep(); appRoot.selectHelp("cp_boot"); }
                     }
 
                     MouseArea {
                         id: rowBootMa
-                        width: 96
-                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (cpAutostart) {
@@ -3297,6 +3331,8 @@ Rectangle {
 
                         Text {
                             id: evPackTitle
+                            width: Math.min(implicitWidth, 430); elide: Text.ElideRight
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                             text: tr("EV Routing Battery (kWh)")
                             color: cTextStrong
                             font.family: "HKMC_FONT_R"
@@ -3390,6 +3426,8 @@ Rectangle {
                         spacing: 4
 
                         Text {
+                            width: parent.width; elide: Text.ElideRight
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                             text: tr("EV Charging Plugs")
                             color: cTextStrong
                             font.family: "HKMC_FONT_R"
@@ -4211,6 +4249,7 @@ Rectangle {
 
                 // Row 2h: Android Auto Display Scale (DPI) (#148)
                 Rectangle {
+                    visible: cpInstalled
                     width: parent.width; height: 126
                     color: appRoot.helpTopic === "aa_dpi" ? cRailActiveBg : (aaDpiHelpMa.pressed ? cRowPressed : "transparent")
                     Rectangle { visible: appRoot.helpTopic === "aa_dpi"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
@@ -4298,10 +4337,12 @@ Rectangle {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: confSwitch.right; anchors.leftMargin: 20
-                        anchors.right: parent.right; anchors.rightMargin: 28
+                        anchors.right: parent.right; anchors.rightMargin: 88
                         spacing: 0
 
                         Text {
+                            width: parent.width; elide: Text.ElideRight
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                             text: tr("Auto-confirm safety disclaimer")
                             color: cTextStrong
                             font.family: "HKMC_FONT_R"
@@ -4340,17 +4381,30 @@ Rectangle {
                         height: 1; color: cDivider
                     }
 
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38; height: 38; radius: 19; z: 2
+                        color: rowConfHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "skip_confirm" ? cAccent : cBtnBg)
+                        border.color: appRoot.helpTopic === "skip_confirm" ? cAccent : cBtnBorder
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "i"
+                            color: appRoot.helpTopic === "skip_confirm" ? "#FFFFFF" : cTextSub
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                        }
+                    }
                     MouseArea {
                         id: rowConfHelpMa
-                        anchors.left: rowConfMa.right; anchors.right: parent.right
-                        anchors.top: parent.top; anchors.bottom: parent.bottom
-                        onClicked: appRoot.selectHelp("skip_confirm")
+                        width: 84; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                        onClicked: { playBeep(); appRoot.selectHelp("skip_confirm"); }
                     }
 
                     MouseArea {
                         id: rowConfMa
-                        width: 96
-                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (confirmSkipEnabled) {
@@ -4379,10 +4433,12 @@ Rectangle {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: apOpenSwitch.right; anchors.leftMargin: 20
-                        anchors.right: parent.right; anchors.rightMargin: 28
+                        anchors.right: parent.right; anchors.rightMargin: 88
                         spacing: 0
 
                         Text {
+                            width: parent.width; elide: Text.ElideRight
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                             text: tr("Auto-open CarPlay / Android Auto")
                             color: cTextStrong
                             font.family: "HKMC_FONT_R"
@@ -4421,17 +4477,30 @@ Rectangle {
                         height: 1; color: cDivider
                     }
 
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38; height: 38; radius: 19; z: 2
+                        color: rowApOpenHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "auto_proj" ? cAccent : cBtnBg)
+                        border.color: appRoot.helpTopic === "auto_proj" ? cAccent : cBtnBorder
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "i"
+                            color: appRoot.helpTopic === "auto_proj" ? "#FFFFFF" : cTextSub
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                        }
+                    }
                     MouseArea {
                         id: rowApOpenHelpMa
-                        anchors.left: rowApOpenMa.right; anchors.right: parent.right
-                        anchors.top: parent.top; anchors.bottom: parent.bottom
-                        onClicked: appRoot.selectHelp("auto_proj")
+                        width: 84; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                        onClicked: { playBeep(); appRoot.selectHelp("auto_proj"); }
                     }
 
                     MouseArea {
                         id: rowApOpenMa
-                        width: 96
-                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (autoProjEnabled) {
@@ -4453,6 +4522,7 @@ Rectangle {
 
                 // Row 3a2: Dual Navigation (Built-in + CarPlay / AA) (#146)
                 Rectangle {
+                    visible: cpInstalled
                     width: parent.width; height: 96
                     color: appRoot.helpTopic === "dual_nav" ? cRailActiveBg : ((rowDualNavHelpMa.pressed || rowDualNavMa.pressed) ? cRowPressed : "transparent")
                     Rectangle { visible: appRoot.helpTopic === "dual_nav"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
@@ -4460,7 +4530,7 @@ Rectangle {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: dualNavSwitch.right; anchors.leftMargin: 20
-                        anchors.right: parent.right; anchors.rightMargin: 28
+                        anchors.right: parent.right; anchors.rightMargin: 88
                         spacing: 0
 
                         Text {
@@ -4505,17 +4575,30 @@ Rectangle {
                         height: 1; color: cDivider
                     }
 
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38; height: 38; radius: 19; z: 2
+                        color: rowDualNavHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "dual_nav" ? cAccent : cBtnBg)
+                        border.color: appRoot.helpTopic === "dual_nav" ? cAccent : cBtnBorder
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "i"
+                            color: appRoot.helpTopic === "dual_nav" ? "#FFFFFF" : cTextSub
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                        }
+                    }
                     MouseArea {
                         id: rowDualNavHelpMa
-                        anchors.left: rowDualNavMa.right; anchors.right: parent.right
-                        anchors.top: parent.top; anchors.bottom: parent.bottom
-                        onClicked: appRoot.selectHelp("dual_nav")
+                        width: 84; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                        onClicked: { playBeep(); appRoot.selectHelp("dual_nav"); }
                     }
 
                     MouseArea {
                         id: rowDualNavMa
-                        width: 96
-                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             runAction(tr("Updating navigation setting..."), "/api/dual_nav", "extra=" + (dualNavEnabled ? "off" : "on"));
@@ -4525,6 +4608,7 @@ Rectangle {
 
                 // Row 3a4: Pause the phone while the car is muted (#58)
                 Rectangle {
+                    visible: cpInstalled
                     width: parent.width; height: 96
                     color: appRoot.helpTopic === "mute_pause" ? cRailActiveBg : ((rowMutePauseHelpMa.pressed || rowMutePauseMa.pressed) ? cRowPressed : "transparent")
                     Rectangle { visible: appRoot.helpTopic === "mute_pause"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
@@ -4532,7 +4616,7 @@ Rectangle {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: mutePauseSwitch.right; anchors.leftMargin: 20
-                        anchors.right: parent.right; anchors.rightMargin: 28
+                        anchors.right: parent.right; anchors.rightMargin: 88
                         spacing: 0
 
                         Text {
@@ -4577,17 +4661,30 @@ Rectangle {
                         height: 1; color: cDivider
                     }
 
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38; height: 38; radius: 19; z: 2
+                        color: rowMutePauseHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "mute_pause" ? cAccent : cBtnBg)
+                        border.color: appRoot.helpTopic === "mute_pause" ? cAccent : cBtnBorder
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "i"
+                            color: appRoot.helpTopic === "mute_pause" ? "#FFFFFF" : cTextSub
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                        }
+                    }
                     MouseArea {
                         id: rowMutePauseHelpMa
-                        anchors.left: rowMutePauseMa.right; anchors.right: parent.right
-                        anchors.top: parent.top; anchors.bottom: parent.bottom
-                        onClicked: appRoot.selectHelp("mute_pause")
+                        width: 84; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                        onClicked: { playBeep(); appRoot.selectHelp("mute_pause"); }
                     }
 
                     MouseArea {
                         id: rowMutePauseMa
-                        width: 96
-                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             runAction(tr("Updating mute setting..."), "/api/mute_pause", "extra=" + (mutePause ? "off" : "on"));
@@ -4597,6 +4694,7 @@ Rectangle {
 
                 // Row 3a5: Two fingers in CarPlay (#131)
                 Rectangle {
+                    visible: cpInstalled
                     width: parent.width; height: 96
                     color: appRoot.helpTopic === "multitouch" ? cRailActiveBg : ((rowMultitouchHelpMa.pressed || rowMultitouchMa.pressed) ? cRowPressed : "transparent")
                     Rectangle { visible: appRoot.helpTopic === "multitouch"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
@@ -4604,7 +4702,7 @@ Rectangle {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: multitouchSwitch.right; anchors.leftMargin: 20
-                        anchors.right: parent.right; anchors.rightMargin: 28
+                        anchors.right: parent.right; anchors.rightMargin: 88
                         spacing: 0
 
                         Text {
@@ -4649,17 +4747,30 @@ Rectangle {
                         height: 1; color: cDivider
                     }
 
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38; height: 38; radius: 19; z: 2
+                        color: rowMultitouchHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "multitouch" ? cAccent : cBtnBg)
+                        border.color: appRoot.helpTopic === "multitouch" ? cAccent : cBtnBorder
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "i"
+                            color: appRoot.helpTopic === "multitouch" ? "#FFFFFF" : cTextSub
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                        }
+                    }
                     MouseArea {
                         id: rowMultitouchHelpMa
-                        anchors.left: rowMultitouchMa.right; anchors.right: parent.right
-                        anchors.top: parent.top; anchors.bottom: parent.bottom
-                        onClicked: appRoot.selectHelp("multitouch")
+                        width: 84; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                        onClicked: { playBeep(); appRoot.selectHelp("multitouch"); }
                     }
 
                     MouseArea {
                         id: rowMultitouchMa
-                        width: 96
-                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             runAction(tr("Updating touch setting..."), "/api/carplay/multitouch", "extra=" + (multitouch ? "off" : "on"));
@@ -4669,6 +4780,7 @@ Rectangle {
 
                 // Row 3a3: Cluster / HUD Directions Source (#146)
                 Rectangle {
+                    visible: cpInstalled
                     width: parent.width; height: 126
                     color: appRoot.helpTopic === "tbt_source" ? cRailActiveBg : (tbtSrcHelpMa.pressed ? cRowPressed : "transparent")
                     Rectangle { visible: appRoot.helpTopic === "tbt_source"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
@@ -4753,10 +4865,12 @@ Rectangle {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: fbSwitch.right; anchors.leftMargin: 20
-                        anchors.right: parent.right; anchors.rightMargin: 28
+                        anchors.right: parent.right; anchors.rightMargin: 88
                         spacing: 0
 
                         Text {
+                            width: parent.width; elide: Text.ElideRight
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                             text: tr("Fast Boot (Navigation later)")
                             color: cTextStrong
                             font.family: "HKMC_FONT_R"
@@ -4795,17 +4909,30 @@ Rectangle {
                         height: 1; color: cDivider
                     }
 
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38; height: 38; radius: 19; z: 2
+                        color: rowFbHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "fast_boot" ? cAccent : cBtnBg)
+                        border.color: appRoot.helpTopic === "fast_boot" ? cAccent : cBtnBorder
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "i"
+                            color: appRoot.helpTopic === "fast_boot" ? "#FFFFFF" : cTextSub
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                        }
+                    }
                     MouseArea {
                         id: rowFbHelpMa
-                        anchors.left: rowFbMa.right; anchors.right: parent.right
-                        anchors.top: parent.top; anchors.bottom: parent.bottom
-                        onClicked: appRoot.selectHelp("fast_boot")
+                        width: 84; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                        onClicked: { playBeep(); appRoot.selectHelp("fast_boot"); }
                     }
 
                     MouseArea {
                         id: rowFbMa
-                        width: 96
-                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (fastBootEnabled) {
@@ -4834,10 +4961,12 @@ Rectangle {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: otaSwitch.right; anchors.leftMargin: 20
-                        anchors.right: parent.right; anchors.rightMargin: 28
+                        anchors.right: parent.right; anchors.rightMargin: 88
                         spacing: 0
 
                         Text {
+                            width: parent.width; elide: Text.ElideRight
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                             text: tr("Block OTA Updates")
                             color: cTextStrong
                             font.family: "HKMC_FONT_R"
@@ -4876,17 +5005,30 @@ Rectangle {
                         height: 1; color: cDivider
                     }
 
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38; height: 38; radius: 19; z: 2
+                        color: rowOtaHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "ota_block" ? cAccent : cBtnBg)
+                        border.color: appRoot.helpTopic === "ota_block" ? cAccent : cBtnBorder
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "i"
+                            color: appRoot.helpTopic === "ota_block" ? "#FFFFFF" : cTextSub
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                        }
+                    }
                     MouseArea {
                         id: rowOtaHelpMa
-                        anchors.left: rowOtaMa.right; anchors.right: parent.right
-                        anchors.top: parent.top; anchors.bottom: parent.bottom
-                        onClicked: appRoot.selectHelp("ota_block")
+                        width: 84; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                        onClicked: { playBeep(); appRoot.selectHelp("ota_block"); }
                     }
 
                     MouseArea {
                         id: rowOtaMa
-                        width: 96
-                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (otaEnabled) {
@@ -4914,10 +5056,12 @@ Rectangle {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: sshSwitch.right; anchors.leftMargin: 20
-                        anchors.right: parent.right; anchors.rightMargin: 28
+                        anchors.right: parent.right; anchors.rightMargin: 88
                         spacing: 0
 
                         Text {
+                            width: parent.width; elide: Text.ElideRight
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                             text: tr("SSH Access (Dropbear :%1)", sshPort)
                             color: cTextStrong
                             font.family: "HKMC_FONT_R"
@@ -4958,17 +5102,30 @@ Rectangle {
                         height: 1; color: cDivider
                     }
 
+                    Rectangle {
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 38; height: 38; radius: 19; z: 2
+                        color: rowSshHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "ssh_access" ? cAccent : cBtnBg)
+                        border.color: appRoot.helpTopic === "ssh_access" ? cAccent : cBtnBorder
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "i"
+                            color: appRoot.helpTopic === "ssh_access" ? "#FFFFFF" : cTextSub
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                        }
+                    }
                     MouseArea {
                         id: rowSshHelpMa
-                        anchors.left: rowSshMa.right; anchors.right: parent.right
-                        anchors.top: parent.top; anchors.bottom: parent.bottom
-                        onClicked: appRoot.selectHelp("ssh_access")
+                        width: 84; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                        onClicked: { playBeep(); appRoot.selectHelp("ssh_access"); }
                     }
 
                     MouseArea {
                         id: rowSshMa
-                        width: 96
-                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                         onClicked: {
                             playBeep();
                             if (sshRunning) {
@@ -4997,10 +5154,12 @@ Rectangle {
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left; anchors.leftMargin: 36
-                        anchors.right: wifiArrowBtn.left; anchors.rightMargin: 24
+                        anchors.right: wifiInfoBtn.left; anchors.rightMargin: 16
                         spacing: 0
 
                         Text {
+                            width: parent.width; elide: Text.ElideRight
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                             text: tr("Wi-Fi Connections")
                             color: cTextStrong
                             font.family: "HKMC_FONT_R"
@@ -5022,11 +5181,44 @@ Rectangle {
                         }
                     }
 
+                    MouseArea {
+                        id: rowWifiMa
+                        anchors.fill: parent
+                        onClicked: {
+                            playBeep();
+                            appRoot.currentTab = 4;
+                            fetchSavedWifi();
+                            scanWifi();
+                        }
+                    }
+
+                    Rectangle {
+                        id: wifiInfoBtn
+                        anchors.right: wifiArrowBtn.left; anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 44; height: 44; radius: 22; z: 3
+                        color: rowWifiHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "wifi_jump" ? cAccent : cBtnBg)
+                        border.color: appRoot.helpTopic === "wifi_jump" ? cAccent : cBtnBorder
+                        border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: "i"
+                            color: appRoot.helpTopic === "wifi_jump" ? "#FFFFFF" : cTextSub
+                            font.family: "HKMC_FONT_B"
+                            font.pixelSize: 22
+                        }
+                        MouseArea {
+                            id: rowWifiHelpMa
+                            anchors.fill: parent
+                            onClicked: { playBeep(); appRoot.selectHelp("wifi_jump"); }
+                        }
+                    }
+
                     Rectangle {
                         id: wifiArrowBtn
                         anchors.right: parent.right; anchors.rightMargin: 36
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 104; height: 50; radius: 12
+                        width: 104; height: 50; radius: 12; z: 2
                         color: rowWifiMa.pressed ? cBtnPressed : cBtnBg
                         border.color: rowWifiMa.pressed ? cAccent : cBtnBorder
                         border.width: 1
@@ -5036,25 +5228,6 @@ Rectangle {
                             color: rowWifiMa.pressed ? cAccent : cTextStrong
                             font.family: "HKMC_FONT_B"
                             font.pixelSize: 28
-                        }
-                    }
-
-                    MouseArea {
-                        id: rowWifiHelpMa
-                        anchors.left: rowWifiMa.right; anchors.right: parent.right
-                        anchors.top: parent.top; anchors.bottom: parent.bottom
-                        onClicked: appRoot.selectHelp("wifi_jump")
-                    }
-
-                    MouseArea {
-                        id: rowWifiMa
-                        width: 96
-                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
-                        onClicked: {
-                            playBeep();
-                            appRoot.currentTab = 4;
-                            fetchSavedWifi();
-                            scanWifi();
                         }
                     }
                 }
@@ -6071,9 +6244,13 @@ Rectangle {
                                 spacing: 4
 
                                 Row {
+                                    width: parent.width
                                     height: 38
                                     spacing: 10
                                     Text {
+                                        width: Math.min(implicitWidth, parent.width - voBetaBadge.width - 10)
+                                        elide: Text.ElideRight
+                                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                         text: tr("Summer Vent-Only Mode")
                                         color: cTextStrong
                                         font.family: "HKMC_FONT_R"
@@ -6081,6 +6258,7 @@ Rectangle {
                                         height: 38; verticalAlignment: Text.AlignVCenter
                                     }
                                     Rectangle {
+                                        id: voBetaBadge
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: voBetaTxt.implicitWidth + 16
                                         height: 24
@@ -6178,6 +6356,8 @@ Rectangle {
                                 spacing: 4
 
                                 Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                     text: tr("Air Intake / Recirculation")
                                     color: cTextStrong
                                     font.family: "HKMC_FONT_R"
@@ -6264,6 +6444,8 @@ Rectangle {
                                 spacing: 4
 
                                 Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                     text: tr("Front Seat Heating (Cold)")
                                     color: cTextStrong
                                     font.family: "HKMC_FONT_R"
@@ -6353,6 +6535,8 @@ Rectangle {
                                 spacing: 4
 
                                 Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                     text: tr("Front Seat Ventilation (Summer)")
                                     color: cTextStrong
                                     font.family: "HKMC_FONT_R"
@@ -6443,6 +6627,8 @@ Rectangle {
                                 spacing: 4
 
                                 Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                     text: tr("Climatization Time (Min / Max)")
                                     color: cTextStrong
                                     font.family: "HKMC_FONT_R"
@@ -6579,10 +6765,12 @@ Rectangle {
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.left: rcLogSwitch.right; anchors.leftMargin: 20
-                                anchors.right: parent.right; anchors.rightMargin: 28
+                                anchors.right: parent.right; anchors.rightMargin: 88
                                 spacing: 3
 
                                 Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                     text: tr("%1 Remote Climate Log", brandConnect)
                                     color: cTextStrong
                                     font.family: "HKMC_FONT_R"
@@ -6615,17 +6803,30 @@ Rectangle {
                                 Loader { anchors.fill: parent; active: rcLogEnabled; sourceComponent: usmCheckCanvasComp }
                             }
 
+                            Rectangle {
+                                anchors.right: parent.right; anchors.rightMargin: 24
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 38; height: 38; radius: 19; z: 2
+                                color: rowRcLogHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "rc_log" ? cAccent : cBtnBg)
+                                border.color: appRoot.helpTopic === "rc_log" ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "i"
+                                    color: appRoot.helpTopic === "rc_log" ? "#FFFFFF" : cTextSub
+                                    font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                                }
+                            }
                             MouseArea {
                                 id: rowRcLogHelpMa
-                                anchors.left: rowRcLogMa.right; anchors.right: parent.right
-                                anchors.top: parent.top; anchors.bottom: parent.bottom
-                                onClicked: appRoot.selectHelp("rc_log")
+                                width: 84; anchors.right: parent.right
+                                anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                                onClicked: { playBeep(); appRoot.selectHelp("rc_log"); }
                             }
 
                             MouseArea {
                                 id: rowRcLogMa
-                                width: 96
-                                anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                                 onClicked: {
                                     playBeep();
                                     runAction(
@@ -6880,16 +7081,32 @@ Rectangle {
                         MouseArea {
                             id: rowPcHelpMa
                             anchors.fill: parent
-                            onClicked: appRoot.selectHelp("precond")
+                            onClicked: { playBeep(); appRoot.selectHelp("precond"); }
+                        }
+
+                        Rectangle {
+                            anchors.right: parent.right; anchors.rightMargin: 24
+                            anchors.top: parent.top; anchors.topMargin: 31
+                            width: 38; height: 38; radius: 19
+                            color: rowPcHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "precond" ? cAccent : cBtnBg)
+                            border.color: appRoot.helpTopic === "precond" ? cAccent : cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent; text: "i"
+                                color: appRoot.helpTopic === "precond" ? "#FFFFFF" : cTextSub
+                                font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                            }
                         }
 
                         Column {
                             anchors.top: parent.top; anchors.topMargin: 16
                             anchors.left: pcSwitch.right; anchors.leftMargin: 20
-                            anchors.right: parent.right; anchors.rightMargin: 28
+                            anchors.right: parent.right; anchors.rightMargin: 88
                             spacing: 4
 
                             Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                 text: tr("Manual Battery Pre-conditioning")
                                 color: cTextStrong
                                 font.family: "HKMC_FONT_R"
@@ -6924,8 +7141,8 @@ Rectangle {
 
                         MouseArea {
                             id: rowPcMa
-                            width: 96; height: 104
-                            anchors.left: parent.left; anchors.top: parent.top
+                            height: 104
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top
                             onClicked: {
                                 playBeep();
                                 if (precondRunning) {
@@ -7011,16 +7228,32 @@ Rectangle {
                         MouseArea {
                             id: rowPcAutoHelpMa
                             anchors.fill: parent
-                            onClicked: appRoot.selectHelp("auto_precond")
+                            onClicked: { playBeep(); appRoot.selectHelp("auto_precond"); }
+                        }
+
+                        Rectangle {
+                            anchors.right: parent.right; anchors.rightMargin: 24
+                            anchors.top: parent.top; anchors.topMargin: 29
+                            width: 38; height: 38; radius: 19
+                            color: rowPcAutoHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "auto_precond" ? cAccent : cBtnBg)
+                            border.color: appRoot.helpTopic === "auto_precond" ? cAccent : cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent; text: "i"
+                                color: appRoot.helpTopic === "auto_precond" ? "#FFFFFF" : cTextSub
+                                font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                            }
                         }
 
                         Column {
                             anchors.top: parent.top; anchors.topMargin: 16
                             anchors.left: pcAutoSwitch.right; anchors.leftMargin: 20
-                            anchors.right: parent.right; anchors.rightMargin: 28
+                            anchors.right: parent.right; anchors.rightMargin: 88
                             spacing: 4
 
                             Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                 text: tr("Auto Preconditioning (Google / Apple Maps)")
                                 color: cTextStrong
                                 font.family: "HKMC_FONT_R"
@@ -7057,8 +7290,8 @@ Rectangle {
 
                         MouseArea {
                             id: rowPcAutoMa
-                            width: 96; height: 106
-                            anchors.left: parent.left; anchors.top: parent.top
+                            height: 106
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top
                             onClicked: {
                                 playBeep();
                                 runAction(
@@ -7741,10 +7974,12 @@ Rectangle {
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: swrcSwapSwitch.right; anchors.leftMargin: 20
-                            anchors.right: parent.right; anchors.rightMargin: 28
+                            anchors.right: parent.right; anchors.rightMargin: 88
                             spacing: 0
 
                             Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                 text: tr("Reverse Steering-Wheel Track Controls")
                                 color: cTextStrong
                                 font.family: "HKMC_FONT_R"
@@ -7787,17 +8022,30 @@ Rectangle {
                             height: 1; color: cDivider
                         }
 
+                        Rectangle {
+                            anchors.right: parent.right; anchors.rightMargin: 24
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 38; height: 38; radius: 19; z: 2
+                            color: rowSwrcSwapHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "swrc_swap" ? cAccent : cBtnBg)
+                            border.color: appRoot.helpTopic === "swrc_swap" ? cAccent : cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: "i"
+                                color: appRoot.helpTopic === "swrc_swap" ? "#FFFFFF" : cTextSub
+                                font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                            }
+                        }
                         MouseArea {
                             id: rowSwrcSwapHelpMa
-                            anchors.left: rowSwrcSwapMa.right; anchors.right: parent.right
-                            anchors.top: parent.top; anchors.bottom: parent.bottom
-                            onClicked: appRoot.selectHelp("swrc_swap")
+                            width: 84; anchors.right: parent.right
+                            anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                            onClicked: { playBeep(); appRoot.selectHelp("swrc_swap"); }
                         }
 
                         MouseArea {
                             id: rowSwrcSwapMa
-                            width: 96
-                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                             onClicked: {
                                 playBeep();
                                 runAction(tr("Configuring track controls..."), "/api/swrc_swap", "extra=" + (swrcSwap ? "off" : "on"));
@@ -7814,10 +8062,12 @@ Rectangle {
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: starTgSwitch.right; anchors.leftMargin: 20
-                            anchors.right: parent.right; anchors.rightMargin: 28
+                            anchors.right: parent.right; anchors.rightMargin: 88
                             spacing: 0
 
                             Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                 text: tr("Press Star (★) Again for Home")
                                 color: cTextStrong
                                 font.family: "HKMC_FONT_R"
@@ -7856,17 +8106,30 @@ Rectangle {
                             height: 1; color: cDivider
                         }
 
+                        Rectangle {
+                            anchors.right: parent.right; anchors.rightMargin: 24
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 38; height: 38; radius: 19; z: 2
+                            color: rowStarTgHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "star_toggle" ? cAccent : cBtnBg)
+                            border.color: appRoot.helpTopic === "star_toggle" ? cAccent : cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: "i"
+                                color: appRoot.helpTopic === "star_toggle" ? "#FFFFFF" : cTextSub
+                                font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                            }
+                        }
                         MouseArea {
                             id: rowStarTgHelpMa
-                            anchors.left: rowStarTgMa.right; anchors.right: parent.right
-                            anchors.top: parent.top; anchors.bottom: parent.bottom
-                            onClicked: appRoot.selectHelp("star_toggle")
+                            width: 84; anchors.right: parent.right
+                            anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                            onClicked: { playBeep(); appRoot.selectHelp("star_toggle"); }
                         }
 
                         MouseArea {
                             id: rowStarTgMa
-                            width: 96
-                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                             onClicked: {
                                 playBeep();
                                 runAction(tr("Configuring Star button..."), "/api/starkey/toggle", "extra=" + (starKeyToggle ? "off" : "on"));
@@ -7883,10 +8146,12 @@ Rectangle {
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: sbSwitch.right; anchors.leftMargin: 20
-                            anchors.right: parent.right; anchors.rightMargin: 28
+                            anchors.right: parent.right; anchors.rightMargin: 88
                             spacing: 0
 
                             Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                 text: tr("Status Bar Quick Buttons")
                                 color: cTextStrong
                                 font.family: "HKMC_FONT_R"
@@ -7927,17 +8192,30 @@ Rectangle {
                             height: 1; color: cDivider
                         }
 
+                        Rectangle {
+                            anchors.right: parent.right; anchors.rightMargin: 24
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 38; height: 38; radius: 19; z: 2
+                            color: rowSbHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "statusbar" ? cAccent : cBtnBg)
+                            border.color: appRoot.helpTopic === "statusbar" ? cAccent : cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: "i"
+                                color: appRoot.helpTopic === "statusbar" ? "#FFFFFF" : cTextSub
+                                font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                            }
+                        }
                         MouseArea {
                             id: rowSbHelpMa
-                            anchors.left: rowSbMa.right; anchors.right: parent.right
-                            anchors.top: parent.top; anchors.bottom: parent.bottom
-                            onClicked: appRoot.selectHelp("statusbar")
+                            width: 84; anchors.right: parent.right
+                            anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                            onClicked: { playBeep(); appRoot.selectHelp("statusbar"); }
                         }
 
                         MouseArea {
                             id: rowSbMa
-                            width: 96
-                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
                             onClicked: {
                                 playBeep();
                                 if (statusBarEnabled) {
@@ -7974,6 +8252,8 @@ Rectangle {
                                 spacing: 4
 
                                 Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                     text: tr("Split-Screen EV Dashboard")
                                     color: cTextStrong
                                     font.family: "HKMC_FONT_R"
@@ -8432,6 +8712,8 @@ Rectangle {
                             spacing: 4
 
                             Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                 text: tr("Speed Limit Info (SLI) on Ignition")
                                 color: cTextStrong
                                 font.family: "HKMC_FONT_R"
@@ -10753,10 +11035,12 @@ Rectangle {
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: canSwitch.right; anchors.leftMargin: 20
-                            anchors.right: parent.right; anchors.rightMargin: 28
+                            anchors.right: parent.right; anchors.rightMargin: 88
                             spacing: 0
 
                             Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                 text: tr("CAN Bus Logging")
                                 color: cTextStrong
                                 font.family: "HKMC_FONT_R"; font.pixelSize: 30
@@ -10822,10 +11106,12 @@ Rectangle {
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: radSwitch.right; anchors.leftMargin: 20
-                            anchors.right: parent.right; anchors.rightMargin: 28
+                            anchors.right: parent.right; anchors.rightMargin: 88
                             spacing: 0
 
                             Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                 text: tr("Radio Recording")
                                 color: cTextStrong
                                 font.family: "HKMC_FONT_R"; font.pixelSize: 30
@@ -11679,7 +11965,7 @@ Rectangle {
                     Text {
                         anchors.left: parent.left; anchors.leftMargin: 36
                         anchors.verticalCenter: parent.verticalCenter
-                        text: tr("Language / Lingua")
+                        text: tr("Language")
                         color: cTextSub
                         font.family: "HKMC_FONT_B"
                         font.pixelSize: fs(26)
@@ -11876,7 +12162,7 @@ Rectangle {
                             fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
                         }
                         Text {
-                            text: tr("Active theme: %1", isKiaBlue ? tr("Kia Blue (Eco)") : isKia ? tr("Kia Dark (neon)") : (isDay ? tr("Day (automatic)") : tr("Night (automatic)"))) + "  ·  Backend: " + (backendOnline ? "127.0.0.1:8787 OK" : "Offline")
+                            text: tr("Active theme: %1", isGenesis ? "Genesis (Copper)" : isKiaBlue ? tr("Kia Blue (Eco)") : isKia ? tr("Kia Dark (neon)") : (isDay ? tr("Day (automatic)") : tr("Night (automatic)"))) + "  ·  Backend: " + (backendOnline ? "127.0.0.1:8787 OK" : "Offline")
                             color: cTextSub
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: fs(22)
@@ -11950,33 +12236,35 @@ Rectangle {
                     Text {
                         width: parent.width
                         text: brandMode === "auto"
-                              ? tr("Auto-detected: %1", (detectedBrand.length ? detectedBrand : initialBrand) === "kia_blue" ? "Kia Blue (Eco)" : (detectedBrand.length ? detectedBrand : initialBrand) === "kia" ? "Kia Neon (Dark)" : "Hyundai (Day / Night)")
+                              ? tr("Auto-detected: %1", (detectedBrand.length ? detectedBrand : initialBrand) === "kia_blue" ? "Kia Blue (Eco)" : (detectedBrand.length ? detectedBrand : initialBrand) === "kia" ? "Kia Neon (Dark)" : (detectedBrand.length ? detectedBrand : initialBrand) === "genesis" ? "Genesis (Copper)" : "Hyundai (Day / Night)")
                               : (brandMode === "kia_blue"
                                  ? tr("Manual override: Kia Blue (Eco)")
                                  : (brandMode === "kia"
                                     ? tr("Manual override: Kia (Neon Dark)")
-                                    : tr("Manual override: Hyundai (Day / Night)")))
+                                    : (brandMode === "genesis"
+                                       ? tr("Manual override: Genesis (Copper)")
+                                       : tr("Manual override: Hyundai (Day / Night)"))))
                         color: cAccent
                         font.family: "HKMC_FONT_R"
                         font.pixelSize: fs(19)
                         wrapMode: Text.WordWrap
                     }
 
-                    Grid {
+                    Flow {
                         width: parent.width
-                        columns: 2
-                        rowSpacing: 10
-                        columnSpacing: 10
+                        spacing: 10
 
                         Repeater {
                             model: [
                                 { val: "auto",     label: tr("Auto|brand") },
                                 { val: "hyundai",  label: "Hyundai" },
                                 { val: "kia_blue", label: tr("Kia Blue") },
-                                { val: "kia",      label: tr("Kia Neon") }
+                                { val: "kia",      label: tr("Kia Neon") },
+                                { val: "genesis",  label: "Genesis" }
                             ]
                             delegate: Rectangle {
-                                width: Math.floor((parent.width - 10) / 2)
+                                property int cellW: Math.floor((parent.width - 10) / 2)
+                                width: index === 4 ? (cellW * 2 + 10) : cellW
                                 height: 48
                                 radius: 10
                                 property bool sel: appRoot.brandMode === modelData.val

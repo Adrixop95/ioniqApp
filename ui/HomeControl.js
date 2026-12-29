@@ -27,7 +27,7 @@ function rows(home, args) {
     var newTheme = args.indexOf("-gui:1") >= 0
     var skin = newTheme ? "_new2" : ""
     var label = newTheme ? "Hyundai Control" : "IONIQ Control"
-    if (args.indexOf("-gui:2") >= 0) {
+    if (brand === "genesis" || args.indexOf("-gui:2") >= 0) {
         skin = "_genesis"
         label = "Genesis Control"
     } else if (brand === "kia_blue") {

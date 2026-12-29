@@ -384,7 +384,7 @@ cmd_set_brand() {
     fi
     save_setting BRAND "$b" || { save_failed; return; }
     case "$b" in
-        kia|kia_blue|hyundai) _act="$b" ;;
+        kia|kia_blue|genesis|hyundai) _act="$b" ;;
         *) _act="$_det" ;;
     esac
     sync_brand_assets "$_act"
@@ -392,6 +392,7 @@ cmd_set_brand() {
     case "$_act" in
         kia_blue) _act_lbl="Kia Blue" ;;
         kia)      _act_lbl="Kia Neon" ;;
+        genesis)  _act_lbl="Genesis" ;;
         *)        _act_lbl="Hyundai" ;;
     esac
     if [ "$b" = "auto" ]; then
@@ -782,10 +783,10 @@ fast_read_settings_and_vehicle() {
                     fuel_price_ok "$_sv" && CUR_FUEL_PRICE="$_sv"
                     ;;
                 BRAND)
-                    case "$_sv" in auto|hyundai|kia|kia_blue) CUR_BRAND_MODE="$_sv" ;; *) CUR_BRAND_MODE="auto" ;; esac
+                    case "$_sv" in auto|hyundai|kia|kia_blue|genesis) CUR_BRAND_MODE="$_sv" ;; *) CUR_BRAND_MODE="auto" ;; esac
                     ;;
                 DETECTED_BRAND)
-                    case "$_sv" in hyundai|kia|kia_blue) CUR_DET_BRAND="$_sv" ;; *) CUR_DET_BRAND="hyundai" ;; esac
+                    case "$_sv" in hyundai|kia|kia_blue|genesis) CUR_DET_BRAND="$_sv" ;; *) CUR_DET_BRAND="hyundai" ;; esac
                     ;;
             esac
         done < "$SETTINGS_FILE"
@@ -799,7 +800,7 @@ fast_read_settings_and_vehicle() {
         CUR_LANG="$CUR_DET_LANG"
     fi
     case "$CUR_BRAND_MODE" in
-        kia|kia_blue|hyundai) CUR_ACT_BRAND="$CUR_BRAND_MODE" ;;
+        kia|kia_blue|genesis|hyundai) CUR_ACT_BRAND="$CUR_BRAND_MODE" ;;
         *) CUR_ACT_BRAND="$CUR_DET_BRAND" ;;
     esac
 
@@ -4777,12 +4778,12 @@ run_mock() {
                 printf '{"ok":true,"ap_active":true,"message":"%s","networks":[]}\n' "$(msg wifi_ap_busy)"
                 return
             fi
-            s1=false; saved_has "Casa_5G" && s1=true
-            s2=false; saved_has "iPhone di Ian" && s2=true
+            s1=false; saved_has "Home_5G" && s1=true
+            s2=false; saved_has "My_iPhone" && s2=true
             s3=false; saved_has "Garage_WiFi" && s3=true
             printf '{"ok":true,"ap_active":false,"networks":['
-            printf '{"ssid":"Casa_5G","bssid":"aa:bb:cc:11:22:33","freq_mhz":5180,"channel":36,"signal_dbm":-48,"signal_bars":4,"security":"WPA2","bands":"2.4 + 5 GHz","saved":%s},' "$s1"
-            printf '{"ssid":"iPhone di Ian","bssid":"aa:bb:cc:44:55:66","freq_mhz":5220,"channel":44,"signal_dbm":-56,"signal_bars":3,"security":"WPA2/WPA3","bands":"5 GHz","saved":%s},' "$s2"
+            printf '{"ssid":"Home_5G","bssid":"aa:bb:cc:11:22:33","freq_mhz":5180,"channel":36,"signal_dbm":-48,"signal_bars":4,"security":"WPA2","bands":"2.4 + 5 GHz","saved":%s},' "$s1"
+            printf '{"ssid":"My_iPhone","bssid":"aa:bb:cc:44:55:66","freq_mhz":5220,"channel":44,"signal_dbm":-56,"signal_bars":3,"security":"WPA2/WPA3","bands":"5 GHz","saved":%s},' "$s2"
             printf '{"ssid":"Garage_WiFi","bssid":"aa:bb:cc:77:88:99","freq_mhz":2437,"channel":6,"signal_dbm":-68,"signal_bars":2,"security":"WPA2","bands":"2.4 GHz","saved":%s},' "$s3"
             printf '{"ssid":"Guest_Open","bssid":"aa:bb:cc:aa:bb:cc","freq_mhz":2412,"channel":1,"signal_dbm":-81,"signal_bars":1,"security":"OPEN","bands":"2.4 GHz","saved":false}'
             printf ']}\n'
@@ -5071,19 +5072,34 @@ resolve_carplay_ssid() {
     printf '%s' "$_rcs_out"
 }
 
-# Return 0 if internal Broadcom PCIe (0x14e4) or SDIO Wi-Fi hardware exists on this Gen5W_L PCB.
+# Return 0 if internal Broadcom PCIe (0x14e4 network controller 0x0280*) or SDIO (0x02d0)
+# Wi-Fi hardware exists on this Gen5W_L PCB (matches addioCable preflight.sh).
 # Many Kia EV6 PCBs omit the internal Broadcom module completely (#36); probing bcmdhd.ko there
 # fails with -EPERM ("Operation not permitted") and would otherwise block Wi-Fi scans for 10 s.
 has_internal_brcm_wifi() {
-    for _pv in /sys/bus/pci/devices/*/vendor; do
-        [ -r "$_pv" ] || continue
-        read_token "$_pv" _pvid
+    _sb=${IONIQ_SYS_BUS:-/sys/bus}
+    for _pd in "$_sb"/pci/devices/*; do
+        [ -r "$_pd/vendor" ] || continue
+        read_token "$_pd/vendor" _pvid
         case "$_pvid" in
-            0x14e4|0X14E4) return 0 ;;
+            0x14e4|0X14E4)
+                if [ -r "$_pd/class" ]; then
+                    read_token "$_pd/class" _pcls
+                    case "$_pcls" in
+                        0x0280*|0X0280*) return 0 ;;
+                    esac
+                else
+                    return 0
+                fi
+                ;;
         esac
     done
-    for _sd in /sys/bus/sdio/devices/*; do
-        [ -e "$_sd" ] && return 0
+    for _sd in "$_sb"/sdio/devices/*; do
+        [ -r "$_sd/vendor" ] || continue
+        read_token "$_sd/vendor" _svid
+        case "$_svid" in
+            0x02d0|0X02D0) return 0 ;;
+        esac
     done
     return 1
 }

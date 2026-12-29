@@ -44,7 +44,7 @@ Rectangle {
     property string placeholderText: ""
     property bool passwordMode: true
     property bool showPassword: false
-    property string confirmLabel: "Connetti"
+    property string confirmLabel: "Connect"
     property bool allowEmpty: false
     property int minLength: 0
     property int maxLength: 63
