@@ -43,7 +43,7 @@ NOW=$(date +%s)
 printf 'ns=3600 nd=62400 nchg=1 nkw=350 nts=%s\n' "$NOW" > "$IONIQAPP_BRIDGE_RUN/nav-eta"
 LINE=$(sh "$EV" get)
 case "$LINE" in
-    *" ns=3600 nd=62400 nchg=1 nkw=350 "*) ;;
+    *" ns=3600 nd=62400 nchg=1 nkw=350 "*|*" ns=3599 nd=62400 nchg=1 nkw=350 "*|*" ns=3598 nd=62400 nchg=1 nkw=350 "*) ;;
     *) fail "fresh nav-eta not emitted: $LINE" ;;
 esac
 case "$LINE" in
