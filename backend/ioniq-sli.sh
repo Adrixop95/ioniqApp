@@ -1008,6 +1008,39 @@ write_sli_snippet() {
             return v
         }
 
+        // true / false, null while the car has not said
+        function nightNow() {
+            if (typeof AppSettingModel === "undefined" || !AppSettingModel) return null
+            if (AppSettingModel.modelDisplay &&
+                typeof AppSettingModel.modelDisplay.lightSensordayNightMode === "number") {
+                var lsm = AppSettingModel.modelDisplay.lightSensordayNightMode
+                if (lsm === 2) return true
+                if (lsm === 1) return false
+            }
+            if (typeof AppSettingModel.dayNightMode === "number") return AppSettingModel.dayNightMode === 0
+            return null
+        }
+
+        // The dimmer 1-100 as the cluster menu shows it, on cars with the two-way light sensor; else -1.
+        // "Bightness" is the car's own spelling.
+        function dimmerPercent(d) {
+            if (typeof AppSetting_Enum === "undefined" ||
+                typeof AppSetting_Enum.ENUM_2WAY_SENSOR_SUPPORT_ON === "undefined" ||
+                typeof AppSetting_Enum.ENUM_BRIGHTNESS_AUTO_MODE === "undefined" ||
+                d.isSupportLightSensorMode !== AppSetting_Enum.ENUM_2WAY_SENSOR_SUPPORT_ON) return -1
+            var v = d.isAutoBightnessSensorMode === AppSetting_Enum.ENUM_BRIGHTNESS_AUTO_MODE
+                ? d.brightnessSensorModeAutoValue : d.brightnessSensorModeManualValue
+            return (typeof v === "number" && v >= 1 && v <= 100) ? v : -1
+        }
+
+        // The car's level 1-20 rises fast at the low end of the dimmer (10 of 100 is already 12, 47 is 20; #104), which
+        // made the HUD too bright at night. So at night the HUD follows the dimmer evenly, or a gentler curve of the
+        // level on cars without it. By day the level stays as it is: the HUD is never darker in daylight than before.
+        function nightLevel(d, lv) {
+            var p = dimmerPercent(d)
+            return Math.round(p > 0 ? 1 + 19 * (p - 1) / 99 : 1 + 19 * Math.pow((lv - 1) / 19, 2))
+        }
+
         function computeTarget() {
             if (cfgHudMode === "cluster") {
                 if (typeof AppSettingModel === "undefined" || !AppSettingModel || !AppSettingModel.modelDisplay) {
@@ -1015,21 +1048,10 @@ write_sli_snippet() {
                 }
                 var lv = AppSettingModel.modelDisplay.clusterIlluminationLv
                 if (typeof lv !== "number" || lv < 1 || lv > 20) return -1
-                return clampLevel(lv + cfgHudOffset)
+                return clampLevel((nightNow() === true ? nightLevel(AppSettingModel.modelDisplay, lv) : lv) + cfgHudOffset)
             }
             if (cfgHudMode === "daynight") {
-                var isNight = null
-                if (typeof AppSettingModel !== "undefined" && AppSettingModel) {
-                    if (AppSettingModel.modelDisplay &&
-                        typeof AppSettingModel.modelDisplay.lightSensordayNightMode === "number") {
-                        var lsm = AppSettingModel.modelDisplay.lightSensordayNightMode
-                        if (lsm === 2) isNight = true
-                        else if (lsm === 1) isNight = false
-                    }
-                    if (isNight === null && typeof AppSettingModel.dayNightMode === "number") {
-                        isNight = (AppSettingModel.dayNightMode === 0)
-                    }
-                }
+                var isNight = nightNow()
                 if (isNight === null) return -1
                 return clampLevel(isNight ? cfgHudNight : cfgHudDay)
             }
@@ -1116,6 +1138,12 @@ write_sli_snippet() {
             })
         }
 
+        function dimmerChanged(reason) {
+            loadConfig(function() {
+                if (cfgHudMode === "cluster") scheduleApply(reason, 250)
+            })
+        }
+
         Timer {
             id: ioniqHudDebounceTimer
             interval: 250
@@ -1128,16 +1156,13 @@ write_sli_snippet() {
             target: (typeof AppSettingModel !== "undefined" && AppSettingModel && AppSettingModel.modelDisplay)
                 ? AppSettingModel.modelDisplay : null
             ignoreUnknownSignals: true
-            onClusterIlluminationLvChanged: {
-                ioniqHudBridge.loadConfig(function() {
-                    if (ioniqHudBridge.cfgHudMode === "cluster") {
-                        ioniqHudBridge.scheduleApply("clusterLvChanged", 250)
-                    }
-                })
-            }
+            onClusterIlluminationLvChanged: ioniqHudBridge.dimmerChanged("clusterLvChanged")
+            onBrightnessSensorModeAutoValueChanged: ioniqHudBridge.dimmerChanged("dimmerAuto")
+            onBrightnessSensorModeManualValueChanged: ioniqHudBridge.dimmerChanged("dimmerManual")
+            onIsAutoBightnessSensorModeChanged: ioniqHudBridge.dimmerChanged("dimmerMode")
             onLightSensordayNightModeChanged: {
                 ioniqHudBridge.loadConfig(function() {
-                    if (ioniqHudBridge.cfgHudMode === "daynight") {
+                    if (ioniqHudBridge.cfgHudMode !== "off") {
                         ioniqHudBridge.scheduleApply("lightSensorChanged", 250)
                     }
                 })
@@ -1150,7 +1175,7 @@ write_sli_snippet() {
             ignoreUnknownSignals: true
             onDayNightModeChanged: {
                 ioniqHudBridge.loadConfig(function() {
-                    if (ioniqHudBridge.cfgHudMode === "daynight") {
+                    if (ioniqHudBridge.cfgHudMode !== "off") {
                         ioniqHudBridge.scheduleApply("dayNightChanged", 250)
                     }
                 })

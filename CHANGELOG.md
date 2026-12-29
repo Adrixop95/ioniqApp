@@ -2,6 +2,10 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## Unreleased
+
+- HUD Auto-Brightness, **Follow Cluster**: at night the HUD follows the 1-100 value of the cluster menu evenly; before, it was at full brightness from about 47 on (#104). By day nothing changes.
+
 ## v2.9.0-beta3 (2026-12-29)
 
 - **Car Hotspot Wi-Fi** has **5 GHz, 40 MHz** as a test, the same as the USB marker `ht40-on`, without a stick (addioCable#115).
