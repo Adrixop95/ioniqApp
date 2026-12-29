@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
-grab() { awk -v n="$2" 'index($0, n "() {") == 1 { on = 1 } on { print } on && /^}/ { exit }' "$1"; }
+grab() { N="$2" awk 'index($0, ENVIRON["N"] "() {") == 1 { on = 1 } on { print } on && /^}/ { exit }' "$1"; }
 grab backend/ioniq-vehicle.sh vehicle_theme > "$tmp/theme.sh"
 grep -E '^THEMES=|^BIND_THEMES=|\|\| BIND_THEMES=' systemd/ioniqapp-boot.sh | sed "s#/app/share#$tmp/share#" > "$tmp/pick.sh"
 [ -s "$tmp/theme.sh" ] && [ "$(grep -c . "$tmp/pick.sh")" = 3 ] || fail "vehicle_theme or BIND_THEMES not found"
