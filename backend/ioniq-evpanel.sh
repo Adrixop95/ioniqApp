@@ -282,7 +282,7 @@ frames() {
 one() {
     a=${1%.dlt}; b=${2%.*}
     echo "F $1 ${a##*.} ${b##*.}"
-    tr -c ' -~' '\n' < "$DLT/$1" 2>/dev/null | grep -E 'CAN ID: 0x|slotICU_BS2SoC\(int\)'
+    tr -c ' -~' '\n' < "$DLT/$1" 2>/dev/null | grep -E 'CAN ID: 0x|slot(ICU_BS2SoC|Bat_SoC|Batt_Soc)\(int\)'
 }
 
 # BusyBox 1.23.2 safe awk (NO `awk -v`, NO space before `(` in function calls!)
@@ -306,8 +306,8 @@ digest() {
             if (cur != "") { V["file"] = cur; V["seen"] = n }
         }
         function frame(s,  id, b, v, i){
-            if (index(s, "slotICU_BS2SoC(int)")) {
-                v = s; sub(/.*slotICU_BS2SoC\(int\)/, "", v); sub(/.*\]/, "", v)
+            if (index(s, "slotICU_BS2SoC(int)") || index(s, "slotBat_SoC(int)") || index(s, "slotBatt_Soc(int)")) {
+                v = s; sub(/.*slot(ICU_BS2SoC|Bat_SoC|Batt_Soc)\(int\)/, "", v); sub(/.*\]/, "", v)
                 sub(/^[^0-9]+/, "", v); sub(/[^0-9].*/, "", v)
                 if (v != "" && v + 0 >= 1 && v + 0 <= 100) put("b12", v + 0)
                 return
@@ -320,6 +320,7 @@ digest() {
             if (split(s, b, " ") < 8 || length(b[8]) != 2) return
             for (i = 1; i <= 8; i++) b[i] = hx(b[i])
             if (id == "2fc" || id == "bc2fa02") {
+                V["is3d"] = 1
                 if (id == "bc2fa02" && b[7] >= 60 && b[7] <= 160 && !("v12_ldc" in V)) put("v12", sprintf("%.1f", b[7] / 10))
                 if (b[8] > 0 && b[8] <= 200) {
                     put("soc", b[8] / 2)
@@ -329,6 +330,7 @@ digest() {
                 }
             }
             else if (id == "c832001") {
+                V["is3d"] = 1
                 if (b[8] > 0 && b[8] <= 200 && !("soc" in V)) put("soc", b[8] / 2)
                 V["st"] = (int(b[5] / 4) % 2 > 0)
             }
@@ -338,9 +340,17 @@ digest() {
             else if (id == "56a") {
                 v = (b[7] % 4) * 256 + b[8]; if (v > 0 && v <= 1022) put("range", v)
                 V["dc"] = (int(b[6] / 64) % 2 == 1)
+                if (!("is3d" in V)) {
+                    if (!("elc" in V) && b[1] < 255) put("elw", b[1] * 10)
+                    if (b[3] < 255) put("more", b[3])
+                }
             }
             else if (id == "5ae") { V["st"] = (int(b[2] / 32) % 2 == 1) }
+            else if (id == "1df") { if (!("is3d" in V) && b[1] >= 1 && b[1] <= 100) put("ot", b[1] - 40) }
+            else if (id == "19f") { if (!("is3d" in V) && b[2] >= 1 && b[2] <= 100) put("b12", b[2]) }
+            else if (id == "169") { if (!("is3d" in V) && b[4] >= 1 && b[4] <= 100) put("b12", b[4]) }
             else if (id == "25c" || id == "9425a02") {
+                V["is3d"] = 1
                 if (id == "25c") V["dc"] = (b[1] == 16)
                 else {
                     # The energy goes up by itself after hard driving, so it must not count as charging
@@ -358,6 +368,7 @@ digest() {
             else if (id == "25d") { put("htw", b[3] * 100); used("ht", b[4] * 100) }
             else if (id == "92")  put("clw", (int(b[5] / 16) + (b[6] % 64) * 16) * 20)
             else if (id == "257") {
+                V["is3d"] = 1
                 v = b[4] * 10
                 if (!("elc" in V) && ("elw" in A) && !(got("st") + 0 || got("dc") + 0)) {
                     i = tm - A["elw"]
@@ -384,6 +395,7 @@ digest() {
                 }
             }
             else if (id == "226" || id == "8822501") {
+                V["is3d"] = 1
                 if (b[4] > 0 && b[4] < 255) {
                     if (b[4] <= 140) put("ot", b[4] - 40)
                     if (id == "226") {
@@ -418,7 +430,7 @@ digest() {
                 v = b[5] + b[6] * 256; if (v > 32767) v -= 65536
                 if (v > -6000 && v < 6000) put("pa", sprintf("%.1f", v / 10))
             }
-            else if (id == "410") { if (b[3] >= 1 && b[3] <= 100) put("b12", b[3]) }
+            else if (id == "410") { V["is3d"] = 1; if (b[3] >= 1 && b[3] <= 100) put("b12", b[3]) }
         }
         function used(k, v,  d){
             if ((k in V) && tm - A[k] < 900 && !(V["st"] + 0 || V["dc"] + 0)) {
@@ -458,7 +470,7 @@ digest() {
         }
         function out(k, v){ line = line " " k "=" v }
         BEGIN {
-            m = split("2fc bc2fa02 c832001 ec3b501 ec3b502 55d 56a 5ae 25c 9425a02 227 2b7 ac2b502 253 397 91 258 25d 92 257 382 326 c832501 410 226 8822501 2ff 2b8 333 334 1f7 1f8 30e 33c 33d 30c 237 3bb", K, " ")
+            m = split("2fc bc2fa02 c832001 ec3b501 ec3b502 55d 56a 5ae 1df 19f 169 25c 9425a02 227 2b7 ac2b502 253 397 91 258 25d 92 257 382 326 c832501 410 226 8822501 2ff 2b8 333 334 1f7 1f8 30e 33c 33d 30c 237 3bb", K, " ")
             for (i = 1; i <= m; i++) WANT[K[i]] = 1
             # The same frames under their 29-bit id, checked on an IONIQ 6
             m = split("8822502 227 9425003 253 e439502 397 2409001 91 9425503 258 2409002 92 9425502 257 ac2b503 2b8 cc33003 333 cc33004 334 7c1f502 1f7 c030a04 30e cc33a02 33c cc33a03 33d c030a02 30c 8c23502 237 ec3ba01 3bb", K, " ")

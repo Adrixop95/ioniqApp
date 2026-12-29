@@ -230,4 +230,60 @@ EL_258=$(printf '%s\n' "$OUT_258" | sed -n 's/.* el=\([0-9]*\).*/\1/p')
 
 sh "$EV" stop
 
+# 7. Issue #132: 2D M-CAN (Kona Electric OS_E_PE / Inster) decoding & 3D E-GMP collision safety.
+# 7a. 2D Kona EV trace: 0x55D (soc), 0x56A (range, more, elw, dc), 0x5AE (st/chg), 0x1DF (ot), 0x19F & 0x169 (b12)
+rm -rf "$IONIQAPP_DLTDIR"/* "$IONIQ_EVSTATS_TMP"/*
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.${NOW_STAMP}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x55d, Data: 00 00 00 00 00 00 96 00
+debugCANFrame CAN ID: 0x56a, Data: 23 00 0e 00 00 00 01 5e
+debugCANFrame CAN ID: 0x5ae, Data: 00 00 00 00 00 00 00 00
+debugCANFrame CAN ID: 0x1df, Data: 34 00 00 00 00 00 00 00
+debugCANFrame CAN ID: 0x19f, Data: 00 54 00 00 00 00 00 00
+EOF
+OUT_2D=$(sh "$EV" once)
+for _want in "soc=75" "range=350" "more=14" "elw=350" "ot=12" "b12=84" "chg=0" "dc=0"; do
+    case " $OUT_2D " in
+        *" $_want "*) ;;
+        *) fail "2D Kona EV trace missing $_want: $OUT_2D" ;;
+    esac
+done
+
+# 0x169 (signalBat_SoC, d[3] = 0x58 -> 88%) and 0x5AE (charging bit -> chg=1)
+rm -rf "$IONIQ_EVSTATS_TMP"/*
+cat >> "$IONIQAPP_DLTDIR/dlt_offlinetrace.${NOW_STAMP}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x169, Data: 00 00 00 58 00 00 00 00
+debugCANFrame CAN ID: 0x5ae, Data: 00 20 00 00 00 00 00 00
+EOF
+OUT_2D_CHG=$(sh "$EV" once)
+for _want in "b12=88" "chg=1"; do
+    case " $OUT_2D_CHG " in
+        *" $_want "*) ;;
+        *) fail "2D Kona EV 0x169/0x5ae update missing $_want: $OUT_2D_CHG" ;;
+    esac
+done
+
+# 7b. 3D E-GMP precedence: once 3D frames (0x2FC, 0x226, 0x257, 0x410, 0x2B7) are seen,
+#     subsequent 2D-only IDs (0x1DF, 0x19F, 0x169) and 0x56A elw/more MUST NOT overwrite 3D values.
+rm -rf "$IONIQAPP_DLTDIR"/* "$IONIQ_EVSTATS_TMP"/*
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.${NOW_STAMP}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x2fc, Data: 00 00 16 00 00 00 00 a0
+debugCANFrame CAN ID: 0x226, Data: 00 00 00 3c 00 00 00 00
+debugCANFrame CAN ID: 0x257, Data: 00 84 00 1e 00 00 00 00
+debugCANFrame CAN ID: 0x2b7, Data: 90 01 00 40 00 00 00 00
+debugCANFrame CAN ID: 0x410, Data: 00 00 5b 00 00 00 00 00
+debugCANFrame CAN ID: 0x1df, Data: 05 00 00 00 00 00 00 00
+debugCANFrame CAN ID: 0x19f, Data: 00 0a 00 00 00 00 00 00
+debugCANFrame CAN ID: 0x169, Data: 00 00 00 0b 00 00 00 00
+debugCANFrame CAN ID: 0x56a, Data: 63 00 63 00 00 00 00 00
+EOF
+OUT_3D=$(sh "$EV" once)
+for _want in "soc=80" "ot=20" "elw=300" "v12=13.2" "b12=91" "more=16"; do
+    case " $OUT_3D " in
+        *" $_want "*) ;;
+        *) fail "3D E-GMP frame overwritten by 2D ID (expected $_want): $OUT_3D" ;;
+    esac
+done
+
+sh "$EV" stop
+
 echo "evpanel.sh: ALL PASS"
