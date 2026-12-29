@@ -196,7 +196,26 @@ case "$out" in
     *) fail "stale lock recovery failed: $out" ;;
 esac
 [ ! -d "$IONIQ_USB_EXPORT_LOCK" ] || fail "lock left behind after stale recovery"
-grep -q -- '--fsync .*ioniq-can-.*sample.txt' "$tmp/fsync.calls" || fail "CAN capture export was not fsynced via ioniq-qmlpatch --fsync"
+grep -q -- '--fsync .*ioniq-can/sample.txt' "$tmp/fsync.calls" || fail "CAN capture export was not fsynced via ioniq-qmlpatch --fsync"
+
+# A capture that is on the stick already is not written again, one that has grown or is missing there is
+export_again() (
+    BIN_DIR="$tmp/ctl"; LOG_DIR="$tmp/iq/logs"; IQ_EXTRA=""; BASE="$tmp/iq"
+    find_writable_usb() { echo "$tmp/usb"; }
+    helper_path() { case "$1" in (collect_logs.sh|ioniq-qmlpatch) echo "$tmp/ctl/$1" ;; (*) echo /nonexistent ;; esac; }
+    msg() { echo "$1"; }
+    log() { :; }
+    . "$tmp/export.sh"
+    cmd_logs_export > /dev/null
+)
+can="$tmp/usb/ioniq-can/sample.txt"
+export_again; echo mark > "$can"; export_again
+[ "$(cat "$can")" = mark ] || fail "a capture that is on the stick was written again"
+echo '12:00:09  RX   0x2FC  01' >> "$tmp/iq/logs/can/sample.txt"; export_again
+grep -q '^12:00:09' "$can" || fail "a capture that has grown was not written again"
+rm -f "$can"; export_again; [ -s "$can" ] || fail "a missing capture was not written again"
+echo v9.9.9 > "$tmp/iq/bin/version.txt"; echo mark > "$can"; export_again
+[ "$(cat "$can")" != mark ] || fail "a capture filtered by another version was kept"
 
 # Live holder blocks concurrent cmd_logs_export until released
 mkdir -p "$IONIQ_USB_EXPORT_LOCK"

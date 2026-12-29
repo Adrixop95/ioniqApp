@@ -4053,22 +4053,33 @@ cmd_logs_export() {
     if [ -z "$_sel" ] && [ -f "$_col" ]; then
         # Export any full CAN capture .txt files FIRST and atomically (.tmp -> mv) so an active or
         # multi-file CAN session is written immediately and can never leave a 0-byte file on USB.
-        _cdest=""
+        _cdest=""; _cnew=""
         if ls "$LOG_DIR"/can/*.txt >/dev/null 2>&1; then
-            _cdest="$_usb/ioniq-can-$(date '+%Y%m%d-%H%M%S' 2>/dev/null || echo 0)"
+            # One folder for all exports. A capture that is on the stick already, whole and from this version (the
+            # privacy filter can change), is not written again: old ones took up to a minute of every export.
+            _cdest="$_usb/ioniq-can"
             mkdir -p "$_cdest" 2>/dev/null || true
+            _cver=$(head -n 1 "${BASE:-}/bin/version.txt" 2>/dev/null | tr -cd "A-Za-z0-9._-")
             for _cf in "$LOG_DIR"/can/*.txt; do
                 [ -f "$_cf" ] || continue
                 _cbn=${_cf##*/}
+                _ckey="$_cbn $(wc -c < "$_cf" 2>/dev/null | tr -d ' ') $_cver"
+                [ -s "$_cdest/$_cbn" ] && grep -qxF "$_ckey" "$_cdest/exported.txt" 2>/dev/null && continue
                 _ctmp="$_cdest/.${_cbn}.tmp.$$"
                 if /bin/sh "$_col" --redact-stdin < "$_cf" > "$_ctmp" 2>/dev/null && { [ -s "$_ctmp" ] || [ ! -s "$_cf" ]; }; then
-                    mv -f "$_ctmp" "$_cdest/$_cbn" 2>/dev/null || rm -f "$_ctmp" 2>/dev/null || true
+                    if mv -f "$_ctmp" "$_cdest/$_cbn" 2>/dev/null; then _cnew="$_cnew$_ckey
+"; else rm -f "$_ctmp" 2>/dev/null || true; fi
                 else
                     rm -f "$_ctmp" 2>/dev/null || true
                 fi
             done
             # Tuxera texfat.ko requires per-file + dir fsync(2) to commit ValidDataLength & SCSI barrier
             _usb_fsync "$_cdest"/* "$_cdest" "$_usb"
+            # Noted only after the captures are really on the stick
+            if [ -n "$_cnew" ]; then
+                printf '%s' "$_cnew" >> "$_cdest/exported.txt" 2>/dev/null || true
+                _usb_fsync "$_cdest/exported.txt"
+            fi
         fi
         # Generate full privacy-redacted ioniqApp-bugreport.txt + ioniqApp-logs.tar.gz + IONIQAPP-LOGS-READY.txt
         if ! COLLECT_NO_POPUP=1 /bin/sh "$_col" "$_usb" >/dev/null 2>&1; then
@@ -4192,7 +4203,7 @@ cmd_logs_clear() {
     # A program that has its log open would go on writing into the deleted file: such a log is emptied instead
     _lc_open=$(ls -l /proc/[0-9]*/fd 2>/dev/null | sed -n 's/.* -> \(\/.*\)/\1/p' | grep -E '/(logs|om|tmp)/' | sort -u)
     _lc_n=0; _lc_b=0; _lc_bad=0; _lc_kept=0
-    for _lc_f in "$LOG_DIR"/*.log "$LOG_DIR"/*.log.* "$LOG_DIR"/*.txt "$LOG_DIR"/can/*.txt \
+    for _lc_f in "$LOG_DIR"/*.log "$LOG_DIR"/*.log.* "$LOG_DIR"/*.txt "$LOG_DIR"/can/*.txt "$LOG_DIR"/can/*.cache \
         /tmp/ioniqapp.log /tmp/ioniqapp-boot.log \
         /rw_data/om/*.log /rw_data/om/iap2-on.out /rw_data/om/iap2-udp.pcap /rw_data/om/audio/cpaac-*.wav \
         /rw_data/om/history/prev-*/* /rw_data/om/history/prev-*/last-session/* /rw_data/om/flight-last-session/*; do

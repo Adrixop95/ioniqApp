@@ -17,7 +17,7 @@ export IONIQAPP_BASE="$B" IONIQAPP_RUNDIR="$R" IONIQAPP_MOCK=1 IONIQ_USB_EXPORT_
 clear() { IQ_ACTION=logs_clear /bin/sh "$B/bin/ioniqapp-ctl.sh" < /dev/null; }
 
 GO="$B/logs/sli.log $B/logs/usb-run.log $B/logs/sli.log.tmp $B/logs/can/can-20261225-124152.txt $B/logs/can/can-20261225-124152-can1.txt
-$B/logs/can/radio-20261228-100000.txt $OM/iap2bt.log $OM/iap2-bridge-boot.log $OM/flight-recorder.log $OM/mode-changes.log $OM/iap2-on.out
+$B/logs/can/radio-20261228-100000.txt $B/logs/can/radio-interfaces.cache $OM/iap2bt.log $OM/iap2-bridge-boot.log $OM/flight-recorder.log $OM/mode-changes.log $OM/iap2-on.out
 $OM/iap2-udp.pcap $OM/audio/cpaac-1.wav $OM/history/prev-1/iap2bt.log $OM/history/prev-1/last-session/cpaac.log $OM/history/prev-2/iap2-ap.log
 $OM/flight-last-session/saved_at.txt"
 STAY="$B/drives.csv $B/settings.conf $B/logs/autoheat.last $OM/iap2/mode.conf $OM/iap2/ap.psk $OM/ev-soc $OM/aa-precond $OM/audio/other.bin"
@@ -25,7 +25,7 @@ fill() { mkdir -p "$OM/history/prev-1/last-session" "$OM/history/prev-2" "$OM/fl
 
 # 1. All of ours, nothing else
 fill
-r=$(clear); has "$r" '"ok":true,"count":18,"kb":18,"message":"Deleted 18 logs (about 1 MB)."' "answer"
+r=$(clear); has "$r" '"ok":true,"count":19,"kb":19,"message":"Deleted 19 logs (about 1 MB)."' "answer"
 for f in $GO; do [ ! -e "$f" ] || fail "still there: $f"; done
 for f in $STAY; do [ -s "$f" ] || fail "gone: $f"; done
 [ ! -e "$OM/history/prev-1" ] && [ ! -e "$OM/flight-last-session" ] || fail "empty folders left"
