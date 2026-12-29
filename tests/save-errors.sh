@@ -93,6 +93,7 @@ iap2/band_24 carplay_hotspot 20
 iap2/vht80 carplay_hotspot 20
 iap2/boot-ap.conf carplay_hotspot 24
 iap2/mute_pause mute_pause off
+iap2/multitouch multitouch off
 iap2/scale.conf carplay_scale classic=default
 EOF
 }
