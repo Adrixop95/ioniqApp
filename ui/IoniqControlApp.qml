@@ -9046,7 +9046,7 @@ Rectangle {
 
                                 // Speed readout
                                 ctx.fillStyle = "#FFFFFF";
-                                ctx.font = "15px HKMC_FONT_R";
+                                ctx.font = "15px sans-serif";
                                 ctx.textAlign = "center";
                                 ctx.fillText("108", hx, hy + 6);
 
@@ -9056,7 +9056,7 @@ Rectangle {
                                 ctx.lineWidth = 2.0;
                                 ctx.beginPath(); ctx.arc(sx, sy, 11, 0, Math.PI * 2); ctx.stroke();
                                 ctx.fillStyle = "#FFFFFF";
-                                ctx.font = "10px HKMC_FONT_R";
+                                ctx.font = "10px sans-serif";
                                 ctx.fillText("50", sx, sy + 3.5);
                                 if (stSli !== "off") {
                                     ctx.strokeStyle = stAccent;
@@ -9091,7 +9091,7 @@ Rectangle {
                                     ctx.restore();
 
                                     ctx.fillStyle = active ? "#FFFFFF" : "rgba(230, 233, 238, 0.65)";
-                                    ctx.font = "12px HKMC_FONT_R";
+                                    ctx.font = "12px sans-serif";
                                     ctx.textAlign = "center";
                                     ctx.fillText(label, tx, ty);
                                 }

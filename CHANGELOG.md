@@ -2,6 +2,13 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.9.0-beta1 (2026-12-29)
+
+- Redesigned the Control interface (`ui/IoniqControlApp.qml`, `ui/Theme.js`) around the native Gen5W_L USM 3-column layout with a seamless obsidian Night palette (`#0A0B0D` canvas, `#0D0E12` title bar), single-line bottom-glow navigation rail, flush `1 px` hairline rows, `40x40` rounded-square left checkboxes, a new `GENESIS` brushed-copper palette, and safer `Reboot` placement (moved manual `Reboot` to `Settings`, showing `Reboot (required)` in the header only when a restart is pending).
+- Added live 3D studio preview stages with reactive `Canvas` overlays in Column 3 for **CarPlay & SSH** (calibrated dual-12.3" display projection and cluster turn-by-turn), **Climate** (5-seat thermal and dash airflow light-maps), and **Vehicle & Controls** (frameless windshield AR-HUD and illuminated physical switchgear callouts).
+- Persisted the vehicle's active GUI theme (`-gui` `1=new2.0`, `2=genesis`, `3=eco3.0`) to `/rw_data/ioniqapp/vehicle_gui` so subsequent cold boots patch and bind-mount only the active theme (~3.3 s faster startup) (#127).
+- Reloaded `HomeTiles` automatically on late D-Bus `regionChanged` and `vehicleVariantChanged` signals and included `/rw_data/eco-home-tiles/` layout diagnostics in `Collect-Logs`.
+
 ## v2.8.66 (2026-12-29)
 
 - Fixed HUD Auto-Brightness in Day / Night mode resetting HUD vertical position and rotation to the lowest level on startup on 3DHigh (EV6, IONIQ 6) and 2D/3DLow (IONIQ 5, Kona) vehicles by preserving the `AppSetup` no-change sentinels in the `+120 ms` CAN release frame (`0x04AA`: `00 c0 00 00 3e ff 03 00`, `0x0067`: `00 03 00 00 7c ff c0 00`) instead of transmitting all zeros (#119).

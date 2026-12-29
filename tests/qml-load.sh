@@ -771,7 +771,7 @@ Item {
     }
 }
 EOF2
-show "Control, restart needed" 11
+show "Control, restart needed" 12
 kill "$restart" 2>/dev/null || true
 trap 'kill "$server" 2>/dev/null || true; rm -rf "$TMP"' EXIT
 grep -q '^/api/autoheat/set extra=drv_t1=12,' "$TMP/posts" || fail "a temperature changed just before the page closed is lost"
