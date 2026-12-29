@@ -226,6 +226,7 @@ You can customize **6 physical buttons** independently — leaving any button on
 Troubleshooting, diagnostics, and fun customization tools — safe to ignore until you need them!
 
 - **`Logs & Export`:** View system logs right on screen, or plug in any empty FAT32/exFAT USB stick and tap **`Export All to USB`** to save a privacy-redacted diagnostic bundle (masks Wi-Fi passwords, phone numbers, MAC addresses, and serial numbers automatically) when asking for help on GitHub or Discord.
+  - **`Delete all`** removes every stored log and CAN recording of IONIQ Tools and addioCable, so the next report only has new ones. Drives, settings and the car's own logs stay, and so does a recording that is running. The logs of the current CarPlay session are only in memory and go when the car is switched off.
 - **`CAN Logger`:** Advanced researcher tool for recording vehicle CAN bus traffic with a 40 MB safety cap. Leave **OFF** in daily driving.
 - **`Radio Recording`** *(same page)*: Records the car's radio messages for up to 10 minutes, for reports about CarPlay Radio. The recording shows which stations you receive, so roughly where you are.
 - **`Run from USB`:** Runs custom `.sh` maintenance scripts placed on a USB stick and shows the result in an on-screen pop-up.

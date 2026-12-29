@@ -409,6 +409,7 @@ Rectangle {
     property var rebootUndo: []   // settings that wait for a restart, newest last: { name, label, path, body }, body "" = no way back
     property bool rebootNeeded: cpRebootPending || rebootUndo.length > 0
     property bool drivesModalVisible: false
+    property bool logsModalVisible: false
     property bool ultraModalVisible: false
 
     ListModel { id: scanModel }
@@ -10665,6 +10666,15 @@ Rectangle {
                             }
 
                             Rectangle {
+                                visible: logsModel.count > 0
+                                width: 160; height: 48; radius: 10
+                                color: logClrMa.pressed ? cBtnPressed : cBtnBg
+                                border.color: cBtnBorder; border.width: 1
+                                Text { anchors.centerIn: parent; text: tr("Delete all"); color: cDanger; font.family: "HKMC_FONT_R"; font.pixelSize: fs(21); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16 }
+                                MouseArea { id: logClrMa; anchors.fill: parent; onClicked: { playBeep(); logsModalVisible = true; } }
+                            }
+
+                            Rectangle {
                                 width: 218; height: 48; radius: 10
                                 color: logExpMa.pressed ? cAccentPressed : cAccent
                                 Text { anchors.centerIn: parent; text: tr("Export All to USB"); color: "#FFFFFF"; font.family: "HKMC_FONT_B"; font.pixelSize: fs(21); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16 }
@@ -12321,10 +12331,10 @@ Rectangle {
     }
 
     // =========================================================================
-    // DELETE ALL DRIVES CONFIRMATION POPUP
+    // DELETE ALL DRIVES / ALL LOGS CONFIRMATION POPUP
     // =========================================================================
     Rectangle {
-        visible: drivesModalVisible
+        visible: drivesModalVisible || logsModalVisible
         anchors.fill: parent
         color: th.scrimModal
         z: 250
@@ -12346,14 +12356,15 @@ Rectangle {
                 spacing: 18
 
                 Text {
-                    text: tr("Delete all drives?")
+                    text: logsModalVisible ? tr("Delete all logs?") : tr("Delete all drives?")
                     color: cTextStrong
                     font.family: "HKMC_FONT_B"; font.pixelSize: 34
                     height: 46; verticalAlignment: Text.AlignVCenter
                 }
                 Text {
                     width: parent.width
-                    text: tr("All stored drives will be removed from the head unit. To keep them, export them to USB first.")
+                    text: logsModalVisible ? tr("The logs and CAN recordings of IONIQ Tools and addioCable will be removed from the head unit. Drives, settings and the car's own logs stay. To keep the logs, export them to USB first.")
+                                          : tr("All stored drives will be removed from the head unit. To keep them, export them to USB first.")
                     color: cText
                     font.family: "HKMC_FONT_R"; font.pixelSize: fs(25)
                     lineHeightMode: Text.FixedHeight; lineHeight: 38
@@ -12371,7 +12382,7 @@ Rectangle {
                         Text { anchors.centerIn: parent; text: tr("Cancel"); color: cText; font.family: "HKMC_FONT_R"; font.pixelSize: 28 }
                         MouseArea {
                             id: drNoMa; anchors.fill: parent
-                            onClicked: { playBeep(); drivesModalVisible = false; }
+                            onClicked: { playBeep(); drivesModalVisible = false; logsModalVisible = false; }
                         }
                     }
 
@@ -12383,8 +12394,10 @@ Rectangle {
                             id: drYesMa; anchors.fill: parent
                             onClicked: {
                                 playBeep();
-                                drivesModalVisible = false;
-                                runAction(tr("Deleting drives..."), "/api/drives/clear", "", fetchDrives);
+                                var logs = logsModalVisible;
+                                drivesModalVisible = false; logsModalVisible = false;
+                                if (logs) runAction(tr("Deleting logs..."), "/api/logs/clear", "", function() { fetchLogsList(true); });
+                                else runAction(tr("Deleting drives..."), "/api/drives/clear", "", fetchDrives);
                             }
                         }
                     }

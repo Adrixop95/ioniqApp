@@ -1087,6 +1087,8 @@ static void handle_client(int cfd) {
         action = "logs_export";
     } else if (strcmp(path, "/api/logs/delete") == 0) {
         action = "logs_delete";
+    } else if (strcmp(path, "/api/logs/clear") == 0) {
+        action = "logs_clear";
     } else if (strcmp(path, "/api/usb/list") == 0) {
         action = "usb_list"; requires_post = 0;
     } else if (strcmp(path, "/api/usb/run") == 0) {
