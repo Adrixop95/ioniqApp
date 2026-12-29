@@ -670,6 +670,27 @@ rm -f "$STAGE/problems.tmp"
         "$APP_DIR/plugins/PHEVWidget/qml/main_AW.qml"; do
         [ -f "$qf" ] && sha_cmd "$qf" || echo "absent: $qf"
     done
+    echo "-- HomeTiles state --"
+    _htd="/rw_data/eco-home-tiles"
+    if [ -d "$_htd" ]; then
+        ls -la "$_htd" 2>&1 || true
+        if command -v chsmack >/dev/null 2>&1; then
+            chsmack "$_htd" "$_htd"/* 2>&1 || true
+        fi
+        for _htj in "$_htd"/*.json; do
+            [ -f "$_htj" ] || continue
+            echo "-- $_htj --"
+            cat "$_htj" 2>/dev/null || true
+            echo ""
+        done
+    else
+        echo "absent: $_htd"
+    fi
+    for _htq in "$APP_DIR"/share/AppHomeScreen/qml_*/HomeScreen/QHMI_HomeScreenMain_Advanced.qml; do
+        [ -f "$_htq" ] || continue
+        echo "-- $_htq (head -n 2) --"
+        head -n 2 "$_htq" 2>/dev/null || true
+    done
     echo "-- Relevant /proc/mounts --"
     [ -r /proc/mounts ] && grep -E 'AppHomeScreen|AppStandbyClock|Statusbar|AssistantWindow|ElectricityUseWidget|CompassWidget|ClockWidget|PHEVWidget|AppNavi|/navi|hyundaiENew|ioniqapp|/rw_data|/run' /proc/mounts 2>/dev/null || true
     echo "-- Active Navigation Partition (/update/activeNaviPath) --"
