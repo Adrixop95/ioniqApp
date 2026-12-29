@@ -212,6 +212,7 @@ Rectangle {
     property bool hudshimActive: false
     property bool dualNavEnabled: false
     property bool mutePause: false
+    property bool multitouch: false
     property bool tbtOnboard: false
     property int aaDpi: 0
     property string sliMode: "off"
@@ -736,6 +737,7 @@ Rectangle {
             if (typeof d.swrc_swap === "boolean") swrcSwap = d.swrc_swap;
             if (typeof d.dual_nav === "boolean") dualNavEnabled = d.dual_nav;
             if (typeof d.mute_pause === "boolean") mutePause = d.mute_pause;
+            if (typeof d.multitouch === "boolean") multitouch = d.multitouch;
             if (typeof d.tbt_onboard === "boolean") tbtOnboard = d.tbt_onboard;
             if (typeof d.aa_dpi === "number") aaDpi = d.aa_dpi;
             if (d.starkey) {
@@ -2091,6 +2093,17 @@ Rectangle {
                     { name: tr("Disabled"), desc: tr("Keeps projection connected in the background on the Home screen until you tap CarPlay / Android Auto.") }
                 ],
                 note: ""
+            };
+        }
+        if (key === "multitouch") {
+            return {
+                title: tr("Two-finger gestures (CarPlay)"),
+                summary: tr("Zoom and move the map with two fingers in wireless CarPlay, as on the iPhone. Experimental."),
+                options: [
+                    { name: tr("Enabled"), desc: tr("The iPhone is told about a second finger. The app on the phone decides what two fingers do.") },
+                    { name: tr("Disabled"), desc: tr("Factory behavior: CarPlay follows one finger only.") }
+                ],
+                note: tr("Wireless CarPlay only, and needs an addioCable version with this feature. After changing it, disconnect CarPlay once and connect it again. If touch does not work with it, CarPlay connects again with one finger.")
             };
         }
         if (key === "mute_pause") {
@@ -4566,6 +4579,78 @@ Rectangle {
                         onClicked: {
                             playBeep();
                             runAction(tr("Updating mute setting..."), "/api/mute_pause", "extra=" + (mutePause ? "off" : "on"));
+                        }
+                    }
+                }
+
+                // Row 3a5: Two fingers in CarPlay (#131)
+                Rectangle {
+                    width: parent.width; height: 96
+                    color: appRoot.helpTopic === "multitouch" ? cRailActiveBg : ((rowMultitouchHelpMa.pressed || rowMultitouchMa.pressed) ? cRowPressed : "transparent")
+                    Rectangle { visible: appRoot.helpTopic === "multitouch"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: multitouchSwitch.right; anchors.leftMargin: 20
+                        anchors.right: parent.right; anchors.rightMargin: 28
+                        spacing: 0
+
+                        Text {
+                            text: tr("Two-finger gestures (CarPlay)")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: 29
+                            height: 40; verticalAlignment: Text.AlignVCenter
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 22
+                            width: parent.width
+                        }
+                        Text {
+                            text: multitouch
+                                  ? tr("Enabled — zoom the map with two fingers")
+                                  : tr("Disabled — CarPlay follows one finger")
+                            color: multitouch ? cAccent : cTextSub
+                            font.family: "HKMC_FONT_R"
+                            font.pixelSize: fs(20)
+                            height: 32; verticalAlignment: Text.AlignVCenter
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 17
+                            elide: Text.ElideRight
+                            width: parent.width
+                        }
+                    }
+
+                    Rectangle {
+                        id: multitouchSwitch
+                        anchors.left: parent.left; anchors.leftMargin: 28
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 40; height: 40; radius: 8
+                        color: multitouch ? cAccent : cSwitchOff
+                        border.width: 1
+                        border.color: multitouch ? cAccent : cBtnBorder
+                        Loader { anchors.fill: parent; active: multitouch; sourceComponent: usmCheckCanvasComp }
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
+                        height: 1; color: cDivider
+                    }
+
+                    MouseArea {
+                        id: rowMultitouchHelpMa
+                        anchors.left: rowMultitouchMa.right; anchors.right: parent.right
+                        anchors.top: parent.top; anchors.bottom: parent.bottom
+                        onClicked: appRoot.selectHelp("multitouch")
+                    }
+
+                    MouseArea {
+                        id: rowMultitouchMa
+                        width: 96
+                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                        onClicked: {
+                            playBeep();
+                            runAction(tr("Updating touch setting..."), "/api/carplay/multitouch", "extra=" + (multitouch ? "off" : "on"));
                         }
                     }
                 }

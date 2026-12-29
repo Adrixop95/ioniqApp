@@ -931,6 +931,8 @@ static void handle_client(int cfd) {
         action = "carplay_hotspot";
     } else if (strcmp(path, "/api/mute_pause") == 0) {
         action = "mute_pause";
+    } else if (strcmp(path, "/api/carplay/multitouch") == 0) {
+        action = "multitouch";
     } else if (strcmp(path, "/api/carplay/scale") == 0) {
         action = "carplay_scale";
     } else if (strcmp(path, "/api/carplay/aa-dpi") == 0) {

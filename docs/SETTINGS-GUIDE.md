@@ -102,6 +102,9 @@ Everything related to wireless phone projection, screen layout, startup speed, a
 - **Pause music while muted (`ON` / `OFF`, off by default):**
   - **What it does:** Muting the car with the steering wheel button pauses the music, podcast or audiobook on the iPhone, and unmuting goes on. Unmuting only takes back the pause of the mute button: what you paused, started or chose yourself since then stays as it is, and so does everything during a call.
   - *Wireless CarPlay only, and needs an addioCable version with this feature. After switching it on, disconnect CarPlay once and connect it again. Turning the volume down to 0 is not muting.*
+- **Two-finger gestures (CarPlay) (`ON` / `OFF`, off by default, experimental):**
+  - **What it does:** Zoom and move the map with two fingers in wireless CarPlay, as on the iPhone. The app on the phone decides what two fingers do.
+  - **Good to know:** Needs an addioCable version with this feature. After changing it, disconnect CarPlay once and connect it again. If anything on the unit looks different from what is expected, CarPlay stays with one finger.
 - **Cluster / HUD Directions Source (`Phone` / `Built-in Navigation`):**
   - **`Phone (CarPlay / AA)`:** Draws Apple Maps / Google Maps / Android Auto Waze turn-by-turn arrows directly in your digital instrument cluster and windshield Head-Up Display (HUD). *(Note: Waze on iPhone does not send turn-by-turn data over CarPlay; Apple Maps and Google Maps on iPhone do, and Waze + Google Maps on Android Auto both do!)*
   - **`Built-in Navigation`:** Keeps the car's factory navigation arrows on the cluster/HUD even while phone navigation is running on the center screen.
