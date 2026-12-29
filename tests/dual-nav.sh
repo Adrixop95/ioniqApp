@@ -14,7 +14,8 @@ IAP2="$TMP/iap2"
 mkdir -p "$BASE/bin" "$RUN" "$IAP2"
 cp "$ROOT"/backend/*.sh "$ROOT"/backend/lang_*.txt "$BASE/bin/"
 
-export IONIQAPP_BASE="$BASE" IONIQAPP_RUNDIR="$RUN" IONIQAPP_IAP2_RUN="$IAP2" IONIQAPP_MOCK=1 IONIQAPP_ADDIO_DUAL_NAV="$TMP/addio_dual_nav"
+export IONIQAPP_BASE="$BASE" IONIQAPP_RUNDIR="$RUN" IONIQAPP_IAP2_RUN="$IAP2" IONIQAPP_MOCK=1 IONIQAPP_ADDIO_DUAL_NAV="$TMP/addio_dual_nav" \
+    IONIQAPP_ADDIO_SWRC_SWAP="$TMP/addio_swrc_swap" IONIQAPP_ADDIO_TBT_ONBOARD="$TMP/addio_tbt_onboard"
 
 ctl() {
     IQ_ACTION=$1 IQ_EXTRA=${2:-} /bin/sh "$BASE/bin/ioniqapp-ctl.sh" </dev/null
@@ -71,6 +72,17 @@ case "$(ctl status)" in *'"dual_nav":true'*) ;; *) fail "addioCable has it on, t
 r=$(ctl dual_nav off)
 case "$r" in *'"ok":true,"dual_nav":false'*) ;; *) fail "dual_nav off with addioCable's flag: $r" ;; esac
 [ ! -e "$TMP/addio_dual_nav" ] && [ ! -e "$IAP2/cpaac.dual_nav" ] || fail "addioCable still has it on"
+
+# 5c. The same for swrc-swap-on and tbt-onboard on the stick, also after a restart of the car
+: > "$TMP/addio_swrc_swap"; : > "$TMP/addio_tbt_onboard"
+case "$(ctl status)" in *'"swrc_swap":true'*'"tbt_onboard":true'*) ;; *) fail "addioCable has them on, the page says off" ;; esac
+( . "$TMP/boot_sync.sh"; sync_nav_flags )
+[ -f "$IAP2/tbt_onboard" ] || fail "the start of the car takes addioCable's tbt_onboard away"
+for a in 'swrc_swap off' 'tbt_source phone'; do
+    r=$(ctl $a)
+    case "$r" in *'"ok":true'*) ;; *) fail "$a with addioCable's flag: $r" ;; esac
+done
+[ ! -e "$TMP/addio_swrc_swap" ] && [ ! -e "$TMP/addio_tbt_onboard" ] && [ ! -e "$IAP2/tbt_onboard" ] || fail "addioCable still has them on"
 
 # 6. Invalid args rejected cleanly
 r=$(ctl dual_nav bogus)

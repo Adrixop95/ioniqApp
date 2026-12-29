@@ -312,8 +312,9 @@ Item {
                 p.seconds = 59
             } else if (step === 4) {
                 check(!p.shown, "closes after a minute")
-                p.took({ opening: 0, stage: 3 })
-                p.homeGone = true; p.homeGone = false; p.closed = false
+                p.homeGone = true; p.settled({ opening: 3 }); check(p.closed, "another app while CarPlay is still away")
+                p.settled(null); check(p.closed, "no answer")
+                p.settled({ opening: 0 }); p.homeGone = false; check(!p.shown, "CarPlay was back, Home later")
                 p.took({ opening: 3, stage: 0 }); check(p.shown && p.seconds === 0, "CarPlay broke off again")
                 p.closeByDriver(); p.took({ opening: 3, stage: 1 }); check(!p.shown, "the driver closed it")
                 p.homeGone = true; p.homeGone = false; p.took({ opening: 3, stage: 1 }); check(!p.shown, "still closed after IONIQ Tools")
@@ -333,7 +334,7 @@ Item {
     }
 }
 EOF2
-show "connecting pill" 20
+show "connecting pill" 23
 
 # ---- Control before the first answer of the backend: covered, and in the language of the last time ----
 mkdir -p "$TMP/rw_data/ioniqapp"; printf 'DETECTED_LANG=de\nLANG=pl\nLANG_MODE=auto\n' > "$TMP/rw_data/ioniqapp/settings.conf"

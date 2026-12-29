@@ -216,6 +216,13 @@ clear_ioniqapp_markers() {
           "$V/collect-ioniqapp" "$V/collect-ioniqapp.txt" "$V/collect-ioniqapp.done" \
           "$V/collect-ioniqapp-keep" "$V/diag-ioniqapp" "$V/diag-ioniqapp.txt" "$V/diag-ioniqapp.done" \
           "$V/IONIQAPP-LOGS-READY.txt" "$V/IONIQAPP-UNINSTALLED.txt"
+    # An uninstall that was prepared for both projects and never used: the car looks for it first
+    local m
+    for m in "$V"/*; do
+        case "$(basename "$m" | tr 'A-Z' 'a-z')" in
+            uninstall|uninstall.txt|uninstall-all|uninstall-all.txt) if [ -f "$m" ]; then rm -f "$m"; fi ;;
+        esac
+    done
 }
 
 clean_apple_double() {

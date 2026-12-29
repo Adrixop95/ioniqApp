@@ -98,6 +98,10 @@ Item {
         stage = d && d.stage ? d.stage : 0
     }
 
+    // Home is out of sight and the pill was closed. If the car no longer waits for CarPlay, the drop is over (CarPlay
+    // is back in front) and the next one counts. After a look into another app it still waits: stays closed.
+    function settled(d) { if (homeGone && closed && d && d.opening === 0) { phase = 0; closed = false } }
+
     onHomeGoneChanged: if (homeGone) { tapId = 0; if (!closed) phase = 0; noteDelay.stop(); linger.stop() }
     onShownChanged: if (shown) loadWords()
 
@@ -108,6 +112,10 @@ Item {
         // window expires while away from Home (e.g. back in CarPlay), arm recovery for future drops
         id: hold; interval: 15000
         onTriggered: if (page.homeGone) { page.phase = 0; page.closed = false }
+    }
+    Timer {
+        interval: 3000; repeat: true; running: page.homeGone && page.closed && page.bridgeInstalled
+        onTriggered: page.get("/api/carplay/opening", page.settled)
     }
     Timer {
         // The backend notes the tap and opens the projection as soon as it is ready

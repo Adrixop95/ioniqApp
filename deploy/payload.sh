@@ -725,7 +725,8 @@ if [ "$DO_DEPLOY" = "1" ]; then
         [ -f "$f" ] || continue
         bn=${f##*/}
         case "$bn" in .*) continue ;; esac
-        if ! cp -f "$f" "/rw_data/ioniqapp/ui/$bn"; then
+        if ! cp -f "$f" "/rw_data/ioniqapp/ui/$bn.new" || ! mv -f "/rw_data/ioniqapp/ui/$bn.new" "/rw_data/ioniqapp/ui/$bn"; then
+            rm -f "/rw_data/ioniqapp/ui/$bn.new" 2>/dev/null
             log "ERROR: failed to install ui/$bn"
             COPY_OK=0
         fi
@@ -916,7 +917,9 @@ if [ "$DO_DEPLOY" = "1" ]; then
     # Auto-arm collect-ioniqapp (non-empty 2B file) so next USB insert collects diagnostic logs in 1 step!
     printf '1\n' > "$usb_root/collect-ioniqapp" 2>/dev/null || true
 
-    if [ "$DO_REBOOT" = "1" ] && [ "${MARKER_RO:-0}" != "1" ]; then
+    if [ "$DO_REBOOT" = "1" ] && [ "$SVC_INSTALLED" != "1" ]; then
+        log "WARN: reboot skipped, IONIQ Tools would not start after it - starting it live instead"
+    elif [ "$DO_REBOOT" = "1" ] && [ "${MARKER_RO:-0}" != "1" ]; then
         log "installed /rw_data/ioniqapp -> rebooting as requested (collect-ioniqapp armed for next insert)"
         reboot_hu
         exit 0
@@ -932,8 +935,13 @@ if [ "$DO_DEPLOY" = "1" ]; then
     pkill -x AppHomeScreen 2>/dev/null || true
     pkill -x Statusbar 2>/dev/null || true
     wait "${_notice_pid:-}" 2>/dev/null || true
-    notify_popup "$_INST_TOOLS - Installed" "$_INST_APP & Terminal installed live! Unplug USB stick and swipe to last Home page."
-    log "DONE: IONIQ Tools installed & Home Screen reloaded (no reboot needed; collect-ioniqapp armed)"
+    if [ "$SVC_INSTALLED" = "1" ]; then
+        notify_popup "$_INST_TOOLS - Installed" "$_INST_APP & Terminal installed live! Unplug USB stick and swipe to last Home page."
+        log "DONE: IONIQ Tools installed & Home Screen reloaded (no reboot needed; collect-ioniqapp armed)"
+    else
+        notify_popup "$_INST_TOOLS - Not Complete" "$_INST_TOOLS runs now, but will not start with the car. Please install it again."
+        log "ERROR: IONIQ Tools runs now, but ioniqapp.service was not saved: it will not start with the car. Install it again."
+    fi
     cat /tmp/ioniqapp-boot.log >> "$LOG" 2>/dev/null || true
     "$BB" sync 2>/dev/null || sync 2>/dev/null || true
     chain_next

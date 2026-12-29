@@ -2,6 +2,15 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## Unreleased
+
+- CarPlay that breaks off a second time in one drive is opened again as well, also when the pill of the first break had closed by itself.
+- The CarPlay Home button is no longer lost when CarPlay opens late, for example behind the reversing camera.
+- `install.sh --collect` removes an unused `uninstall` / `uninstall-all` from the stick. The car looked for that first and removed both projects.
+- **Swap MEDIA** and **Directions source**: a switch that was set with addioCable's USB marker is shown, and off means off.
+- An interrupted update no longer leaves a half-copied page, and "Installed" is only shown when IONIQ Tools will also start with the car.
+- No request to restart the screen while the start of CarPlay is stopped, no "Waiting for the picture" after the bridge was stopped, and no "saved" for a language, brand, vehicle type or forgotten network that could not be saved.
+
 ## v2.9.0-beta1 (2026-12-29)
 
 - Redesigned the Control interface (`ui/IoniqControlApp.qml`, `ui/Theme.js`) around the native Gen5W_L USM 3-column layout with a seamless obsidian Night palette (`#0A0B0D` canvas, `#0D0E12` title bar), single-line bottom-glow navigation rail, flush `1 px` hairline rows, `40x40` rounded-square left checkboxes, a new `GENESIS` brushed-copper palette, and safer `Reboot` placement (moved manual `Reboot` to `Settings`, showing `Reboot (required)` in the header only when a restart is pending).

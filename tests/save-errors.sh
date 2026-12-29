@@ -135,6 +135,29 @@ done
 [ -f "$O/vs_apps" ] && [ ! -e "$O/vs_classic" ] && [ -f "$O/vs_listen" ] && [ -f "$O/no_aa_ev" ] && grep -q '^foo=1$' "$O/extra.conf" && grep -q '^ev=0$' "$O/extra.conf" || fail "what was saved, 2"
 [ -z "$(find "$O" "$B" -name '*.tmp.*')" ] || fail "temporary files left behind"
 
+# a network that could not be removed is still there after the next start
+wifi() { IQ_ACTION=wifi_forget IQ_SSID=home /bin/sh "$tmp/base/bin/ioniqapp-ctl.sh" < /dev/null 2>/dev/null; }
+printf 'home\tsecret\tWPA2\nwork\tx\tWPA2\n' > "$B/saved.keep"; S=$(sed -n 's/^SAVED_FILE="\$BASE\/\([^"]*\)".*/\1/p' "$CTL"); [ -n "$S" ] || fail "SAVED_FILE"
+mv "$B/saved.keep" "$B/$S"
+if [ "$(id -u)" != 0 ]; then
+    chmod 555 "$B"
+    case "$(wifi)" in *'"error":"save_failed"'*) ;; *) fail "forget, not writable: $(wifi)" ;; esac
+    # the page keeps the language, car and brand of the next start
+    for a in set_lang= set_brand=kia set_vehicle=other; do
+        r=$(IQ_LANG=en ctl "${a%%=*}" "${a#*=}")
+        case "$r" in *'"error":"save_failed"'*) ;; *) fail "$a, not writable: $r" ;; esac
+    done
+    chmod 755 "$B"; grep -q '^home' "$B/$S" || fail "the network is gone after all"
+fi
+case "$(wifi)" in *'"ok":true'*) ;; *) fail "forget: $(wifi)" ;; esac
+[ "$(cut -f 1 "$B/$S")" = work ] || fail "forget: $(cat "$B/$S")"
+
+# a start that was stopped after failed ones: a restart of the screen does not help, so the page must not ask for it
+: > "$O/iap2bt"; mkdir -p "$O/usb-wifi"; echo 1 > "$O/autostart"
+echo 4 > "$O/boot.trial"; rm -f "$tmp/run/"*.boot
+case "$(ctl status)" in *'"start_stopped":true'*'"reboot_pending":false'*) ;; *) fail "stopped start: $(ctl status | grep -o '"start_stopped":[a-z]*\|"reboot_pending":[a-z]*' | tr '\n' ' ')" ;; esac
+rm -f "$O/boot.trial"
+
 # a full disk: the file can be made, but not written
 awk '/^can_save\(\) \{/ {f=1} f {print} f && /^\}/ {exit}' "$CTL" > "$tmp/fn.sh"
 (. "$tmp/fn.sh"; BASE=$tmp/base; can_save) || fail "can_save on a normal storage"

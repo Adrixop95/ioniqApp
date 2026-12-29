@@ -754,7 +754,7 @@ do_start() {
             else
                 rm -f "$_ir/cpaac.dual_nav" 2>/dev/null || true
             fi
-            if [ -f "$BASE/tbt_onboard" ]; then
+            if [ -f "$BASE/tbt_onboard" ] || [ -f "${IONIQAPP_ADDIO_TBT_ONBOARD:-/rw_data/om/iap2/tbt_onboard}" ]; then
                 printf '1\n' > "$_ir/tbt_onboard.tmp" 2>/dev/null && \
                     chmod 644 "$_ir/tbt_onboard.tmp" 2>/dev/null && \
                     { chsmack -a '*' "$_ir/tbt_onboard.tmp" 2>/dev/null || true; } && \
