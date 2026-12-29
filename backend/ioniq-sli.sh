@@ -2182,9 +2182,12 @@ apply_lka() {
     return 0
 }
 
-# HUD Brightness CAN TX family (AppSetup 0x53afb5 / 0x546f84):
-#   2D/3DLow (IONIQ 5 NE_E, Kona OS_E/SX2): 0x0067 [00 03 00 00 7c ((raw<<3)|7) c0 00] -> 120ms -> [00..00]
-#   3DHigh/H3rd (IONIQ 6 CE_E, EV6 CV_E):   0x04AA [00 c0 00 00 3e (raw|0xe0) 03 00]    -> 120ms -> [00..00]
+# HUD Brightness CAN TX family (AppSetup 0x53afb5/0x53b7f0 and 0x546f84/0x544990):
+#   0x0067 and 0x04AA pack HUD Height, Brightness, and Rotation into one 8-byte frame where
+#   all-1s (0x1F/0xFF/0x03/0xC0) is the no-change sentinel and 0x00 commands level 1 (lowest).
+#   The +120ms release frame MUST preserve the no-change sentinels or HUD height resets to 0.
+#   2D/3DLow (IONIQ 5 NE_E, Kona OS_E/SX2): 0x0067 [00 03 00 00 7c ((raw<<3)|7) c0 00] -> 120ms -> [00 03 00 00 7c ff c0 00]
+#   3DHigh/H3rd (IONIQ 6 CE_E, EV6 CV_E):   0x04AA [00 c0 00 00 3e (raw|0xe0) 03 00]    -> 120ms -> [00 c0 00 00 3e ff 03 00]
 #   Inster (AX_E): no HUD equipped (skip CAN TX)
 detect_hud_can_family() {
     _ver=""
@@ -2255,7 +2258,7 @@ send_hud_can_level() {
             _rc1=$?
             pause_ms 120
             "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
-                ay 11 0 103 8 0 0 0 0 0 0 0 0 >/dev/null 2>&1
+                ay 11 0 103 8 0 3 0 0 124 255 192 0 >/dev/null 2>&1
             _rc2=$?
             ;;
         04aa)
@@ -2265,7 +2268,7 @@ send_hud_can_level() {
             _rc1=$?
             pause_ms 120
             "$BUSCTL_STAGE" call com.lge.car.micom /Can com.lge.car.micom.can SetCANMicomRecv \
-                ay 11 4 170 8 0 0 0 0 0 0 0 0 >/dev/null 2>&1
+                ay 11 4 170 8 0 192 0 0 62 255 3 0 >/dev/null 2>&1
             _rc2=$?
             ;;
         *)
@@ -2300,6 +2303,13 @@ apply_hud() {
     _tb_live=0
     sli_topbar_is_live && _tb_live=1
 
+    if [ "$_tb_live" = "1" ]; then
+        log_sli "applied HUD via native AppSetup QML bridge (mode=$_hm reason=$_reason prime=$_prime_rc)"
+        set_hud_last "$_reason"
+        echo "ok:oem_bridge"
+        return 0
+    fi
+
     if [ "$_hm" = "daynight" ]; then
         _target=""
         if [ -f "$GUI_THEME_NIGHT_FILE" ]; then
@@ -2317,7 +2327,7 @@ apply_hud() {
             fi
             if [ "$_fam" = "0067" ] || [ "$_fam" = "04aa" ]; then
                 _can_rc=$(send_hud_can_level "$_fam" "$_target")
-                log_sli "applied HUD CAN level=$_target (mode=$_hm reason=$_reason prime=$_prime_rc topbar_live=$_tb_live can($_fam)=$_can_rc)"
+                log_sli "applied HUD pre-reboot CAN fallback level=$_target (mode=$_hm reason=$_reason prime=$_prime_rc can($_fam)=$_can_rc)"
                 if [ "$_can_rc" = "0/0" ]; then
                     set_hud_last "$_reason"
                     echo "ok:can_${_fam}_${_target}"
@@ -2325,13 +2335,6 @@ apply_hud() {
                 fi
             fi
         fi
-    fi
-
-    if [ "$_tb_live" = "1" ]; then
-        log_sli "applied HUD via native AppSetup QML bridge (mode=$_hm reason=$_reason prime=$_prime_rc)"
-        set_hud_last "$_reason"
-        echo "ok:oem_bridge"
-        return 0
     fi
 
     log_sli "HUD pending reboot: AppSetup TopBar QML bridge not yet live (mode=$_hm reason=$_reason)"

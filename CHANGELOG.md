@@ -2,6 +2,12 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## v2.8.66 (2026-12-29)
+
+- Fixed HUD Auto-Brightness in Day / Night mode resetting HUD vertical position and rotation to the lowest level on startup on 3DHigh (EV6, IONIQ 6) and 2D/3DLow (IONIQ 5, Kona) vehicles by preserving the `AppSetup` no-change sentinels in the `+120 ms` CAN release frame (`0x04AA`: `00 c0 00 00 3e ff 03 00`, `0x0067`: `00 03 00 00 7c ff c0 00`) instead of transmitting all zeros (#119).
+- Delegated Day / Night HUD brightness updates to the native `AppSetup` TopBar bridge when live instead of sending redundant raw CAN frames on startup, keeping the corrected CAN path as the pre-reboot fallback (#119).
+- Expanded `tests/sli-faw.sh` to assert exact sentinel release bytes for `0x0067` and `0x04AA`, forbid all-zero HUD release frames, and cover both live-bridge and pre-reboot fallback paths.
+
 ## v2.8.65 (2026-12-28)
 
 - Fixed a battery preconditioning regression on Hyundai E-GMP models (IONIQ 5, IONIQ 6) introduced in `v2.8.56` where `is_inster()` in `ioniq-vehicle.sh` matched the shared Gen5W_L Bluetooth hardware code `SWN05LGH` in `VBTConfig.json` and transmitted Inster `0x558 + 0x227` frames instead of E-GMP `0x4ED + 0x0C7` frames (#118).

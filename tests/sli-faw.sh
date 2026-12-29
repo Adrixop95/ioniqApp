@@ -208,8 +208,9 @@ EOF
 sh "$SLI" hud_apply >/dev/null
 grep -q 'id: ioniqHudBridge' "$TB" || fail "hud_apply did not refresh legacy TopBar bind-mount"
 
-# 7b. Day/Night CAN fallback: IONIQ 5 (NE_E) -> 0x0067 level 5 (raw=4, b5=39)
+# 7b. Day/Night pre-reboot CAN fallback (TopBar NOT live): IONIQ 5 (NE_E) -> 0x0067 level 5 (raw=4, b5=39)
 sh "$SLI" hud_config daynight 0 18 5 >/dev/null
+rm -f "$IONIQAPP_RUNDIR/sli.topbar_live"
 export IONIQAPP_GUI_THEME_NIGHT_FILE="$TMP/GUI_THEME_NIGHT"
 export IONIQAPP_GUI_THEME_DAY_FILE="$TMP/GUI_THEME_DAY"
 : > "$IONIQAPP_GUI_THEME_NIGHT_FILE"
@@ -219,9 +220,10 @@ printf 'NE_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
 RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" hud_trigger)
 [ "$RES" = "ok:can_0067_5" ] || fail "IONIQ 5 HUD night expected ok:can_0067_5, got $RES"
 grep -q 'SetCANMicomRecv ay 11 0 103 8 0 3 0 0 124 39 192 0' "$BUS_LOG" || fail "missing 0x0067 active frame: $(cat "$BUS_LOG")"
-grep -q 'SetCANMicomRecv ay 11 0 103 8 0 0 0 0 0 0 0 0' "$BUS_LOG" || fail "missing 0x0067 release frame: $(cat "$BUS_LOG")"
+grep -q 'SetCANMicomRecv ay 11 0 103 8 0 3 0 0 124 255 192 0' "$BUS_LOG" || fail "missing 0x0067 sentinel release frame: $(cat "$BUS_LOG")"
+! grep -q 'SetCANMicomRecv ay 11 0 103 8 0 0 0 0 0 0 0 0' "$BUS_LOG" || fail "0x0067 must never emit all-zero release frame (#119): $(cat "$BUS_LOG")"
 
-# 7c. Day/Night CAN fallback: IONIQ 6 (CE_E) -> 0x04AA level 18 (raw=17, b5=241)
+# 7c. Day/Night pre-reboot CAN fallback (TopBar NOT live): IONIQ 6 / EV6 (CE_E / CV_E) -> 0x04AA level 18 (raw=17, b5=241)
 rm -f "$IONIQAPP_GUI_THEME_NIGHT_FILE"
 : > "$IONIQAPP_GUI_THEME_DAY_FILE"
 : > "$BUS_LOG"
@@ -229,7 +231,18 @@ printf 'CE_E.EUR.S5W_L.001.001.260820\n' > "$IONIQAPP_ETC_VER"
 RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" hud_trigger)
 [ "$RES" = "ok:can_04aa_18" ] || fail "IONIQ 6 HUD day expected ok:can_04aa_18, got $RES"
 grep -q 'SetCANMicomRecv ay 11 4 170 8 0 192 0 0 62 241 3 0' "$BUS_LOG" || fail "missing 0x04AA active frame: $(cat "$BUS_LOG")"
-grep -q 'SetCANMicomRecv ay 11 4 170 8 0 0 0 0 0 0 0 0' "$BUS_LOG" || fail "missing 0x04AA release frame: $(cat "$BUS_LOG")"
+grep -q 'SetCANMicomRecv ay 11 4 170 8 0 192 0 0 62 255 3 0' "$BUS_LOG" || fail "missing 0x04AA sentinel release frame: $(cat "$BUS_LOG")"
+! grep -q 'SetCANMicomRecv ay 11 4 170 8 0 0 0 0 0 0 0 0' "$BUS_LOG" || fail "0x04AA must never emit all-zero release frame (#119): $(cat "$BUS_LOG")"
+
+# 7c2. When TopBar bridge IS live, daynight delegates to native AppSetup QML bridge (zero raw CAN TX)
+printf '1\n' > "$IONIQAPP_RUNDIR/sli.topbar_live"
+grep -qxF "$TB" "$IONIQAPP_MOUNTS_FILE" 2>/dev/null || echo "$TB" >> "$IONIQAPP_MOUNTS_FILE"
+: > "$BUS_LOG"
+RES=$(IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" hud_trigger)
+[ "$RES" = "ok:oem_bridge" ] || fail "HUD trigger with live TopBar expected ok:oem_bridge, got $RES"
+grep -q 'SetUSMInitialRequest' "$BUS_LOG" || fail "live TopBar HUD trigger did not prime USM sync"
+! grep -q 'SetCANMicomRecv' "$BUS_LOG" || fail "live TopBar HUD trigger must not duplicate raw CAN TX: $(cat "$BUS_LOG")"
+rm -f "$IONIQAPP_RUNDIR/sli.topbar_live"
 
 # 7d. Inster (AX_E) has no HUD -> skipped with zero SetCANMicomRecv
 : > "$BUS_LOG"
