@@ -280,7 +280,7 @@ if [ "$MODE" = "collect" ]; then
     echo "In your car (parked, car ON — does NOT reboot or change settings):"
     echo "  1. Safely eject this USB stick from your computer."
     echo "  2. Plug the USB stick into the car's front USB data port."
-    echo "  3. Wait ~10-15 seconds until 'IONIQ Tools - Logs Ready' pops up on the screen."
+    echo "  3. Wait about a minute until 'IONIQ Tools - Logs Ready' pops up on the screen."
     echo "  4. Unplug the USB stick and drag 'ioniqApp-bugreport.txt' into your GitHub Issue:"
     echo "       https://github.com/LocalPaperAI/ioniqApp/issues/new/choose"
     echo ""

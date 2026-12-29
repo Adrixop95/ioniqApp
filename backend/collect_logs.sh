@@ -121,6 +121,18 @@ redact_stream() {
         sub(/[[:space:]]+$/, "", s)
         return s
     }
+    # BusyBox awk compiles a pattern that is built from strings again for every line, and that was nearly all the time a
+    # report took. A pattern between slashes is compiled once. So each line marked "gate" asks with such a pattern
+    # whether the slow ones can match at all. A new rule below needs its word here: tests/redact-gate.sh compares.
+    function plain(s) {
+        if (s ~ /[Pp][Aa][Ss][Ss]|[Pp][Ss][Kk]|vendor_elements|_ie[[:space:]]|ssh-|[Ss][Ss][Ii][Dd]|chars |uuid|identifier|Serial|ATD|\+C|len=|len:|ch=|hexdump|bplist|MMUS|wifi_connect/) return 0
+        if (s ~ /[Rr]oad|[Ss]treet|toward|[Dd]est|[Mm]aneuver|[Dd]esc|instruction|Some\(/) return 0
+        if (s ~ /[0-9A-Fa-f][0-9A-Fa-f][-:_ ][0-9A-Fa-f][0-9A-Fa-f][-:_ ][0-9A-Fa-f][0-9A-Fa-f][-:_ ][0-9A-Fa-f][0-9A-Fa-f][-:_ ][0-9A-Fa-f][0-9A-Fa-f][-:_ ][0-9A-Fa-f][0-9A-Fa-f]/) return 0
+        if (s ~ /[Mm][Aa][Cc]|evice|ID: |[Bb][Dd]_?[Aa][Dd]|:[Ff][Ee][0-9A-Fa-f][0-9A-Fa-f]:|000080FE/) return 0
+        if (s ~ /[0-9][[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,/) return 0
+        if (s ~ /[A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]/) return 0
+        return 1
+    }
     function mask_sep_macs(str, re, sep,    out, m, pre, post, ok) {
         out = ""
         while (match(str, re)) {
@@ -141,6 +153,7 @@ redact_stream() {
         return out str
     }
     function mask_dec_macs(str,    out, m, inner, nb, b, j, ok, ctx) {
+        if (str !~ /[0-9][[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,/) return str	# gate
         out = ""
         while (match(str, dec_arr_re)) {
             m = substr(str, RSTART, RLENGTH)
@@ -183,6 +196,7 @@ redact_stream() {
         return head substr(h, 1, 30) "<HEX-REDACTED>"
     }
     function mask_hex12_macs(str,    out, m, h, low) {
+        if (str !~ /[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]/) return str	# gate
         out = ""
         while (match(str, "(bt_mac=0x|bt_mac=|mac=0x|mac=|bssid=0x|bssid=|device_id=0x|device_id=|Device ID is 0x|ID: |[Bb][Dd]_?[Aa][Dd][Dd][Rr]([Ee][Ss][Ss])?[[:space:]]*[:=]?[[:space:]]*(0x)?)" hex12_re)) {
             m = substr(str, RSTART, RLENGTH)
@@ -225,11 +239,20 @@ redact_stream() {
         }
         return out str
     }
-    function mask_macs(str) {
-        str = mask_eui64(str)
+    function mask_joined_macs(str) {
+        if (str !~ /[0-9A-Fa-f][0-9A-Fa-f][-:_][0-9A-Fa-f][0-9A-Fa-f][-:_][0-9A-Fa-f][0-9A-Fa-f][-:_][0-9A-Fa-f][0-9A-Fa-f][-:_][0-9A-Fa-f][0-9A-Fa-f][-:_][0-9A-Fa-f][0-9A-Fa-f]/) return str    # gate
         str = mask_sep_macs(str, mac_re, ":")
         str = mask_sep_macs(str, mac_us_re, "_")
-        str = mask_sep_macs(str, mac_hy_re, "-")
+        return mask_sep_macs(str, mac_hy_re, "-")
+    }
+    function mask_vin(str) {
+        if (str !~ /[A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]/) return str    # gate
+        gsub(vin_re, "<VIN-REDACTED>", str)
+        return str
+    }
+    function mask_macs(str) {
+        str = mask_eui64(str)
+        str = mask_joined_macs(str)
         if (str ~ /(P2P|Beacon|Probe|Action|EAPOL)/ && str ~ /hexdump\(len=[0-9]+\):/) {
             sub(/hexdump\(len=[0-9]+\):.*$/, "hexdump: <FRAME-HEX-REDACTED>", str)
         }
@@ -271,6 +294,7 @@ redact_stream() {
         return out str
     }
     function mask_nav(str,    val_re, road_k, dest_k, desc_k) {
+        if (str !~ /[Rr]oad|[Ss]treet|toward|[Dd]est|[Mm]aneuver|[Dd]esc|instruction|Some\(|MMUS/) return str	# gate
         gsub("after Some\\(" qstr "\\)", "after Some(\"<ROAD-REDACTED>\")", str)
         gsub("road Some\\(" qstr "\\)", "road Some(\"<ROAD-REDACTED>\")", str)
         gsub("destination Some\\(" qstr "\\)", "destination Some(\"<DEST-REDACTED>\")", str)
@@ -332,6 +356,8 @@ redact_stream() {
             print line
             next
         }
+        for (i = 1; i <= n_ssid; i++) line = replace_literal(line, ssid[i], "<SSID-REDACTED>")
+        if (plain(line)) { print line; next }	# gate
         gsub(/wpa_passphrase[[:space:]]*=[[:space:]]*"[^"]*"/, "wpa_passphrase=\"<PSK-REDACTED>\"", line)
         gsub(/wpa_passphrase[[:space:]]*=[[:space:]]*[^[:space:];,"]+/, "wpa_passphrase=<PSK-REDACTED>", line)
         gsub(/passphrase[[:space:]]*=[[:space:]]*"[^"]*"/, "passphrase=\"<PSK-REDACTED>\"", line)
@@ -345,7 +371,6 @@ redact_stream() {
         gsub(/IQ_PSK=[^[:space:]]+/, "IQ_PSK=<PSK-REDACTED>", line)
         gsub(/ssh-(rsa|ed25519|dss|ecdsa)[[:space:]]+[A-Za-z0-9+\/=]+/, "ssh-key <SSH-KEY-REDACTED>", line)
         gsub(/ chars \047.*\.\.\.\047 from /, " chars from ", line)
-        for (i = 1; i <= n_ssid; i++) line = replace_literal(line, ssid[i], "<SSID-REDACTED>")
         if (line ~ /wifi_connect: /) {
             gsub("ssid=\\[[^]]*\\]", "ssid=[<SSID-REDACTED>]", line)
             gsub(" for \\[[^]]*\\]", " for [<SSID-REDACTED>]", line)
@@ -358,7 +383,7 @@ redact_stream() {
         line = mask_hex_dump(line)
         line = mask_macs(line)
         line = mask_nav(line)
-        gsub(vin_re, "<VIN-REDACTED>", line)
+        line = mask_vin(line)
         gsub(/ATD[0-9+*#]+/, "ATD<PHONE-REDACTED>", line)
         gsub(/\+CLIP:[[:space:]]*"[^"]*"/, "+CLIP: \"<PHONE-REDACTED>\"", line)
         # the other answers of the phone with a number: call list, second call, own number (it may come after a name)
@@ -505,13 +530,15 @@ phone_signal() {
     return 0
 }
 
-redact_file() {
+redact_file() {    # <source> <result> [max bytes] [name of the source for the index]
     _src=$1; _dst=$2; _max=${3:-0}
     [ -f "$_src" ] || return 0
     if [ "$_max" -gt 0 ] 2>/dev/null && [ "$(wc -c < "$_src")" -gt "$_max" ]; then
+        printf '%s\tend\t%s\n' "${_dst##*/}" "${4:-$_src}" >> "$STAGE/index.tmp"
         # Drop the first line: tail can cut off the label the filter needs.
         tail -c "$_max" "$_src" 2>/dev/null | sed 1d | redact_stream > "$_dst"
     else
+        printf '%s\tall\t%s\n' "${_dst##*/}" "${4:-$_src}" >> "$STAGE/index.tmp"
         redact_stream < "$_src" > "$_dst"
     fi
 }
@@ -844,7 +871,7 @@ if [ -d "$RW_IQ/logs" ]; then
     _newest_can=$(ls -t "$RW_IQ/logs/can"/*.txt 2>/dev/null | grep -v -e '-can1\.txt$' -e '/radio-[^/]*$' | head -n 1 || true)
     [ -n "$_newest_can" ] || _newest_can=$(ls -t "$RW_IQ/logs/can"/*.txt 2>/dev/null | head -n 1 || true)
     if [ -n "$_newest_can" ] && [ -f "$_newest_can" ]; then
-        redact_bg "$_newest_can" "$STAGE/logs/latest-can-capture-tail.txt" 65536
+        redact_bg "$_newest_can" "$STAGE/logs/latest-can-capture-tail.log" 65536
     fi
     # A radio recording of the last days as a whole, with the CAN capture of that time and what the radio app offers:
     # a driver who puts the stick in instead of exporting brings it along too
@@ -852,24 +879,34 @@ if [ -d "$RW_IQ/logs" ]; then
     _now=$(date +%s 2>/dev/null || echo 0); _age=0
     [ -z "$_radio" ] || _age=$((_now - $(date -r "$_radio" +%s 2>/dev/null || echo "$_now")))
     if [ -n "$_radio" ] && [ "$_age" -lt 259200 ]; then
-        redact_bg "$_radio" "$STAGE/logs/radio-recording.txt" 8400000
-        [ -n "$_newest_can" ] && redact_bg "$_newest_can" "$STAGE/logs/radio-can.txt" 12000000
+        redact_bg "$_radio" "$STAGE/logs/radio-recording.log" 8400000
+        [ -n "$_newest_can" ] && redact_bg "$_newest_can" "$STAGE/logs/radio-can.log" 12000000
     else
         _radio=""
     fi
     # Include a recent (< 3 days) full CAN Logger capture + its matching can1 file in the archive
-    # when not already packaged as radio-can.txt, so users only need to attach ioniqApp-logs.tar.gz.
+    # when not already packaged as radio-can.log, so users only need to attach ioniqApp-logs.tar.gz.
     if [ -z "$_radio" ] && [ -n "$_newest_can" ] && [ -f "$_newest_can" ]; then
         _can_age=$((_now - $(date -r "$_newest_can" +%s 2>/dev/null || echo "$_now")))
         if [ "$_can_age" -lt 259200 ]; then
-            redact_bg "$_newest_can" "$STAGE/logs/latest-can-capture.txt" 12000000
+            redact_bg "$_newest_can" "$STAGE/logs/latest-can-capture.log" 12000000
             _newest_can1="${_newest_can%.txt}-can1.txt"
-            [ -f "$_newest_can1" ] && redact_bg "$_newest_can1" "$STAGE/logs/latest-can-capture-can1.txt" 12000000
+            [ -f "$_newest_can1" ] && redact_bg "$_newest_can1" "$STAGE/logs/latest-can-capture-can1.log" 12000000
         fi
     fi
     if [ -n "$_radio" ] || [ -e "$RW_OM/iap2/vs_radio" ]; then
-        sh "${0%/*}/ioniq-radiolog.sh" describe > "$STAGE/radio-describe.tmp" 2>/dev/null || true
-        redact_bg "$STAGE/radio-describe.tmp" "$STAGE/logs/radio-interfaces.txt" 1000000
+        # Asking the radio takes about a minute and the answer only changes with an update: ask once and keep it
+        _rd="$RW_IQ/logs/can/radio-interfaces.cache"
+        _rk="# $_ver, $(head -n 1 "$ETC_DIR/version.txt" 2>/dev/null | tr -d '\r\n'), $([ -e "$RW_OM/iap2/vs_radio" ] && echo radio app), ${_radio##*/}"
+        if [ "$(head -n 1 "$_rd" 2>/dev/null)" != "$_rk" ]; then
+            { echo "$_rk"; sh "${0%/*}/ioniq-radiolog.sh" describe 2>/dev/null; } > "$STAGE/radio-describe.tmp" || true
+            # an empty answer (radio not up yet) is not kept
+            if [ "$(wc -l < "$STAGE/radio-describe.tmp")" -gt 1 ]; then
+                cp "$STAGE/radio-describe.tmp" "$_rd.new" 2>/dev/null && mv -f "$_rd.new" "$_rd" 2>/dev/null || rm -f "$_rd.new" 2>/dev/null
+            fi
+            _rd="$STAGE/radio-describe.tmp"
+        fi
+        redact_bg "$_rd" "$STAGE/logs/radio-interfaces.log" 1000000 "ioniq-radiolog.sh describe"
     fi
 fi
 
@@ -902,10 +939,10 @@ if [ -n "$_dlt_files" ]; then
         } > "$_dlt_raw"
         grep -aE 'IONIQAPP|auto-confirm|Confirm_Profile|NotifyConfirmStatus|AppHomeScreen|AppStandbyClock|Statusbar|NotificationManager|AppDMClient|TmsRemoteApp| PRJA | AMGR | AUDI | AUDM | UISH |Qml|qml|dropbear|wlan0|wpa_supplicant|SigNum|segfault|backtrace' \
             "$_dlt_raw" | tail -n 400 > "$STAGE/dlt-ioniqapp-hmi.tmp" || true
-        redact_bg "$STAGE/dlt-ioniqapp-hmi.tmp" "$STAGE/logs/dlt-ioniqapp-hmi.txt"
+        redact_bg "$STAGE/dlt-ioniqapp-hmi.tmp" "$STAGE/logs/dlt-ioniqapp-hmi.log"
         grep -aiE 'NavigationTxMessage|BatteryCondition|WinterMode|setBatteryCondition|Precond|WRITE Data|0x04ed|0x00c7|0x0227|04 ed 08|00 c7 08|02 27 08' \
             "$_dlt_raw" | tail -n 250 > "$STAGE/dlt-can-precond.tmp" || true
-        redact_bg "$STAGE/dlt-can-precond.tmp" "$STAGE/logs/dlt-can-precond.txt"
+        redact_bg "$STAGE/dlt-can-precond.tmp" "$STAGE/logs/dlt-can-precond.log"
         rm -f "$_dlt_raw" 2>/dev/null || true
     elif command -v strings >/dev/null 2>&1; then
         _dlt_raw="$STAGE/dlt-strings.tmp"
@@ -917,10 +954,10 @@ if [ -n "$_dlt_files" ]; then
         } > "$_dlt_raw"
         grep -E 'IONIQAPP|auto-confirm|Confirm_Profile|NotifyConfirmStatus|AppHomeScreen|AppStandbyClock|Statusbar|AppDMClient|TmsRemoteApp|Qml|segfault' \
             "$_dlt_raw" | tail -n 300 > "$STAGE/dlt-ioniqapp-hmi.tmp" || true
-        redact_bg "$STAGE/dlt-ioniqapp-hmi.tmp" "$STAGE/logs/dlt-ioniqapp-hmi.txt"
+        redact_bg "$STAGE/dlt-ioniqapp-hmi.tmp" "$STAGE/logs/dlt-ioniqapp-hmi.log"
         grep -iE 'NavigationTxMessage|BatteryCondition|WinterMode|setBatteryCondition|Precond|WRITE Data|04 ed 08|00 c7 08|02 27 08' \
             "$_dlt_raw" | tail -n 200 > "$STAGE/dlt-can-precond.tmp" || true
-        redact_bg "$STAGE/dlt-can-precond.tmp" "$STAGE/logs/dlt-can-precond.txt"
+        redact_bg "$STAGE/dlt-can-precond.tmp" "$STAGE/logs/dlt-can-precond.log"
         rm -f "$_dlt_raw" 2>/dev/null || true
     fi
 fi
@@ -938,10 +975,32 @@ fi
     fi
     echo "== dmesg (last 300 lines) =="
     dmesg 2>/dev/null | tail -n 300 || echo "dmesg unavailable"
-} | redact_stream > "$STAGE/logs/kernel-and-crashes.txt"
+} | redact_stream > "$STAGE/logs/kernel-and-crashes.log"
 
 redact_wait
 rm -f "$STAGE"/dlt-*.tmp "$STAGE/radio-describe.tmp" 2>/dev/null || true
+
+# ---- Index: what each file of the archive is --------------------------------------------------
+{
+    echo "IONIQ Tools logs"
+    echo "Version:  $_ver"
+    echo "Firmware: $(head -n 1 "$ETC_DIR/version.txt" 2>/dev/null | tr -d '\r\n')"
+    echo "Taken:    $(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null), $(cut -d' ' -f1 /proc/uptime 2>/dev/null) s after power-on"
+    echo ""
+    echo "Times in the logs: [HH:MM:SS up N] = clock of the car and seconds since power-on. iap2bt.log counts from the start"
+    echo "of iap2bt, cpaac*.log from power-on. The clock can be wrong until the car has the time; the seconds are not."
+    echo "Private data is masked. \"end\" = only the last part of a long file is here."
+    echo ""
+    printf '%-40s %9s  %-5s %s\n' FILE BYTES PART SOURCE
+    for _if in "$STAGE"/logs/*; do
+        [ -f "$_if" ] || continue
+        _in=${_if##*/}
+        _is=$(IX="$_in" awk -F '\t' '$1 == ENVIRON["IX"] { s = $2 "\t" $3 } END { print s }' "$STAGE/index.tmp" 2>/dev/null)
+        [ -n "$_is" ] || _is="-	made for this report"
+        printf '%-40s %9s  %-5s %s\n' "$_in" "$(wc -c < "$_if" | tr -d ' ')" "${_is%%	*}" "${_is#*	}"
+    done
+} | redact_stream > "$STAGE/00-index.txt"
+rm -f "$STAGE/index.tmp"
 
 # ---- 5. Assemble single-file ioniqApp-bugreport.txt (capped < 512 KB for GitHub Issues) ----
 if [ ! -s "$STAGE/01-summary.txt" ]; then
@@ -975,7 +1034,7 @@ EOF
     append_section "IONIQAPP-INSTALL.log" "$STAGE/logs/IONIQAPP-INSTALL.log" 24576
     append_section "ioniqapp-boot.log" "$STAGE/logs/ioniqapp-boot.log" 32768
     append_section "ioniqapp.log (tail)" "$STAGE/logs/ioniqapp.log" 65536
-    for _af in ota-block.log precond.log remote-climate.log starkey.log sli.log autoheat.log autoproj.log carplay-taps.log bootlogo.log avatar.log fast-boot.log popup.log can-log.log latest-can-capture-tail.txt usb-run.log; do
+    for _af in ota-block.log precond.log remote-climate.log starkey.log sli.log autoheat.log autoproj.log carplay-taps.log bootlogo.log avatar.log fast-boot.log popup.log can-log.log latest-can-capture-tail.log usb-run.log; do
         append_section "$_af" "$STAGE/logs/$_af" 20480
     done
     append_section "iap2-bridge-boot.log (coexisting CarPlay)" "$STAGE/logs/iap2-bridge-boot.log" 24576
@@ -983,9 +1042,9 @@ EOF
     append_section "cpaac-run.log (coexisting AppProjection shim)" "$STAGE/logs/cpaac-run.log" 24576
     append_section "cpaac-ultra.log (coexisting CarPlay Ultra keepalive)" "$STAGE/logs/cpaac-ultra.log" 16384
     append_section "iap2vs.log (coexisting CarPlay Ultra)" "$STAGE/logs/iap2vs.log" 24576
-    append_section "dlt-ioniqapp-hmi.txt" "$STAGE/logs/dlt-ioniqapp-hmi.txt" 49152
-    append_section "dlt-can-precond.txt" "$STAGE/logs/dlt-can-precond.txt" 24576
-    append_section "kernel-and-crashes.txt" "$STAGE/logs/kernel-and-crashes.txt" 40960
+    append_section "dlt-ioniqapp-hmi.log" "$STAGE/logs/dlt-ioniqapp-hmi.log" 49152
+    append_section "dlt-can-precond.log" "$STAGE/logs/dlt-can-precond.log" 24576
+    append_section "kernel-and-crashes.log" "$STAGE/logs/kernel-and-crashes.log" 40960
 } > "$REPORT_TMP"
 
 # ---- 6. Build ioniqApp-logs.tar.gz & fsync large files to USB NAND before READY ------------

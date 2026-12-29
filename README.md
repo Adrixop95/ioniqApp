@@ -304,10 +304,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local build setup, target constraints
 
 ## Troubleshooting & Reporting an Issue
 
-Need help or testing a new Hyundai/Kia/Genesis `eco3.0` software version? Grab a **privacy-redacted `ioniqApp-bugreport.txt`** in **~10 seconds (no reboot)**:
+Need help or testing a new Hyundai/Kia/Genesis `eco3.0` software version? Grab a **privacy-redacted `ioniqApp-bugreport.txt`** in **about a minute (no reboot)**:
 
 1. **From the screen:** Plug in a USB stick and tap **IONIQ Control → Tools & Logs → Export All to USB**, **or**
-2. **Via USB stick:** Unzip **`IONIQ-Tools-USB-Collect-Logs.zip`** from [**Releases**](https://github.com/LocalPaperAI/ioniqApp/releases/latest) *(or create an empty **`collect-ioniqapp.txt`** file on your existing stick)* and plug it into the car for ~10 seconds until **"IONIQ Tools - Logs Ready"** pops up.
+2. **Via USB stick:** Unzip **`IONIQ-Tools-USB-Collect-Logs.zip`** from [**Releases**](https://github.com/LocalPaperAI/ioniqApp/releases/latest) *(or create an empty **`collect-ioniqapp.txt`** file on your existing stick)* and plug it into the car and wait until **"IONIQ Tools - Logs Ready"** pops up.
 3. Open a [**New GitHub Issue**](https://github.com/LocalPaperAI/ioniqApp/issues/new/choose) and drag **`ioniqApp-bugreport.txt`** straight from your USB stick into the form!
 
 *(Saved Wi-Fi passwords, CarPlay PSKs, SSH keys, VINs, phone numbers, and middle MAC bytes are automatically scrubbed on the car before writing to USB. Full details: [**docs/REPORTING-ISSUES.md**](docs/REPORTING-ISSUES.md).)*

@@ -15,6 +15,9 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 - No request to restart the screen while CarPlay startup is stopped, no "Waiting for the picture" after stopping the bridge, and no false "saved" banner when a language, brand, vehicle type, or forgotten network failed to persist (#134).
 - **Tools & Logs → Logs & Export** has **Delete all**: removes every stored log and CAN recording of IONIQ Tools and addioCable, so the next report only has new ones. Drives, settings and the car's own logs stay.
 - **Wi-Fi scan** finds networks again after the CarPlay hotspot has run: `addioCable` sets `scansuppress 1` on the built-in Broadcom radio, which kept it after the hotspot stopped.
+- Collecting and exporting logs is much faster: the privacy filter no longer runs its slow rules on lines that cannot need them (28 s to 0.3 s for one file, same result), and the radio is asked for its interfaces once per version instead of every time.
+- **Export All to USB** writes CAN captures to one folder, `ioniq-can`, and skips those that are on the stick already.
+- `ioniqApp-logs.tar.gz` has `00-index.txt`: what each file is, where it comes from and whether it is whole. All logs in it end in `.log`.
 
 ## v2.9.0-beta1 (2026-12-29)
 
