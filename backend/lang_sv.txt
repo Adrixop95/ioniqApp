@@ -313,6 +313,7 @@ cp_theme_light=Dag-/nattläge inställt på Ljust (gäller direkt).
 cp_theme_invalid=Ogiltigt dag-/nattläge.
 cp_hotspot_auto=Bilens wifi: automatiskt. Starta om skärmen för att använda det.
 cp_hotspot_20=Bilens wifi: 5 GHz, smal kanal. Starta om skärmen för att använda det.
+cp_hotspot_40=Bilens wifi: 5 GHz, 40 MHz-kanal. Starta om skärmen för att använda det.
 cp_hotspot_24=Bilens wifi: 2,4 GHz. Starta om skärmen för att använda det.
 cp_hotspot_invalid=Ogiltig inställning för bilens wifi.
 hud_off=Automatisk HUD-ljusstyrka avstängd (manuell fordonsinställning).

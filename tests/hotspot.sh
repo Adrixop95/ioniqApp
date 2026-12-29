@@ -1,5 +1,5 @@
 #!/bin/sh
-# tests/hotspot.sh - the car's hotspot (addioCable#34): automatic, 5 GHz with 20 MHz, or 2.4 GHz. The files are those of
+# tests/hotspot.sh - the car's hotspot (addioCable#34): automatic, 5 GHz with 20 or 40 MHz, or 2.4 GHz. The files are those of
 # the USB markers of addioCable, so what a marker has set is shown too.
 set -eu
 cd "$(dirname "$0")/.."
@@ -42,6 +42,13 @@ status auto false   # as it was when the hotspot started
 : > "$O/vht80"; set_to 20; [ "$(files)" = 'no_vht ' ] || fail "80 to 20: $(files)"
 : > "$O/ht40"; set_to auto; [ -z "$(files)" ] || fail "40 to auto: $(files)"
 
+# 40 MHz: the files that win over ht40 must go, and it must go for the others
+saved 5745; set_to 20; set_to 40; [ "$(files)" = 'ht40 boot-ap.conf ' ] || fail "20 to 40: $(files)"; status 40 true
+: > "$O/vht80"; set_to 40; [ "$(files)" = 'ht40 boot-ap.conf ' ] || fail "80 to 40: $(files)"
+set_to 24; status 24 true; saved 2437; set_to 40; [ "$(files)" = 'ht40 ' ] || fail "24 to 40: $(files)"
+set_to 20; [ "$(files)" = 'no_vht ' ] || fail "40 to 20: $(files)"
+set_to 40; set_to auto; [ -z "$(files)" ] || fail "40 to auto, set here: $(files)"
+
 # the answer says when a restart is needed, and that the way back needs none
 rm -f "$tmp/run/hotspot.boot"
 case "$(ctl carplay_hotspot 24)" in *'"reboot":true'*) ;; *) fail "24: no word about the restart" ;; esac
@@ -51,7 +58,7 @@ case "$(ctl carplay_hotspot auto)" in *'"reboot":true'*) fail "back to auto: ask
 set_to 24; rm "$tmp/run/hotspot.boot"; status 24 false; set_to 24; status 24 false; set_to auto; status auto true
 
 if [ "$(id -u)" != 0 ]; then
-    for m in auto:20 20:auto 20:24 24:auto; do
+    for m in auto:20 20:auto 20:24 24:auto auto:40 20:40 24:40 40:20 40:auto; do
         set_to "${m%:*}"; b=$(files); chmod 555 "$O"
         case "$(ctl carplay_hotspot "${m#*:}")" in *'"error":"save_failed","message":"N'*) ;; *) fail "$m, not saved, but ok" ;; esac
         [ "$(files)" = "$b" ] || fail "$m: changed"

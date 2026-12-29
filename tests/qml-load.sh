@@ -513,7 +513,9 @@ Item {
             a.cpHotspotMode = "20"
             check(chosen("5 GHz, narrow") && !chosen("Automatic"), "narrow")
             a.cpHotspotMode = "40"
-            check(find(a, "5 GHz, 40 MHz - set with a USB marker") && chosen("Automatic") === false && chosen("2.4 GHz") === false, "set with a marker")
+            check(find(a, "5 GHz, 40 MHz channel - only as a test") && chosen("5 GHz, 40 MHz") && !chosen("Automatic"), "40 MHz")
+            a.cpHotspotMode = "80"
+            check(find(a, "5 GHz, 80 MHz - set with a USB marker") && chosen("5 GHz, 40 MHz") === false && chosen("Automatic") === false && chosen("2.4 GHz") === false, "set with a marker")
             a.cpInstalled = false
             check(!find(a, "Car Hotspot Wi-Fi"), "without addioCable: not shown")
             Qt.quit()
@@ -521,7 +523,7 @@ Item {
     }
 }
 EOF2
-show "Control, hotspot" 5
+show "Control, hotspot" 6
 
 # ---- IONIQ Control: the display scale of CarPlay and of Ultra, also set by hand ----
 sed "s|127\.0\.0\.1:8787|127.0.0.1:1|g" "$UI/IoniqControlApp.qml" > "$TMP/app/IoniqControlApp.qml"
