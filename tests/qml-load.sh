@@ -859,7 +859,7 @@ Item {
         return false
     }
     function warm(t) { a.adjustAhThreshold("drv_t1", t) }
-    function idle() { return !a.busy && !a.ahThreshSaving && !a.rcDurSaving && !a.statusInFlight }
+    function idle() { return !a.busy && !a.ahThreshSaving && !a.rcDurSaving && !a.hudStepSaving && !a.statusInFlight }
     function failed(what, text) {
         return { plan: what, go: function() { warm(15); tap(a, "All Doors") }, end: idle, posts: "t15", name: what + ": no preset", see: function() {
             return a.toastIsError && a.toastText.indexOf(text) >= 0 && a.ahThreshDirty && a.ahDrvT1 === 15 && a.ahDrv === "off" } }

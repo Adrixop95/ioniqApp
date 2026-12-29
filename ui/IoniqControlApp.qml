@@ -132,6 +132,7 @@ Rectangle {
         ddOpen = false;
         if (ahThreshDirty) flushAhThresholds(null);
         if (rcDurDirty) flushRcDuration(null);
+        if (hudStepDirty) flushHudStep(null);
     }
     onClimateSubTabChanged: {
         helpTopic = "";
@@ -226,6 +227,11 @@ Rectangle {
     property int hudOffset: 0
     property int hudDay: 16
     property int hudNight: 6
+    property bool hudStepDirty: false
+    property bool hudStepSaving: false
+    property bool hudStepKnown: false
+    property bool hudStepFailed: false
+    property int hudStepEditGen: 0
     property string hudLastEvent: "none"
     property bool ahEnabled: false
     property bool ahWatcher: false
@@ -767,9 +773,12 @@ Rectangle {
             }
             if (d.hud) {
                 hudMode = d.hud.mode || "off";
-                if (typeof d.hud.offset === "number") hudOffset = d.hud.offset;
-                if (typeof d.hud.day === "number") hudDay = d.hud.day;
-                if (typeof d.hud.night === "number") hudNight = d.hud.night;
+                if (typeof d.hud.offset === "number" || typeof d.hud.day === "number") hudStepKnown = true;
+                if (!hudStepDirty && !hudStepSaving) {
+                    if (typeof d.hud.offset === "number") hudOffset = d.hud.offset;
+                    if (typeof d.hud.day === "number") hudDay = d.hud.day;
+                    if (typeof d.hud.night === "number") hudNight = d.hud.night;
+                }
                 hudLastEvent = d.hud.last_event || "none";
             }
             if (d.autoheat) {
@@ -1590,6 +1599,31 @@ Rectangle {
 
     function rcDurValues() { return "min_min=" + rcMinMin + ",max_min=" + rcMaxMin; }
 
+    function adjustHudStep(which, delta) {
+        if (!mayEdit("hudStep")) return;
+        if (which === "offset") {
+            var no = hudOffset + delta;
+            if (no < -5 || no > 5) return;
+            hudOffset = no;
+        } else if (which === "day") {
+            var nd = hudDay + delta;
+            if (nd < 1 || nd > 20) return;
+            hudDay = nd;
+        } else if (which === "night") {
+            var nn = hudNight + delta;
+            if (nn < 1 || nn > 20) return;
+            hudNight = nn;
+        } else {
+            return;
+        }
+        hudStepEditGen += 1;
+        hudStepDirty = true;
+        hudStepFailed = false;
+        hudStepSaveTimer.restart();
+    }
+
+    function hudStepValues() { return "offset:" + hudOffset + ",day:" + hudDay + ",night:" + hudNight; }
+
     // The page goes away, for example because CarPlay opens: what was changed a moment ago is still saved
     function saveAndForget(path, values) {
         var xhr = new XMLHttpRequest();
@@ -1599,11 +1633,13 @@ Rectangle {
     }
 
     // Values that the driver changes in small steps and that are saved a moment later: "ahThresh", the temperatures of
-    // auto-heat, and "rcDur", the times of remote climate. One save at a time for each. What was not saved stays on the
-    // screen and is not replaced by a status; the next change, tab, preset or zone tries again.
+    // auto-heat, "rcDur", the times of remote climate, and "hudStep", HUD brightness offset / day / night levels.
+    // One save at a time for each. What was not saved stays on the screen and is not replaced by a status; the next
+    // change, tab, preset or zone tries again.
     readonly property var edited: ({
-        ahThresh: { path: "/api/autoheat/set", values: ahThreshValues, timer: ahSaveTimer, sent: -1, then: null },
-        rcDur:    { path: "/api/rclimate/set", values: rcDurValues, timer: rcDurSaveTimer, sent: -1, then: null }
+        ahThresh: { path: "/api/autoheat/set", values: ahThreshValues, timer: ahSaveTimer, sent: -1, then: null, quiet: false },
+        rcDur:    { path: "/api/rclimate/set", values: rcDurValues, timer: rcDurSaveTimer, sent: -1, then: null, quiet: false },
+        hudStep:  { path: "/api/hud/set",      values: hudStepValues, timer: hudStepSaveTimer, sent: -1, then: null, quiet: true }
     })
 
     // afterCb: what needs the values, only done once they are saved. Until then the page waits, as for any action.
@@ -1638,7 +1674,9 @@ Rectangle {
             if (ok) appRoot[p + "Dirty"] = false;
             e.then = null;
             if (then) busy = false;
-            showToast(err || (d && d.message) || (ok ? tr("Done") : tr("Operation failed")), !ok);
+            if (!ok || !e.quiet) {
+                showToast(err || (d && d.message) || (ok ? tr("Done") : tr("Operation failed")), !ok);
+            }
             refreshStatus();
             if (ok && then) then();
         });
@@ -1651,12 +1689,13 @@ Rectangle {
 
     function flushRcDuration(afterCb) { flushEdited("rcDur", afterCb); }
     function flushAhThresholds(afterCb) { flushEdited("ahThresh", afterCb); }
+    function flushHudStep(afterCb) { flushEdited("hudStep", afterCb); }
 
     // Home: saves first, and stays open when that does not work. The next tap closes in any case.
     function closeWhenSaved() {
         if (closeTried) { closeRequested(); return; }
         closeTried = true;
-        flushAhThresholds(function() { flushRcDuration(function() { closeRequested(); }); });
+        flushAhThresholds(function() { flushRcDuration(function() { flushHudStep(function() { closeRequested(); }); }); });
     }
 
     Timer {
@@ -1664,6 +1703,13 @@ Rectangle {
         interval: 1200
         repeat: false
         onTriggered: flushRcDuration(null)
+    }
+
+    Timer {
+        id: hudStepSaveTimer
+        interval: 800
+        repeat: false
+        onTriggered: flushHudStep(null)
     }
 
     function ventOnlyModeLabel(m) {
@@ -2708,8 +2754,10 @@ Rectangle {
     Component.onDestruction: {
         ahSaveTimer.stop();
         rcDurSaveTimer.stop();
+        hudStepSaveTimer.stop();
         if (notSent("ahThresh")) saveAndForget("/api/autoheat/set", ahThreshValues());
         if (notSent("rcDur")) saveAndForget("/api/rclimate/set", rcDurValues());
+        if (notSent("hudStep")) saveAndForget("/api/hud/set", hudStepValues());
         isDestroyed = true;
         page.gone = true;
         pollTimer.stop();
@@ -9112,11 +9160,14 @@ Rectangle {
                                         onClicked: {
                                             playBeep();
                                             appRoot.selectHelp("hud_brightness");
-                                            runRebootAction(
-                                                tr("HUD Auto-Brightness"), tr("Updating HUD auto-brightness..."),
-                                                "/api/hud/set", "extra=mode:" + modelData.val,
-                                                "extra=mode:" + hudMode
-                                            );
+                                            var nextMode = modelData.val;
+                                            appRoot.flushHudStep(function() {
+                                                runRebootAction(
+                                                    tr("HUD Auto-Brightness"), tr("Updating HUD auto-brightness..."),
+                                                    "/api/hud/set", "extra=mode:" + nextMode,
+                                                    "extra=mode:" + hudMode
+                                                );
+                                            });
                                         }
                                     }
                                 }
@@ -9152,11 +9203,7 @@ Rectangle {
                                     onClicked: {
                                         if (hudOffset <= -5) return;
                                         playBeep();
-                                        var nv = hudOffset - 1;
-                                        runAction(
-                                            tr("Updating HUD auto-brightness..."),
-                                            "/api/hud/set", "extra=offset:" + nv
-                                        );
+                                        appRoot.adjustHudStep("offset", -1);
                                     }
                                 }
                             }
@@ -9183,11 +9230,7 @@ Rectangle {
                                     onClicked: {
                                         if (hudOffset >= 5) return;
                                         playBeep();
-                                        var nv = hudOffset + 1;
-                                        runAction(
-                                            tr("Updating HUD auto-brightness..."),
-                                            "/api/hud/set", "extra=offset:" + nv
-                                        );
+                                        appRoot.adjustHudStep("offset", 1);
                                     }
                                 }
                             }
@@ -9222,11 +9265,7 @@ Rectangle {
                                     onClicked: {
                                         if (hudDay <= 1) return;
                                         playBeep();
-                                        var nv = hudDay - 1;
-                                        runAction(
-                                            tr("Updating HUD auto-brightness..."),
-                                            "/api/hud/set", "extra=day:" + nv
-                                        );
+                                        appRoot.adjustHudStep("day", -1);
                                     }
                                 }
                             }
@@ -9253,11 +9292,7 @@ Rectangle {
                                     onClicked: {
                                         if (hudDay >= 20) return;
                                         playBeep();
-                                        var nv = hudDay + 1;
-                                        runAction(
-                                            tr("Updating HUD auto-brightness..."),
-                                            "/api/hud/set", "extra=day:" + nv
-                                        );
+                                        appRoot.adjustHudStep("day", 1);
                                     }
                                 }
                             }
@@ -9286,11 +9321,7 @@ Rectangle {
                                     onClicked: {
                                         if (hudNight <= 1) return;
                                         playBeep();
-                                        var nv = hudNight - 1;
-                                        runAction(
-                                            tr("Updating HUD auto-brightness..."),
-                                            "/api/hud/set", "extra=night:" + nv
-                                        );
+                                        appRoot.adjustHudStep("night", -1);
                                     }
                                 }
                             }
@@ -9317,11 +9348,7 @@ Rectangle {
                                     onClicked: {
                                         if (hudNight >= 20) return;
                                         playBeep();
-                                        var nv = hudNight + 1;
-                                        runAction(
-                                            tr("Updating HUD auto-brightness..."),
-                                            "/api/hud/set", "extra=night:" + nv
-                                        );
+                                        appRoot.adjustHudStep("night", 1);
                                     }
                                 }
                             }
