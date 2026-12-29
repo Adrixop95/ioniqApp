@@ -2420,7 +2420,7 @@ cmd_carplay_theme() {
     printf '{"ok":true,"theme_mode":"%s","message":"%s"}\n' "$_tm" "$_m"
 }
 
-# The hotspot of addioCable: 24 = 2.4 GHz, 20 = 5 GHz with a 20 MHz channel, 40/80 = pinned with a USB marker,
+# The hotspot of addioCable: 24 = 2.4 GHz, 20/40 = 5 GHz with a 20/40 MHz channel, 80 = pinned with a USB marker,
 # auto = its own choice. The files are the ones of the markers no-vht, band-24, ht40-on and vht80-on; it reads them
 # when it starts the hotspot.
 hotspot_mode_into() {
@@ -2438,6 +2438,7 @@ cmd_carplay_hotspot() {
     case "$_hw" in
         auto) _m=$(msg cp_hotspot_auto) ;;
         20)   _m=$(msg cp_hotspot_20) ;;
+        40)   _m=$(msg cp_hotspot_40) ;;
         24)   _m=$(msg cp_hotspot_24) ;;
         *)
             printf '{"ok":false,"error":"invalid_hotspot","message":"%s"}\n' "$(msg cp_hotspot_invalid)"
@@ -2467,9 +2468,15 @@ cmd_carplay_hotspot() {
             [ -f "$_hd/no_vht" ] || keep "$_hd/no_vht" || { save_failed; return; }
             gone "$_hd/band_24" "$_hd/ht40" "$_hd/vht80" || { [ "$_ho" = 20 ] || rm -f "$_hd/no_vht" 2>/dev/null; save_failed; return; }
             ;;
+        40)
+            _hn=""
+            [ -f "$_hd/ht40" ] || { keep "$_hd/ht40" && _hn=1; } || { save_failed; return; }
+            # no_vht and band_24 win over ht40 in addioCable
+            gone "$_hd/band_24" "$_hd/no_vht" "$_hd/vht80" || { [ -z "$_hn" ] || rm -f "$_hd/ht40" 2>/dev/null; save_failed; return; }
+            ;;
         24) [ -f "$_hd/band_24" ] || keep "$_hd/band_24" || { save_failed; return; } ;;
     esac
-    [ "$_hw" = auto ] || { chmod 666 "$_hd/no_vht" "$_hd/band_24"; chsmack -a '*' "$_hd/no_vht" "$_hd/band_24"; } 2>/dev/null || true
+    [ "$_hw" = auto ] || { chmod 666 "$_hd/no_vht" "$_hd/ht40" "$_hd/band_24"; chsmack -a '*' "$_hd/no_vht" "$_hd/ht40" "$_hd/band_24"; } 2>/dev/null || true
     sync 2>/dev/null || true
     log "carplay_hotspot: $_ho -> $_hw, from the next start"
     _rb=""

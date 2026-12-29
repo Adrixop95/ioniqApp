@@ -313,6 +313,7 @@ cp_theme_light=Režim Deň / Noc nastavený na Svetlý (okamžite).
 cp_theme_invalid=Neplatný režim Deň / Noc.
 cp_hotspot_auto=Wi-Fi z auta: automaticky. Reštartujte obrazovku, aby to platilo.
 cp_hotspot_20=Wi-Fi z auta: 5 GHz, úzky kanál. Reštartujte obrazovku, aby to platilo.
+cp_hotspot_40=Wi-Fi z auta: 5 GHz, 40 MHz kanál. Reštartujte obrazovku, aby to platilo.
 cp_hotspot_24=Wi-Fi z auta: 2,4 GHz. Reštartujte obrazovku, aby to platilo.
 cp_hotspot_invalid=Neplatné nastavenie Wi-Fi z auta.
 hud_off=Automatický jas HUD vypnutý (manuálne nastavenie vozidla).

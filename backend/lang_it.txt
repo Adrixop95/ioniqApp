@@ -313,6 +313,7 @@ cp_theme_light=Modalità Giorno / Notte impostata su Chiaro (immediata).
 cp_theme_invalid=Modalità Giorno / Notte non valida.
 cp_hotspot_auto=Wi-Fi dell'auto: automatico. Riavvia lo schermo per applicarlo.
 cp_hotspot_20=Wi-Fi dell'auto: 5 GHz, canale stretto. Riavvia lo schermo per applicarlo.
+cp_hotspot_40=Wi-Fi dell'auto: 5 GHz, canale da 40 MHz. Riavvia lo schermo per applicarlo.
 cp_hotspot_24=Wi-Fi dell'auto: 2,4 GHz. Riavvia lo schermo per applicarlo.
 cp_hotspot_invalid=Impostazione Wi-Fi dell'auto non valida.
 hud_off=Luminosità automatica HUD disattivata (impostazione manuale veicolo).

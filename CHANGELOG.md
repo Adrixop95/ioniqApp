@@ -2,6 +2,13 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## Unreleased
+
+- **Car Hotspot Wi-Fi** has **5 GHz, 40 MHz** as a test, the same as the USB marker `ht40-on`, without a stick (addioCable#115).
+- Collecting and exporting logs is much faster: the privacy filter no longer runs its slow rules on lines that cannot need them (28 s to 0.3 s for one file, same result), and the radio is asked for its interfaces once per version instead of every time.
+- **Export All to USB** writes CAN captures to one folder, `ioniq-can`, and skips those that are on the stick already.
+- `ioniqApp-logs.tar.gz` has `00-index.txt`: what each file is, where it comes from and whether it is whole. All logs in it end in `.log`.
+
 ## v2.9.0-beta2 (2026-12-29)
 
 - Fast Boot & Auto-Confirm: raised Fast Boot's Home-paint cap from 35 s to 60 s, deferred `AppNavi` background launch until Home finishes its 3rd paint (instead of launching 3 s after an early `preloadcomplete` and delaying Home by ~10 s), published `home3` in `/tmp/om_bootstat`, and updated `fastconfirm` (`v12`, `QMLPATCH_VER=9`) to wait for `home3` (bounded 18 s fail-safe) before pressing Confirm so `ApplicationManager` never hits its 10 s rollback timeout (#129).
@@ -15,9 +22,6 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 - No request to restart the screen while CarPlay startup is stopped, no "Waiting for the picture" after stopping the bridge, and no false "saved" banner when a language, brand, vehicle type, or forgotten network failed to persist (#134).
 - **Tools & Logs → Logs & Export** has **Delete all**: removes every stored log and CAN recording of IONIQ Tools and addioCable, so the next report only has new ones. Drives, settings and the car's own logs stay.
 - **Wi-Fi scan** finds networks again after the CarPlay hotspot has run: `addioCable` sets `scansuppress 1` on the built-in Broadcom radio, which kept it after the hotspot stopped.
-- Collecting and exporting logs is much faster: the privacy filter no longer runs its slow rules on lines that cannot need them (28 s to 0.3 s for one file, same result), and the radio is asked for its interfaces once per version instead of every time.
-- **Export All to USB** writes CAN captures to one folder, `ioniq-can`, and skips those that are on the stick already.
-- `ioniqApp-logs.tar.gz` has `00-index.txt`: what each file is, where it comes from and whether it is whole. All logs in it end in `.log`.
 
 ## v2.9.0-beta1 (2026-12-29)
 

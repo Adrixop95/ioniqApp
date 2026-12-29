@@ -2054,6 +2054,7 @@ Rectangle {
                 options: [
                     { name: tr("Automatic"), desc: tr("5 GHz with the channel width that fits your region. Best for most cars.") },
                     { name: tr("5 GHz, narrow"), desc: tr("A 20 MHz channel: slower, but it can reach the phone better. Try this first.") },
+                    { name: tr("5 GHz, 40 MHz"), desc: tr("A wider channel: more room for CarPlay Ultra, but easier to disturb. Only as a test.") },
                     { name: tr("2.4 GHz"), desc: tr("Longer range, but slower and shared with Bluetooth. Only as a test.") }
                 ],
                 note: tr("Takes effect after a restart of the screen.")
@@ -4040,10 +4041,12 @@ Rectangle {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - cpHotspotTitle.width - 14
-                            text: cpHotspotMode === "40" || cpHotspotMode === "80"
+                            text: cpHotspotMode === "80"
                                   ? tr("5 GHz, %1 MHz - set with a USB marker", cpHotspotMode)
                                   : cpHotspotMode === "20"
                                   ? tr("5 GHz, narrow 20 MHz channel")
+                                  : cpHotspotMode === "40"
+                                  ? tr("5 GHz, 40 MHz channel - only as a test")
                                   : cpHotspotMode === "24"
                                   ? tr("2.4 GHz - only as a test")
                                   : tr("5 GHz - recommended")
@@ -4065,6 +4068,7 @@ Rectangle {
                             model: [
                                 { val: "auto", label: tr("Automatic"),     w: 190 },
                                 { val: "20",   label: tr("5 GHz, narrow"), w: 230 },
+                                { val: "40",   label: tr("5 GHz, 40 MHz"), w: 210 },
                                 { val: "24",   label: tr("2.4 GHz"),       w: 160 }
                             ]
                             delegate: Rectangle {
@@ -4091,7 +4095,7 @@ Rectangle {
                                         runRebootAction(
                                             tr("Car Hotspot Wi-Fi"), tr("Changing the car's hotspot..."),
                                             "/api/carplay/hotspot", "extra=" + modelData.val,
-                                            /^(auto|20|24)$/.test(cpHotspotMode) ? "extra=" + cpHotspotMode : ""
+                                            /^(auto|20|40|24)$/.test(cpHotspotMode) ? "extra=" + cpHotspotMode : ""
                                         );
                                     }
                                 }

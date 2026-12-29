@@ -91,6 +91,7 @@ iap2/no_aa_ev carplay_ev pack=auto
 iap2/no_vht carplay_hotspot auto
 iap2/band_24 carplay_hotspot 20
 iap2/vht80 carplay_hotspot 20
+iap2/no_vht carplay_hotspot 40
 iap2/boot-ap.conf carplay_hotspot 24
 iap2/mute_pause mute_pause off
 iap2/multitouch multitouch off
