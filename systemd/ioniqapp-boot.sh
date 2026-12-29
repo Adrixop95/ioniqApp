@@ -734,7 +734,7 @@ do_start() {
         fi
 
         # Clear boot_attempts to 0 once AppHomeScreen stays alive for >35s
-        ( trap '' HUP; boot_guard_settle tiles; vehicle_theme ) </dev/null >/dev/null 2>&1 &
+        ( trap '' HUP; boot_guard_settle tiles; vehicle_theme; [ -x "$BASE/bin/ioniq-bootlogo.sh" ] && /bin/sh "$BASE/bin/ioniq-bootlogo.sh" target >/dev/null 2>&1 || true ) </dev/null >/dev/null 2>&1 &
     fi
 
     [ -z "$_detect_bg" ] || wait "$_detect_bg" 2>/dev/null || true
@@ -873,7 +873,9 @@ do_stop() {
     [ -x "$BASE/bin/ioniq-fastboot.sh" ] && /bin/sh "$BASE/bin/ioniq-fastboot.sh" release >/dev/null 2>&1 || true
     unbind_all_home
     photo_layer unhook
-    while is_mounted /app/bin/hyundaiENew.mp4; do umount -l /app/bin/hyundaiENew.mp4 2>/dev/null || break; done
+    for _blm in $(awk 'index($2, "/app/bin/") == 1 && substr($2, length($2) - 3) == ".mp4" { print $2 }' /proc/mounts 2>/dev/null); do
+        while is_mounted "$_blm"; do umount -l "$_blm" 2>/dev/null || break; done
+    done
     do_unbind_confirm
     do_unbind_statusbar
     do_unbind_evpanel

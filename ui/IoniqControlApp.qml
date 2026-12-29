@@ -331,6 +331,7 @@ Rectangle {
     property bool bootLogoMounted: false
     property real bootLogoCachedBytes: 0
     property string bootLogoUsbMp4: ""
+    property string bootLogoTarget: ""
     property var bootLogoPresets: [
         { id: "stock",      label: "Stock — Hyundai E New",  sub: "hyundaiENew.mp4" },
         { id: "hyundaiN",   label: "Hyundai N",              sub: "hyundaiN.mp4" },
@@ -861,6 +862,7 @@ Rectangle {
                 bootLogoMounted = !!d.bootlogo.mounted;
                 bootLogoCachedBytes = d.bootlogo.cached_bytes || 0;
                 bootLogoUsbMp4 = d.bootlogo.usb_mp4 || "";
+                bootLogoTarget = d.bootlogo.target || "";
             }
             if (d.carplay) {
                 cpInstalled = !!d.carplay.installed;
@@ -1790,6 +1792,11 @@ Rectangle {
     }
 
     function bootLogoLabel(pid) {
+        if (pid === "stock") {
+            return (bootLogoTarget && bootLogoTarget !== "hyundaiENew.mp4")
+                ? tr("Factory stock")
+                : tr("Stock — Hyundai E New");
+        }
         for (var i = 0; i < bootLogoPresets.length; i++) {
             if (bootLogoPresets[i].id === pid) {
                 return tr(bootLogoPresets[i].label);
@@ -11317,7 +11324,7 @@ Rectangle {
                             Text {
                                 width: parent.width
                                 elide: Text.ElideRight
-                                text: tr(modelData.label)
+                                text: modelData.id === "stock" ? bootLogoLabel("stock") : tr(modelData.label)
                                 color: parent.parent.sel ? cAccent : cTextStrong
                                 font.family: parent.parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
                                 font.pixelSize: fs(27)
@@ -11335,7 +11342,7 @@ Rectangle {
                                          : (bootLogoCachedBytes > 0
                                             ? (tr("Cached: custom_boot.mp4 (%1)", formatBytes(bootLogoCachedBytes)))
                                             : tr("Insert USB stick with .mp4 (< 50 MB)")))
-                                      : modelData.sub
+                                      : (modelData.id === "stock" && bootLogoTarget ? bootLogoTarget : modelData.sub)
                                 color: (parent.parent.isUsbRow && parent.parent.usbAvail) ? cTeal : cTextSub
                                 font.family: "HKMC_FONT_R"
                                 font.pixelSize: fs(19)
@@ -11433,7 +11440,7 @@ Rectangle {
 
                         Text {
                             width: parent.width
-                            text: tr("Overrides /app/bin/hyundaiENew.mp4 via read-only bind-mount before ApplicationLauncher (zero writes to '/'). Custom USB .mp4 files are header-validated (< 50 MB) and staged on tmpfs.")
+                            text: tr("Overrides /app/bin/hyundaiENew.mp4 via read-only bind-mount before ApplicationLauncher (zero writes to '/'). Custom USB .mp4 files are header-validated (< 50 MB) and staged on tmpfs.").replace("/app/bin/hyundaiENew.mp4", "/app/bin/" + (bootLogoTarget || "hyundaiENew.mp4"))
                             color: cText
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: fs(18)

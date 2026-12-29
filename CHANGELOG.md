@@ -2,8 +2,9 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
-## Unreleased
+## v2.9.0-beta4 (2026-12-29)
 
+- Custom Boot Logo (`#146`): resolves the vehicle's active `/app/bin/*.mp4` boot animation dynamically instead of hardcoding `/app/bin/hyundaiENew.mp4`, fixing custom and preset boot videos on Kia EV6 (`kiaE.mp4`), Kia non-EV (`kia.mp4` / `kiaN.mp4` / `kia8.mp4`), and Genesis (`genesis.mp4` / `genesisN.mp4`) units while normalizing the unit's own default preset back to `stock` without self-bind-mounting.
 - HUD Auto-Brightness, **Follow Cluster**: at night the HUD follows the 1-100 value of the cluster menu evenly; before, it was at full brightness from about 47 on (#104). By day nothing changes.
 
 ## v2.9.0-beta3 (2026-12-29)

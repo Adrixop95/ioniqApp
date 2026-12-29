@@ -719,14 +719,14 @@ rm -f "$STAGE/problems.tmp"
         head -n 2 "$_htq" 2>/dev/null || true
     done
     echo "-- Relevant /proc/mounts --"
-    [ -r /proc/mounts ] && grep -E 'AppHomeScreen|AppStandbyClock|Statusbar|AssistantWindow|ElectricityUseWidget|CompassWidget|ClockWidget|PHEVWidget|AppNavi|/navi|hyundaiENew|ioniqapp|/rw_data|/run' /proc/mounts 2>/dev/null || true
+    [ -r /proc/mounts ] && grep -E 'AppHomeScreen|AppStandbyClock|Statusbar|AssistantWindow|ElectricityUseWidget|CompassWidget|ClockWidget|PHEVWidget|AppNavi|/navi|/app/bin/.*\.mp4|hyundaiENew|ioniqapp|/rw_data|/run' /proc/mounts 2>/dev/null || true
     echo "-- Active Navigation Partition (/update/activeNaviPath) --"
     [ -f /update/activeNaviPath ] && cat /update/activeNaviPath 2>/dev/null || echo "(absent: default /navi/Bin/AppNavi)"
     ls -la /navi/Bin/AppNavi* /navi2/Bin/AppNavi* 2>/dev/null || true
     echo ""
 
     echo "== IONIQ Tools Feature Configuration =="
-    for cf in settings.conf boot_attempts skip_confirm fast_boot auto_projection ota_block no_statusbar no_evpanel evpanel_slot fuelpanel_slot fuelpanel.conf carinfo.state carinfo.reminded vehicle_et panel.conf starkey_mode wheelkey_mode mapkey_mode navkey_mode mediakey_mode modekey_mode star_toggle swrc_swap dual_nav tbt_onboard aa_dpi auto_precond auto_precond_min_soc precond_max_min sli_mode faw_off lka_mode hud_mode hud_offset hud_day hud_night autoheat.conf rclimate.conf rclimate_seats rclimate_extend rclimate_log boot_logo mock disabled; do
+    for cf in settings.conf boot_attempts skip_confirm fast_boot auto_projection ota_block no_statusbar no_evpanel evpanel_slot fuelpanel_slot fuelpanel.conf carinfo.state carinfo.reminded vehicle_et vehicle_gui panel.conf starkey_mode wheelkey_mode mapkey_mode navkey_mode mediakey_mode modekey_mode star_toggle swrc_swap dual_nav tbt_onboard aa_dpi auto_precond auto_precond_min_soc precond_max_min sli_mode faw_off lka_mode hud_mode hud_offset hud_day hud_night autoheat.conf rclimate.conf rclimate_seats rclimate_extend rclimate_log boot_logo boot_logo_target mock disabled; do
         if [ -f "$RW_IQ/$cf" ]; then
             printf '%s=%s\n' "$cf" "$(tr '\n' ' ' < "$RW_IQ/$cf" 2>/dev/null)"
         fi

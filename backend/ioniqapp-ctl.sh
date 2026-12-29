@@ -1372,19 +1372,35 @@ build_tier12_status_json() {
         fi
     fi
 
+    bl_target=""
+    if [ -r "$BASE/boot_logo_target" ]; then
+        read_token "$BASE/boot_logo_target" bl_target
+    else
+        _h_bl=$(helper_path ioniq-bootlogo.sh)
+        [ -x "$_h_bl" ] && bl_target=$(/bin/sh "$_h_bl" target 2>/dev/null || echo "")
+    fi
+    case "$bl_target" in
+        ''|*/*|*..*|*[!A-Za-z0-9_.-]*) bl_target="hyundaiENew.mp4" ;;
+        *.mp4) ;;
+        *) bl_target="hyundaiENew.mp4" ;;
+    esac
+    bl_stock=${bl_target%.mp4}
     bl_preset="stock"
     if [ -r "$BASE/boot_logo" ]; then
         read_token "$BASE/boot_logo" _blv
         case "$_blv" in
-            stock|hyundaiENew) bl_preset="stock" ;;
-            hyundaiN|hyundaiE|hyundaiNew|genesis|genesisN|kiaN|kiaE|usb) bl_preset="$_blv" ;;
+            stock|"$bl_stock") bl_preset="stock" ;;
+            hyundaiENew|hyundaiN|hyundaiE|hyundaiNew|hyundai|genesis|genesisN|kiaN|kiaE|kia|usb) bl_preset="$_blv" ;;
         esac
     fi
     bl_mnt=false
     if [ "${IONIQAPP_MOCK:-0}" = "1" ]; then
         [ "$bl_preset" != "stock" ] && bl_mnt=true
     else
-        mounts_has_target "/app/bin/hyundaiENew.mp4" && bl_mnt=true
+        [ "${PROC_MOUNTS_LOADED:-0}" = "1" ] || load_proc_mounts
+        case "$PROC_MOUNTS" in
+            *" ${IONIQ_APP_BIN:-/app/bin}/$bl_target "*|*" /app/bin/"*".mp4 "*) bl_mnt=true ;;
+        esac
     fi
     file_bytes_into "$BASE/custom_boot.mp4" bl_cache
     fast_bootlogo_usb_into bl_usb
@@ -1422,8 +1438,9 @@ build_tier12_status_json() {
     jesc_var radio_file
     jesc_var bl_preset
     jesc_var bl_usb
+    jesc_var bl_target
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"multitouch":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"multitouch":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s","target":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_max_min" "$pc_el" "$pc_max_s" \
         "$fb_en" "$fb_act" \
@@ -1442,7 +1459,7 @@ build_tier12_status_json() {
         "$fp_sl" "$fp_bd" "$fp_run" "$CUR_SERVICE_KM" "$fp_svc" "$CUR_DRIVE_LOG" \
         "$CUR_DRIVE_DATA" "$dd_run" "$dd_fuel" "$CUR_FUEL_PRICE" \
         "$can_run" "$can_file" "$can_lines" "$can_size" "$radio_rec" "$radio_file" "$radio_size" \
-        "$bl_preset" "$bl_mnt" "$bl_cache" "$bl_usb")
+        "$bl_preset" "$bl_mnt" "$bl_cache" "$bl_usb" "$bl_target")
 }
 
 emit_tier12_status_json() {
