@@ -12545,10 +12545,13 @@ Rectangle {
                 spacing: 18
 
                 Text {
+                    width: parent.width
                     text: rebootNeeded ? tr("Restart needed") : tr("Reboot head unit?")
                     color: cTextStrong
                     font.family: "HKMC_FONT_B"; font.pixelSize: 34
                     height: 46; verticalAlignment: Text.AlignVCenter
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 22
+                    elide: Text.ElideRight
                 }
                 Text {
                     visible: text !== ""
@@ -12653,10 +12656,13 @@ Rectangle {
                 spacing: 18
 
                 Text {
+                    width: parent.width
                     text: logsModalVisible ? tr("Delete all logs?") : tr("Delete all drives?")
                     color: cTextStrong
                     font.family: "HKMC_FONT_B"; font.pixelSize: 34
                     height: 46; verticalAlignment: Text.AlignVCenter
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 22
+                    elide: Text.ElideRight
                 }
                 Text {
                     width: parent.width
@@ -12714,8 +12720,24 @@ Rectangle {
 
         MouseArea { anchors.fill: parent; onClicked: {} }
 
+        Text {
+            id: busyTitleMeasure
+            visible: false
+            text: busyLabel || tr("Please wait...")
+            font.family: "HKMC_FONT_B"; font.pixelSize: 30
+        }
+        Text {
+            id: busySubMeasure
+            visible: false
+            text: tr("Running on head unit...")
+            font.family: "HKMC_FONT_R"; font.pixelSize: fs(23)
+        }
+
         Rectangle {
-            width: 640; height: 154; radius: 18
+            id: busyCard
+            width: Math.min(1360, Math.max(640, Math.ceil(Math.max(busyTitleMeasure.implicitWidth, busySubMeasure.implicitWidth)) + 96))
+            height: Math.max(154, busyCol.height + 56)
+            radius: 18
             anchors.centerIn: parent
             anchors.verticalCenterOffset: 35
             color: cBg
@@ -12723,16 +12745,22 @@ Rectangle {
             border.width: 2
 
             Column {
+                id: busyCol
+                width: parent.width - 96
                 anchors.centerIn: parent
                 spacing: 10
                 Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
                     text: busyLabel || tr("Please wait...")
                     color: cTextStrong
                     font.family: "HKMC_FONT_B"; font.pixelSize: 30
                 }
                 Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
                     text: tr("Running on head unit...")
                     color: cAccent
                     font.family: "HKMC_FONT_R"; font.pixelSize: fs(23)
