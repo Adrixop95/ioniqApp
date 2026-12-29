@@ -2,12 +2,13 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
-## Unreleased
+## v2.9.0-beta3 (2026-12-29)
 
 - **Car Hotspot Wi-Fi** has **5 GHz, 40 MHz** as a test, the same as the USB marker `ht40-on`, without a stick (addioCable#115).
 - Collecting and exporting logs is much faster: the privacy filter no longer runs its slow rules on lines that cannot need them (28 s to 0.3 s for one file, same result), and the radio is asked for its interfaces once per version instead of every time.
 - **Export All to USB** writes CAN captures to one folder, `ioniq-can`, and skips those that are on the stick already.
 - `ioniqApp-logs.tar.gz` has `00-index.txt`: what each file is, where it comes from and whether it is whole. All logs in it end in `.log`.
+- Split-screen EV charging dashboard: fixed false charging screen triggers in Park when unplugged by clearing sticky `V["dc"]` / `V["st"]` latches and gating active charging on OEM `0x0C030A01` (`VCMS_PDStatus` / `VCMS_EvseRdyStat`), replaced the estimated BMS curve with real BMS target demand (`0x0C832003`) plus live EVSE current/power limits (`0x0CC33A01` / `0x0CC33A03`, tracking dynamic Alpitronic step-downs), moved target SoC to the top-right (`"XX min to YY%"`), and widened the Pack/Aux power row to prevent text truncation (#62).
 
 ## v2.9.0-beta2 (2026-12-29)
 

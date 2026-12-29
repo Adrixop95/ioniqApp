@@ -54,8 +54,10 @@ Item {
     property var clim: null
     property var elec: null
     property var heater: null               // kW of the battery heater
-    property bool chg: (b.chg === 1 && (b.eage === undefined || b.eage < 180)) || b.dc1 === 1
-    property bool dcChg: root.chg && (b.dc === 1 || b.dc1 === 1)
+    property bool hasPlugSignal: b.plug !== undefined || b.evrdy !== undefined
+    property bool plugOk: !hasPlugSignal || b.plug === 1 || b.evrdy === 1 || (b.ckw !== undefined && b.ckw > 0) || (b.ea !== undefined && b.ea >= 0.5)
+    property bool chg: plugOk && ((b.chg === 1 && (b.eage === undefined || b.eage < 180)) || b.dc1 === 1)
+    property bool dcChg: root.chg && (b.dc === 1 || b.dc1 === 1) && (!hasPlugSignal || b.evrdy === 1 || (b.ckw !== undefined && b.ckw > 0) || (b.ea !== undefined && b.ea >= 0.5))
     property bool dcManualOverride: false
     property bool showDcView: root.dcChg && !root.dcManualOverride
     onDcChgChanged: root.dcManualOverride = false
@@ -289,8 +291,12 @@ Item {
         var packKw = (o.pnet !== undefined && !isNaN(o.pnet) && o.pnet > 0) ? o.pnet : null
         var auxKw = (actualKw !== null && packKw !== null && actualKw > packKw + 0.3) ? (actualKw - packKw) : 0
         var evseMaxKw = (o.emax !== undefined && !isNaN(o.emax) && o.emax > 0) ? o.emax : 0
+        var evseMaxA = (o.emaxa !== undefined && !isNaN(o.emaxa) && o.emaxa > 0) ? o.emaxa : 0
         var evseMaxV = (o.emv !== undefined && !isNaN(o.emv) && o.emv > 0) ? Math.round(o.emv) : 0
-        var bmsKw = root.bmsEstMaxKw(o.temp, o.soc)
+        var bmsRealKw = (o.bmsa !== undefined && !isNaN(o.bmsa) && o.bmsa > 0 && o.ev > 0)
+                      ? Math.round(o.bmsa * o.ev / 1000) : 0
+        var hasRealBms = bmsRealKw > 0
+        var bmsKw = hasRealBms ? bmsRealKw : root.bmsEstMaxKw(o.temp, o.soc)
         var hasTemp = (o.temp !== undefined && !isNaN(o.temp))
         var hasSoc = (o.soc !== undefined && !isNaN(o.soc))
         var remMin = (o.qmin !== undefined && !isNaN(o.qmin) && o.qmin > 0) ? Math.round(o.qmin)
@@ -301,31 +307,45 @@ Item {
         var limitTitle = tr("DC fast charging")
         var accent = true
         if (actualKw !== null && actualKw > 2) {
+            var pinnedAtEvse = (evseMaxA > 0 && o.ea > 0 && o.ea >= evseMaxA - 3)
+                            || (evseMaxKw > 0 && actualKw >= evseMaxKw - 4)
+                            || (hasRealBms && o.ea > 0 && o.bmsa >= o.ea + 5)
+                            || (!hasRealBms && evseMaxKw > 0 && evseMaxKw < bmsKw - 15)
             if (evseMaxV > 0 && evseMaxV < 550 && actualKw >= 95) {
                 limitTitle = tr("400V booster limited")
                 accent = false
-            } else if (evseMaxKw > 0 && (actualKw >= evseMaxKw - 6 || evseMaxKw < bmsKw - 15)) {
+            } else if (pinnedAtEvse) {
                 limitTitle = tr("Charger limited")
                 accent = false
             } else if (o.cdrt > 0) {
                 limitTitle = tr("Charger derating")
                 accent = false
-            } else if (hasTemp && o.temp < 20 && (evseMaxKw <= 0 || actualKw < evseMaxKw - 12)) {
+            } else if (hasTemp && o.temp < 20) {
                 limitTitle = tr("Car limited (cold battery)")
                 accent = false
-            } else if (hasSoc && o.soc >= 55 && (evseMaxKw <= 0 || actualKw < evseMaxKw - 12)) {
+            } else if (hasSoc && o.soc >= 55) {
                 limitTitle = tr("Car limited (SoC taper)")
                 accent = false
             }
         }
 
         var limitSub = ""
-        if (evseMaxKw > 0 && evseMaxV > 0) {
-            limitSub = tr("Charger max %1 kW (%2V) · BMS ~%3 kW", Math.round(evseMaxKw), evseMaxV, bmsKw)
-        } else if (evseMaxKw > 0) {
-            limitSub = tr("Charger max %1 kW · BMS ~%2 kW", Math.round(evseMaxKw), bmsKw)
+        if (hasRealBms) {
+            if (evseMaxKw > 0 && evseMaxV > 0) {
+                limitSub = tr("Charger max %1 kW (%2V) · BMS %3 kW", Math.round(evseMaxKw), evseMaxV, bmsKw)
+            } else if (evseMaxKw > 0) {
+                limitSub = tr("Charger max %1 kW · BMS %2 kW", Math.round(evseMaxKw), bmsKw)
+            } else {
+                limitSub = tr("BMS limit %1 kW", bmsKw)
+            }
         } else {
-            limitSub = tr("BMS est. max ~%1 kW", bmsKw)
+            if (evseMaxKw > 0 && evseMaxV > 0) {
+                limitSub = tr("Charger max %1 kW (%2V) · BMS ~%3 kW", Math.round(evseMaxKw), evseMaxV, bmsKw)
+            } else if (evseMaxKw > 0) {
+                limitSub = tr("Charger max %1 kW · BMS ~%2 kW", Math.round(evseMaxKw), bmsKw)
+            } else {
+                limitSub = tr("BMS est. max ~%1 kW", bmsKw)
+            }
         }
 
         var detailLine = ""
@@ -603,7 +623,7 @@ Item {
             anchors.right: parent.right; anchors.rightMargin: (!root.showDcView && root.hd === 1) ? 72 : 60
             y: 34; font.family: root.fontR; font.pixelSize: 24; color: root.soft
             text: root.showDcView
-                ? (root.dc.remMin > 0 ? tr("%1 min left", root.dc.remMin) : root.dc.socStr)
+                ? (root.dc.remMin > 0 ? tr("%1 min to %2%", root.dc.remMin, root.dc.tgtSoc) : tr("Target %1%", root.dc.tgtSoc))
                 : root.hd === 2
                 ? ((root.b.nd !== undefined && !isNaN(root.b.nd) && root.b.nd > 0)
                    ? (root.num(root.b.nd / 1000, root.b.nd >= 10000 ? 0 : 1) + " km") : "")
@@ -681,16 +701,10 @@ Item {
             x: 40; y: 234; width: 540; height: 64; radius: 12
             color: root.plate
             Text {
-                x: 16; y: 8; width: 320
+                x: 16; y: 8; width: 508
                 wrapMode: Text.NoWrap; elide: Text.ElideRight
                 font.family: root.fontR; font.pixelSize: 21; color: root.ink
-                text: root.dc.detailLine ? root.dc.detailLine : root.dc.socStr
-            }
-            Text {
-                visible: !!root.dc.detailLine && !!root.dc.socStr
-                anchors.right: parent.right; anchors.rightMargin: 16; y: 8
-                font.family: root.fontR; font.pixelSize: 21; color: root.soft
-                text: root.dc.socStr
+                text: root.dc.detailLine ? root.dc.detailLine : tr("Target %1%", root.dc.tgtSoc)
             }
             Rectangle {
                 x: 16; y: 42; width: 508; height: 10; radius: 5

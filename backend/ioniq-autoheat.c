@@ -3099,11 +3099,15 @@ static int cmd_canrec(long max_bytes) {
  * ============================================================================
  * Decodes TmsRemoteApp-verified 29-bit CAN-FD & 11-bit E-GMP BMS/VCMS/CCM
  * frames passively (zero TX) for Split-Screen EV Dashboard (#62):
+ *   0x0C030A01 / 0x30B (VCMS_02_1): VCMS_PDStatus=(d[3]>>2)&3, VCMS_ChgFinished=(d[3]>>4)&3,
+ *                                   VCMS_EvseRdyStat=(d[7]>>4)&3
  *   0x0C030A04 / 0x30E (VCMS_02_4): VCMS_EvsePwrDis  = ((d[7]&1)<<8)|d[6] (1 kW)
+ *   0x0CC33A01 / 0x33B (CCM_01_1):  evmaxv = u16le(d[3..4])*0.1 V, emaxa = u16le(d[5..6])*0.1 A
  *   0x0CC33A02 / 0x33C (CCM_01_2):  ev = u16le(d[0..1])*0.1 V, ea = u16le(d[2..3])*0.1 A
  *   0x0CC33A03 / 0x33D (CCM_01_3):  CCM_EvseMainsPwr = (d[6]<<1)|(d[5]>>7) (1 kW),
- *                                   evse_pwr_x100    = u16le(d[3..4])*0.01 kW
+ *                                   evse_pwr_x100    = u16le(d[3..4])*0.01 kW (live EVSE limit)
  *   0x0C030A02 / 0x30C (VCMS_02_2): VCMS_ChgPwrDerating = d[0]&3, emv = u16le(d[6..7])*0.1 V
+ *   0x0C832003 / 0x323 (BMS):       bmsv = u16le(d[0..1])*0.1 V, bmsa = u16le(d[2..3])*0.1 A
  *   0x08C23502 / 0x237 (BMS_01_2):  pv = u16le(d[5..6])*0.1 V, soc = d[2]*0.5%
  *   0x0EC3BA01 / 0x3BB (BMS):       pa = s16le(d[4..5])*0.1 A (negative = charging)
  *   0x09425A02 / 0x25C (BMS_04_2):  EV_FstChrgSta = (d[0]>>4)&3
@@ -3111,13 +3115,19 @@ static int cmd_canrec(long max_bytes) {
  *   0x0CC33004 / 0x334 (BMS_05_4):  CHRG_QcChgTargetSOCSync = d[0]*0.5%
  */
 typedef struct {
+    int has_plug;   int plug;
+    int has_evrdy;  int evrdy;
     int has_ckw;    int ckw;
     int has_ev;     int ev_x10;
     int has_ea;     int ea_x10;
     int has_emax;   int emax_x100;
+    int has_emaxa;  int emaxa_x10;
+    int has_evmaxv; int evmaxv_x10;
     int has_emains; int emains_kw;
     int has_emv;    int emv_x10;
     int has_cdrt;   int cdrt;
+    int has_bmsv;   int bmsv_x10;
+    int has_bmsa;   int bmsa_x10;
     int has_pv;     int pv_x10;
     int has_pa;     int pa_x10;
     int has_soc;    int soc_x2;
@@ -3129,9 +3139,22 @@ typedef struct {
 static void evchg_parse_frame(uint32_t raw_id, uint8_t dlc, const uint8_t *d, EvChgSnap *s) {
     if ((raw_id & 0x60000000u) || dlc < 8) return;
     uint32_t id = raw_id & 0x1FFFFFFFu;
-    if (id == 0x0C030A04u || id == 0x30Eu) {
+    if (id == 0x0C030A01u || id == 0x30Bu) {
+        int pd = (int)((d[3] >> 2) & 0x03u);
+        int fin = (int)((d[3] >> 4) & 0x03u);
+        int rdy = (int)((d[7] >> 4) & 0x03u);
+        s->has_plug = 1;
+        s->plug = (pd > 0 || rdy == 1) ? 1 : 0;
+        s->has_evrdy = 1;
+        s->evrdy = (rdy == 1 && fin == 0) ? 1 : 0;
+    } else if (id == 0x0C030A04u || id == 0x30Eu) {
         int kw = ((int)(d[7] & 0x01u) << 8) | (int)d[6];
         if (kw <= 450) { s->has_ckw = 1; s->ckw = kw; }
+    } else if (id == 0x0CC33A01u || id == 0x33Bu) {
+        int mv = (int)d[3] | ((int)d[4] << 8);
+        int ma = (int)d[5] | ((int)d[6] << 8);
+        if (mv >= 1500 && mv <= 10500) { s->has_evmaxv = 1; s->evmaxv_x10 = mv; }
+        if (ma > 0 && ma <= 6000)      { s->has_emaxa = 1; s->emaxa_x10 = ma; }
     } else if (id == 0x0CC33A02u || id == 0x33Cu) {
         int v = (int)d[0] | ((int)d[1] << 8);
         int a = (int)d[2] | ((int)d[3] << 8);
@@ -3141,7 +3164,7 @@ static void evchg_parse_frame(uint32_t raw_id, uint8_t dlc, const uint8_t *d, Ev
         int mains = ((int)d[6] << 1) | ((int)d[5] >> 7);
         int p100 = (int)d[3] | ((int)d[4] << 8);
         if (mains <= 450) { s->has_emains = 1; s->emains_kw = mains; }
-        if (p100 > 0 && p100 <= 45000 && (!s->has_emax || p100 > s->emax_x100)) {
+        if (p100 > 0 && p100 <= 45000) {
             s->has_emax = 1;
             s->emax_x100 = p100;
         }
@@ -3150,6 +3173,11 @@ static void evchg_parse_frame(uint32_t raw_id, uint8_t dlc, const uint8_t *d, Ev
         s->has_cdrt = 1;
         s->cdrt = (int)(d[0] & 0x03u);
         if (emv >= 1500 && emv <= 10500) { s->has_emv = 1; s->emv_x10 = emv; }
+    } else if (id == 0x0C832003u || id == 0x323u) {
+        int bv = (int)d[0] | ((int)d[1] << 8);
+        int ba = (int)d[2] | ((int)d[3] << 8);
+        if (bv >= 2000 && bv <= 10500) { s->has_bmsv = 1; s->bmsv_x10 = bv; }
+        if (ba <= 6000)                { s->has_bmsa = 1; s->bmsa_x10 = ba; }
     } else if (id == 0x08C23502u || id == 0x237u) {
         int pv = (int)d[5] | ((int)d[6] << 8);
         if (pv >= 2000 && pv <= 9500) { s->has_pv = 1; s->pv_x10 = pv; }
@@ -3177,13 +3205,19 @@ static void evchg_format(const EvChgSnap *s, char *out, size_t cap) {
             if (_w > 0) pos += ((size_t)_w < cap - pos) ? (size_t)_w : (cap - pos - 1); \
         } \
     } while (0)
+    if (s->has_plug) EVCHG_APPEND("%splug=%d", pos ? " " : "", s->plug);
+    if (s->has_evrdy) EVCHG_APPEND("%sevrdy=%d", pos ? " " : "", s->evrdy);
     if (s->has_ckw) EVCHG_APPEND("%sckw=%d", pos ? " " : "", s->ckw);
     if (s->has_ev && s->ev_x10 > 0) EVCHG_APPEND("%sev=%.1f", pos ? " " : "", s->ev_x10 / 10.0);
     if (s->has_ea && s->ea_x10 > 0) EVCHG_APPEND("%sea=%.1f", pos ? " " : "", s->ea_x10 / 10.0);
     if (s->has_emax) EVCHG_APPEND("%semax=%.1f", pos ? " " : "", s->emax_x100 / 100.0);
     else if (s->has_emains && s->emains_kw > 0) EVCHG_APPEND("%semax=%d", pos ? " " : "", s->emains_kw);
+    if (s->has_emaxa && s->emaxa_x10 > 0) EVCHG_APPEND("%semaxa=%.1f", pos ? " " : "", s->emaxa_x10 / 10.0);
     if (s->has_emv) EVCHG_APPEND("%semv=%.0f", pos ? " " : "", s->emv_x10 / 10.0);
+    else if (s->has_evmaxv) EVCHG_APPEND("%semv=%.0f", pos ? " " : "", s->evmaxv_x10 / 10.0);
     if (s->has_cdrt) EVCHG_APPEND("%scdrt=%d", pos ? " " : "", s->cdrt);
+    if (s->has_bmsv && s->bmsv_x10 > 0) EVCHG_APPEND("%sbmsv=%.1f", pos ? " " : "", s->bmsv_x10 / 10.0);
+    if (s->has_bmsa && s->bmsa_x10 > 0) EVCHG_APPEND("%sbmsa=%.1f", pos ? " " : "", s->bmsa_x10 / 10.0);
     if (s->has_pv) EVCHG_APPEND("%spv=%.1f", pos ? " " : "", s->pv_x10 / 10.0);
     if (s->has_pa) EVCHG_APPEND("%spa=%.1f", pos ? " " : "", s->pa_x10 / 10.0);
     if (s->has_pv && s->has_pa && s->pa_x10 < 0) {
@@ -3192,7 +3226,19 @@ static void evchg_format(const EvChgSnap *s, char *out, size_t cap) {
     }
     if (s->has_qmin) EVCHG_APPEND("%sqmin=%d", pos ? " " : "", s->qmin);
     if (s->has_tsoc) EVCHG_APPEND("%stsoc_c=%d", pos ? " " : "", s->tsoc_x2 / 2);
-    if (s->has_dc) EVCHG_APPEND("%sdc1=%d", pos ? " " : "", s->dc);
+    if (s->has_dc) {
+        int dc_active = 0;
+        if (s->dc) {
+            if (s->has_evrdy) {
+                dc_active = (s->evrdy || (s->has_ckw && s->ckw > 0) || (s->has_ea && s->ea_x10 >= 5)) ? 1 : 0;
+            } else if (s->has_plug) {
+                dc_active = (s->plug && ((s->has_ckw && s->ckw > 0) || (s->has_ea && s->ea_x10 >= 5))) ? 1 : 0;
+            } else {
+                dc_active = 1;
+            }
+        }
+        EVCHG_APPEND("%sdc1=%d", pos ? " " : "", dc_active);
+    }
 #undef EVCHG_APPEND
 }
 
@@ -3660,6 +3706,49 @@ static int run_selftest(void) {
         evchg_format(&es, eline, sizeof(eline));
         CHECK(strstr(eline, "ckw=49") && strstr(eline, "emax=50.0") && strstr(eline, "emv=485") && strstr(eline, "pnet=46.8"),
               "evchg formatted line matches real IONIQ 6 HPC trace");
+
+        /* Issue #62: Cold 800V BMS target current (0x0C832003), live EVSE max A (0x0CC33A01),
+         * dynamic Alpitronic emax step-down (250 -> 200 -> 150 kW), and 0x0C030A01 plug/evrdy gating. */
+        EvChgSnap es8;
+        memset(&es8, 0, sizeof(es8));
+        static const uint8_t f_30b_on[8]  = {0x79, 0x9c, 0x1e, 0x08, 0x54, 0x00, 0x04, 0x15};
+        static const uint8_t f_30e_64[8]  = {0x00, 0x00, 0x18, 0x06, 0x21, 0x00, 0x40, 0x00};
+        static const uint8_t f_33b_200[8] = {0xe2, 0x63, 0x02, 0x79, 0x23, 0xb3, 0x0a, 0x00};
+        static const uint8_t f_33c_64[8]  = {0x84, 0x1c, 0x6d, 0x03, 0x30, 0x01, 0x00, 0x06};
+        static const uint8_t f_33d_250[8] = {0x00, 0x10, 0x27, 0xa8, 0x61, 0x01, 0x26, 0x6c};
+        static const uint8_t f_33d_200[8] = {0x00, 0x10, 0x27, 0x20, 0x4e, 0x81, 0x1f, 0x6c};
+        static const uint8_t f_33d_150[8] = {0x00, 0x10, 0x27, 0x98, 0x3a, 0x81, 0x1f, 0x6c};
+        static const uint8_t f_323_64[8]  = {0x40, 0x20, 0x6d, 0x03, 0x00, 0x00, 0x00, 0x00};
+        evchg_parse_frame(0x8C030A01u, 8, f_30b_on, &es8);
+        evchg_parse_frame(0x8C030A04u, 8, f_30e_64, &es8);
+        evchg_parse_frame(0x8CC33A01u, 8, f_33b_200, &es8);
+        evchg_parse_frame(0x8CC33A02u, 8, f_33c_64, &es8);
+        evchg_parse_frame(0x8CC33A03u, 8, f_33d_250, &es8);
+        evchg_parse_frame(0x8CC33A03u, 8, f_33d_200, &es8);
+        evchg_parse_frame(0x8CC33A03u, 8, f_33d_150, &es8);
+        evchg_parse_frame(0x8C832003u, 8, f_323_64, &es8);
+        evchg_parse_frame(0x89425A02u, 8, f_25c, &es8);
+        CHECK(es8.has_plug && es8.plug == 1 && es8.has_evrdy && es8.evrdy == 1, "evchg 0x30B active plug=1 evrdy=1");
+        CHECK(es8.has_bmsv && es8.bmsv_x10 == 8256 && es8.has_bmsa && es8.bmsa_x10 == 877, "evchg 0x0C832003 825.6V 87.7A");
+        CHECK(es8.has_emaxa && es8.emaxa_x10 == 2739 && es8.has_evmaxv && es8.evmaxv_x10 == 9081, "evchg 0x0CC33A01 908.1V 273.9A");
+        CHECK(es8.has_emax && es8.emax_x100 == 15000, "evchg live emax steps down 250 -> 200 -> 150 kW");
+        evchg_format(&es8, eline, sizeof(eline));
+        CHECK(strstr(eline, "plug=1") && strstr(eline, "evrdy=1") && strstr(eline, "bmsa=87.7") &&
+              strstr(eline, "emaxa=273.9") && strstr(eline, "emax=150.0") && strstr(eline, "dc1=1"),
+              "evchg 800V formatted line includes real BMS demand and live EVSE limits");
+
+        /* Unplugged / stopped 0x0C030A01 suppresses stale 0x25C dc1=1 when ckw=0 and ea=0 */
+        EvChgSnap es_off;
+        memset(&es_off, 0, sizeof(es_off));
+        static const uint8_t f_30b_unplug[8] = {0x2e, 0xcd, 0x26, 0x10, 0x14, 0x00, 0x04, 0x04};
+        static const uint8_t f_30e_0[8]      = {0x00, 0x00, 0x20, 0x06, 0x21, 0x00, 0x00, 0x0a};
+        static const uint8_t f_25c_stale[8]  = {0x10, 0x00, 0x25, 0x00, 0xbb, 0x4e, 0x36, 0x00};
+        evchg_parse_frame(0x8C030A01u, 8, f_30b_unplug, &es_off);
+        evchg_parse_frame(0x8C030A04u, 8, f_30e_0, &es_off);
+        evchg_parse_frame(0x89425A02u, 8, f_25c_stale, &es_off);
+        evchg_format(&es_off, eline, sizeof(eline));
+        CHECK(es_off.plug == 0 && es_off.evrdy == 0 && strstr(eline, "plug=0") && strstr(eline, "evrdy=0") && strstr(eline, "dc1=0"),
+              "evchg unplugged 0x30B gates stale 0x25C to dc1=0");
 
         char dp[PATH_MAX];
         snprintf(dp, sizeof(dp), "%s/autoheat.doors", test_rd);

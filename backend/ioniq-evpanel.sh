@@ -126,7 +126,7 @@ nav_eta_vals() {
 }
 
 # Live DC / HPC fast-charging telemetry from passive can1 probe (ioniq-autoheat evchg) or test drop file
-# Only runs while the car is charging (chg=1 / dc=1), with 2 s cache and session-sticky EVSE max kW.
+# Only runs while the car is charging (chg=1 / dc=1), with 2 s cache and live EVSE/BMS limits.
 dc_can1_vals() {
     _line=$1
     _is_chg=0
@@ -164,25 +164,6 @@ dc_can1_vals() {
         fi
     fi
     [ -n "$_cached" ] || return 0
-    # Keep the highest EVSE max power seen during this DC session (0x0CC33A03 reports rated max at handshake)
-    _emax_cur=$(printf ' %s ' "$_cached" | sed -n 's/.* emax=\([0-9][0-9.]*\).*/\1/p')
-    _ckw_cur=$(printf ' %s ' "$_cached" | sed -n 's/.* ckw=\([0-9][0-9.]*\).*/\1/p')
-    _emax_old=$(cat "$T/evchg.emax" 2>/dev/null || echo "")
-    _emax_best=$(EM1="$_emax_old" EM2="$_emax_cur" EM3="$_ckw_cur" awk 'BEGIN{
-        m = 0
-        if (ENVIRON["EM1"] + 0 > m) m = ENVIRON["EM1"] + 0
-        if (ENVIRON["EM2"] + 0 > m) m = ENVIRON["EM2"] + 0
-        if (ENVIRON["EM3"] + 0 > m) m = ENVIRON["EM3"] + 0
-        if (m > 0) printf "%.1f", m
-    }')
-    if [ -n "$_emax_best" ]; then
-        printf '%s\n' "$_emax_best" > "$T/evchg.emax" 2>/dev/null || true
-        if [ -n "$_emax_cur" ]; then
-            _cached=$(printf '%s' "$_cached" | sed "s/emax=[^ ]*/emax=$_emax_best/")
-        else
-            _cached="$_cached emax=$_emax_best"
-        fi
-    fi
     printf ' %s' "$_cached"
 }
 
@@ -333,9 +314,10 @@ digest() {
                 V["is3d"] = 1
                 if (b[8] > 0 && b[8] <= 200 && !("soc" in V)) put("soc", b[8] / 2)
                 V["st"] = (int(b[5] / 4) % 2 > 0)
+                if (!(V["st"] + 0)) V["dc"] = 0
             }
-            else if (id == "ec3b501") { if (int(b[4] / 32) % 2 > 0) V["st"] = 1 }
-            else if (id == "ec3b502") { if (b[4] > 0 && b[4] <= 253) V["st"] = 1 }
+            else if (id == "ec3b501") { V["st"] = (int(b[4] / 32) % 2 > 0) ? 1 : 0; if (!(V["st"] + 0)) V["dc"] = 0 }
+            else if (id == "ec3b502") { V["st"] = (b[4] > 0 && b[4] <= 253) ? 1 : 0; if (!(V["st"] + 0)) V["dc"] = 0 }
             else if (id == "55d") { if (b[7] > 0 && b[7] <= 200) put("soc", b[7] / 2) }
             else if (id == "56a") {
                 v = (b[7] % 4) * 256 + b[8]; if (v > 0 && v <= 1022) put("range", v)
@@ -353,9 +335,11 @@ digest() {
                 V["is3d"] = 1
                 if (id == "25c") V["dc"] = (b[1] == 16)
                 else {
-                    # The energy goes up by itself after hard driving, so it must not count as charging
+                    # The energy goes up by itself after hard driving, so it must not count as charging.
+                    # Always clear V["dc"] when EV_FstChrgSta clears or charging stopped (prevents sticky DC view in Park, #62).
                     V["est"] = 1
-                    if (V["st"] + 0) V["dc"] = (int(b[1] / 16) % 4 == 1)
+                    if (int(b[1] / 16) % 4 == 1 && (V["st"] + 0 || V["evrdy"] + 0)) V["dc"] = 1
+                    else V["dc"] = 0
                 }
                 V["left"] = b[3] + b[4] * 256
                 v = b[5] + b[6] * 256; if (v > 0 && v < 65535) energy(v * 2)
@@ -386,7 +370,18 @@ digest() {
                 if (b[2] >= 60 && b[2] <= 160) { V["v12_ldc"] = 1; put("v12", sprintf("%.1f", b[2] / 10)) }
             }
             else if (id == "382") put("bcw", b[8] * 40)
-            else if (id == "326" || id == "c832501") V["st"] = (b[5] % 4 > 0 || int(b[4] / 4) % 4 > 0)
+            else if (id == "326" || id == "c832501") {
+                V["st"] = (b[5] % 4 > 0 || int(b[4] / 4) % 4 > 0)
+                if (!(V["st"] + 0)) V["dc"] = 0
+            }
+            else if (id == "30b") {
+                V["is3d"] = 1
+                v = int(b[4] / 4) % 4
+                i = int(b[4] / 16) % 4
+                V["evrdy"] = (int(b[8] / 16) % 4 == 1 && i == 0) ? 1 : 0
+                V["plug"] = (v > 0 || int(b[8] / 16) % 4 == 1) ? 1 : 0
+                if (!(V["evrdy"] + 0)) V["dc"] = 0
+            }
             else if (id == "2b7" || id == "ac2b502") {
                 v = b[1] + (b[2] % 8) * 256
                 if (v > 0 && v <= 2046) {
@@ -411,17 +406,25 @@ digest() {
             else if (id == "1f7") { v = b[1] + b[2] * 256; if (v > 0 && v < 6000) V["qmin"] = v }
             else if (id == "1f8") V["lac"] = b[6] + b[7] * 256
             else if (id == "30e") { v = (b[8] % 2) * 256 + b[7]; if (v <= 450) put("ckw", v) }
+            else if (id == "33b") {
+                v = b[4] + b[5] * 256; if (v >= 1500 && v <= 10500 && !("emv" in V)) put("emv", sprintf("%.0f", v / 10))
+                v = b[6] + b[7] * 256; if (v > 0 && v <= 6000) put("emaxa", sprintf("%.1f", v / 10))
+            }
             else if (id == "33c") {
                 v = b[1] + b[2] * 256; if (v > 0 && v <= 10500) put("ev", sprintf("%.1f", v / 10))
                 v = b[3] + b[4] * 256; if (v > 0 && v <= 6000) put("ea", sprintf("%.1f", v / 10))
             }
             else if (id == "33d") {
                 v = b[4] + b[5] * 256
-                if (v > 0 && v <= 45000 && (!("emax" in V) || v / 100 > V["emax"] + 0)) put("emax", sprintf("%.1f", v / 100))
+                if (v > 0 && v <= 45000) put("emax", sprintf("%.1f", v / 100))
             }
             else if (id == "30c") {
                 put("cdrt", b[1] % 4)
                 v = b[7] + b[8] * 256; if (v >= 1500 && v <= 10500) put("emv", sprintf("%.0f", v / 10))
+            }
+            else if (id == "323") {
+                v = b[1] + b[2] * 256; if (v >= 2000 && v <= 10500) put("bmsv", sprintf("%.1f", v / 10))
+                v = b[3] + b[4] * 256; if (v <= 6000) put("bmsa", sprintf("%.1f", v / 10))
             }
             else if (id == "237") {
                 v = b[6] + b[7] * 256; if (v >= 2000 && v <= 9500) put("pv", sprintf("%.1f", v / 10))
@@ -470,10 +473,10 @@ digest() {
         }
         function out(k, v){ line = line " " k "=" v }
         BEGIN {
-            m = split("2fc bc2fa02 c832001 ec3b501 ec3b502 55d 56a 5ae 1df 19f 169 25c 9425a02 227 2b7 ac2b502 253 397 91 258 25d 92 257 382 326 c832501 410 226 8822501 2ff 2b8 333 334 1f7 1f8 30e 33c 33d 30c 237 3bb", K, " ")
+            m = split("2fc bc2fa02 c832001 ec3b501 ec3b502 55d 56a 5ae 1df 19f 169 25c 9425a02 227 2b7 ac2b502 253 397 91 258 25d 92 257 382 326 c832501 410 226 8822501 2ff 2b8 333 334 1f7 1f8 30b 30e 323 33b 33c 33d 30c 237 3bb", K, " ")
             for (i = 1; i <= m; i++) WANT[K[i]] = 1
             # The same frames under their 29-bit id, checked on an IONIQ 6
-            m = split("8822502 227 9425003 253 e439502 397 2409001 91 9425503 258 2409002 92 9425502 257 ac2b503 2b8 cc33003 333 cc33004 334 7c1f502 1f7 c030a04 30e cc33a02 33c cc33a03 33d c030a02 30c 8c23502 237 ec3ba01 3bb", K, " ")
+            m = split("8822502 227 9425003 253 e439502 397 2409001 91 9425503 258 2409002 92 9425502 257 ac2b503 2b8 cc33003 333 cc33004 334 7c1f502 1f7 c030a01 30b c030a04 30e c832003 323 cc33a01 33b cc33a02 33c cc33a03 33d c030a02 30c 8c23502 237 ec3ba01 3bb", K, " ")
             for (i = 1; i < m; i += 2) { SAME[K[i]] = K[i+1]; WANT[K[i]] = 1 }
         }
         !go && $1 == "GO" { go = 1; next }
@@ -503,11 +506,16 @@ digest() {
                 still = (HO[hn] == HO[j] && HO[hn] > 0)
                 if (dt >= 45 && now - HT[hn] < 240) kw = de * 3.6 / dt
             }
+            if (("est" in V) && !(V["st"] + 0) && !(V["evrdy"] + 0)) V["dc"] = 0
+            if (("plug" in V) && !(V["plug"] + 0) && !(V["evrdy"] + 0)) { V["st"] = 0; V["dc"] = 0 }
             chg = (V["st"] + 0 || V["dc"] + 0 || (kw > 0.5 && still && !("est" in V))) ? 1 : 0
+            if (("plug" in V) && !(V["plug"] + 0) && !(V["evrdy"] + 0)) chg = 0
             if (("kw" in A) && now - A["kw"] < 60 && V["kw"] * V["kw"] > 1) chg = 0
             if (chg && !(V["chg"] + 0)) V["ec"] = (hn > 1 && still) ? HE[j] : V["e"]
             V["chg"] = chg
             out("chg", chg); out("dc", V["dc"] + 0)
+            if ("plug" in V) out("plug", V["plug"] + 0)
+            if ("evrdy" in V) out("evrdy", V["evrdy"] + 0)
             i = (chg && !(V["dc"] + 0)) ? "ac" : "dc"
             if (V["t" i] + 0) out("tgt", V["t" i]); if (V["s" i] + 0) out("tsoc", V["s" i])
             if (!chg && V["left"] + 0 > 0 && V["left"] < 65535) out("fc", V["left"])
@@ -517,11 +525,11 @@ digest() {
                 if ("ec" in V) out("add", V["e"] - V["ec"])
                 if (V["dc"] + 0 && V["left"] + 0) out("left", V["left"])
                 else if (V["dc"] + 0 && V["qmin"] + 0) out("left", V["qmin"])
-                m = split("ckw ev ea emax emv cdrt pv pa qmin", K, " ")
+                m = split("ckw ev ea emax emaxa emv cdrt pv pa bmsa bmsv qmin", K, " ")
                 for (i = 1; i <= m; i++) if (K[i] in V) out(K[i], V[K[i]])
                 if (("pv" in V) && ("pa" in V) && V["pa"] + 0 < 0) out("pnet", sprintf("%.1f", (V["pv"] + 0) * (-(V["pa"] + 0)) / 1000))
             } else {
-                delete V["emax"]
+                delete V["emax"]; delete V["emaxa"]; delete V["bmsa"]; delete V["bmsv"]
             }
             if (("odo0" in V) && ("e0" in V)) { out("km", sprintf("%.1f", V["odo"] - V["odo0"])); out("use", V["e0"] - V["e"]) }
             if (("os" in V) && V["odo"] - V["os"] > 0) { out("dk", sprintf("%.1f", V["odo"] - V["os"])); out("dw", V["drv"] + rest() - V["ws"]) }
