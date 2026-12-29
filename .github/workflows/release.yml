@@ -35,6 +35,9 @@ jobs:
                 backend/ioniq-autoproj.sh backend/ioniq-fastboot.sh backend/ioniq-evpanel.sh backend/ioniq-carinfo.sh backend/ioniq-drivedata.sh \
                 systemd/ioniqapp-boot.sh deploy/payload.sh
           bash -n install.sh uninstall.sh scripts/make-release.sh deploy/make_usb.sh deploy/install_ssh.sh
+          python3 scripts/check_qml.py
+          python3 scripts/check_i18n.py
+          sh tests/vehicle-matrix.sh
           sh tests/redact.sh
           sh tests/logs-export.sh
           sh tests/rclimate.sh

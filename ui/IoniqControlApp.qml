@@ -7252,14 +7252,12 @@ Rectangle {
                             spacing: 4
 
                             Text {
-                                width: parent.width; elide: Text.ElideRight
-                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                 text: tr("Auto Preconditioning (Google / Apple Maps)")
                                 color: cTextStrong
                                 font.family: "HKMC_FONT_R"
                                 font.pixelSize: 31
                                 height: 40; verticalAlignment: Text.AlignVCenter
-                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                 elide: Text.ElideRight; width: parent.width
                             }
                             Text {

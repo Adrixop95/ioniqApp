@@ -2,7 +2,7 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
-## v2.9.0-beta5 (2026-12-29)
+## v2.9.0-beta6 (2026-12-29)
 
 - Split-screen EV charging dashboard (`#62`): unified the `evchg` `CAN_RAW_FILTER` whitelist with a single `kEvchgIds[]` table so live BMS charging demand (`0x0C832003` / `0x323`), EVSE current and power limits (`0x0CC33A01` / `0x33B`), and plug status (`0x0C030A01` / `0x30B`) reach user space instead of being filtered out in kernel space.
 - `v2.9.0` Control UI fixes: restored full-row tap navigation on **Wi-Fi Connections** (`>`), moved Option Guide triggers to dedicated `i` buttons on USM checkbox rows, added horizontal auto-fit / elision across translated row titles, gated `addioCable`-only rows when standalone, kept toast banners inside Column 2, and suppressed false AAC shim warnings on Wi-Fi-less Kia EV6 (`vbtd-63`) units.

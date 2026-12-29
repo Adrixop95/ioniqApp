@@ -27,6 +27,48 @@ def blank(match):
     return re.sub(r"[^\n]", " ", match.group(0))
 
 
+def check_duplicate_qml_props(path: pathlib.Path, code: str) -> int:
+    """Catch duplicate QML property bindings ('Property value set multiple times') before qmlscene."""
+    errs = 0
+    # Stack entries: ('qml', set_of_props) or ('js', None)
+    stack = []
+    pending_kind = "qml"
+    prop_re = re.compile(r"^([a-zA-Z_][a-zA-Z0-9_.]*)\s*:(?!=)")
+    qml_obj_re = re.compile(r"(?:^|[;{}])\s*(?:[a-zA-Z_]\w*\s*:\s*)?[A-Z]\w*(?:\.[A-Z]\w*)*\s*$")
+    for lineno, raw_line in enumerate(code.splitlines(), 1):
+        for tok in re.split(r"([{};])", raw_line):
+            t = tok.strip()
+            if not t:
+                continue
+            if t == "{":
+                stack.append((pending_kind, set() if pending_kind == "qml" else None))
+                pending_kind = "js"
+            elif t == "}":
+                if stack:
+                    stack.pop()
+                pending_kind = "qml" if (not stack or stack[-1][0] == "qml") else "js"
+            elif t == ";":
+                if not stack or stack[-1][0] == "qml":
+                    pending_kind = "qml"
+            else:
+                in_qml = bool(stack and stack[-1][0] == "qml")
+                if not stack or in_qml:
+                    if qml_obj_re.search(t):
+                        pending_kind = "qml"
+                    else:
+                        pending_kind = "js"
+                if in_qml and "?" not in t and not t.startswith(("property ", "signal ", "function ", "readonly ")):
+                    m = prop_re.match(t)
+                    if m:
+                        prop = m.group(1)
+                        seen = stack[-1][1]
+                        if prop in seen:
+                            print(f"{path.relative_to(ROOT)}:{lineno}: duplicate QML property '{prop}'")
+                            errs += 1
+                        seen.add(prop)
+    return errs
+
+
 errors = 0
 files = sorted([*ROOT.glob("ui/*.qml"), *ROOT.glob("ui/*.js")])
 for path in files:
@@ -36,6 +78,8 @@ for path in files:
             line = code.count("\n", 0, match.start()) + 1
             print(f"{path.relative_to(ROOT)}:{line}: {name} is not ES5")
             errors += 1
+    if path.suffix == ".qml":
+        errors += check_duplicate_qml_props(path, code)
 if errors:
     sys.exit(1)
-print(f"qml: {len(files)} files are ES5")
+print(f"qml: {len(files)} files are ES5 and duplicate-property clean")
