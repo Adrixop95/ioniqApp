@@ -6505,7 +6505,7 @@ cmd_wifi_forget() {
 
 cmd_system_reboot() {
     log "system_reboot requested from UI"
-    _rb_cmd='cd /tmp 2>/dev/null || true; sync; sleep 1; /bin/systemctl --no-block reboot 2>/dev/null || systemctl --no-block reboot 2>/dev/null || /sbin/reboot 2>/dev/null || true; sleep 3; sync; /bin/systemctl --force reboot 2>/dev/null || /sbin/reboot -f 2>/dev/null || reboot -f 2>/dev/null'
+    _rb_cmd='cd /tmp 2>/dev/null || true; sleep 1; sync; sync; if dbus-send --system --print-reply --reply-timeout=3000 --dest=com.lge.car.micom /Ihu com.lge.car.micom.ihu.SetHWPeripheralReset array:byte:0,0 >/dev/null 2>&1; then sleep 3; fi; sync; systemctl --no-block reboot 2>/dev/null || /bin/systemctl --no-block reboot 2>/dev/null || /sbin/reboot 2>/dev/null || true; sleep 3; sync; systemctl --force reboot 2>/dev/null || /bin/systemctl --force reboot 2>/dev/null || /sbin/reboot -f 2>/dev/null || reboot -f 2>/dev/null'
     if command -v setsid >/dev/null 2>&1; then
         setsid /bin/sh -c "$_rb_cmd" </dev/null >/dev/null 2>&1 &
     else

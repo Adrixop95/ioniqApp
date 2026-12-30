@@ -4,6 +4,8 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+- Restart button and USB installer (`#166`): request the native Micom hardware reset (`com.lge.car.micom.ihu.SetHWPeripheralReset`) after flushing storage with `sync`, keeping `systemctl reboot` as fallback, so the head unit no longer reboots twice after restarting from IONIQ Control.
+
 ## v2.9.0-beta8 (2026-12-30)
 
 - Fast Boot (`#129`): when reversing right after startup, the rear/front camera (`APP_CAMERA` / `APP_CAMERAFRONT`) no longer counts as the Home screen being drawn and extends the Home paint wait cap (up to +30 s), preventing `AppNavi` from launching during the Confirm-to-Home transition.
