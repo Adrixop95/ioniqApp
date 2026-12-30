@@ -2,11 +2,12 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
-## Unreleased
+## v2.9.0-beta7 (2026-12-30)
 
-- The message on Home while CarPlay connects again (**The connection broke off...**) could stay in English in every language: the words are now asked for again when the first question gets no answer.
-- Reports mask the phone's Wi-Fi address also in the form the Wi-Fi driver writes it (`for peer ffffffde:...`).
-- Settings guide: what **Automatic** means for **Car Hotspot Wi-Fi** in Europe since addioCable v1.2.105-beta6.
+- Split-screen EV dashboard on 2D M-CAN vehicles (`#132`, Hyundai Kona Electric `OS_E_PE` and Hyundai Inster): decodes signed traction/regen power (`0x57D`), PTC cabin heater (`0x56B`), A/C compressor and extra climate-off range (`0x56A`), and battery heater/chiller care power (`0x57E` + `0x135`).
+- Control UI polish (`#153`, `#154`, `#156`): auto-sizes the busy modal card (`640..1360 px`) so long German/localized labels never clip, debounces HUD brightness `+/-` steppers silently (`800 ms`) without flashing a blocking modal on every tap, and retries loading localized words on the Home connecting overlay if the first fetch arrives early.
+- USB install & log collection: arms persistent `collect-ioniqapp-keep` after deploy so re-inserting the install USB stick after a drive exports logs automatically every time while skipping redundant cold-boot exports (`< 75 s` uptime) when the stick is left plugged in across the install reboot.
+- Diagnostics privacy (`#156`): masks signed-char `bcmdhd` peer MAC addresses (`for peer ffffffde:...`) in collected log bundles and updates the European 40 MHz `Automatic` hotspot note in `docs/SETTINGS-GUIDE.md`.
 
 ## v2.9.0-beta6 (2026-12-29)
 
