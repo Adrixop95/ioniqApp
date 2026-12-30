@@ -4,15 +4,12 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+## v2.9.0-beta8 (2026-12-30)
+
 - Fast Boot (`#129`): when reversing right after startup, the rear/front camera (`APP_CAMERA` / `APP_CAMERAFRONT`) no longer counts as the Home screen being drawn and extends the Home paint wait cap (up to +30 s), preventing `AppNavi` from launching during the Confirm-to-Home transition.
-- The app asks "are you sure?" before an action that disconnects CarPlay or Wi-Fi, turns off the auto-start, allows OTA updates, deletes a network or a log, or runs a script from USB.
-- System Information (at the end of the app's settings) shows the installed version of addioCable too, next to the one of IONIQ Tools.
-- Settings: "Auto-detected: ..." no longer runs into the language next to it.
-- New switch **Parked apps (Android Auto)** in `CarPlay & SSH`, off by default and experimental: official parked apps such as YouTube and Layby in wireless Android Auto while stationary or charging (addioCable `#199`). It is the same setting as addioCable's USB markers `aa-dhu-on` / `aa-dhu-off`, so both always agree. Driving restrictions are not touched. Needs addioCable v1.2.105-beta7 or newer.
-- Log reports no longer contain the serial number of the USB stick.
-- Less work for the CPU while Home is on the screen: its questions about CarPlay and the Star button, about 5 times a second, no longer start a process each.
-- A USB stick left in the car no longer collects logs at every start after an install, and looking for markers no longer starts programs for every file on it.
-- All-in-One stick: a setting for addioCable is applied at once and no longer waits for a log report that nobody asked for.
+- Split-screen EV dashboard on 2D M-CAN vehicles (`#132`, Hyundai Kona Electric `OS_E_PE` and Hyundai Inster): ignores `ElectricityUseWidgetModel.consumptionPwr === 0` on 2D `E_CAN_2` (`canType === 0`) so live M-CAN climate power (`o.clw`) is no longer shadowed by `0.0 kW`.
+- Control UI & System Information (`#163`, `#164`): adds an experimental **Parked apps (Android Auto)** switch in `CarPlay & SSH` (`aa_dhu`), displays the installed `addioCable` version next to `IONIQ Tools` in System Information, prevents `"Auto-detected: ..."` label overlap in Settings, and asks before disruptive actions (disconnecting CarPlay/Wi-Fi, disabling auto-start, allowing OTA, deleting logs/networks, or running USB scripts as root).
+- CPU & USB boot performance (`#158`, `#161`, `#162`): answers Home's 5 Hz `/api/starkey/poll` and `/api/carplay/opening` queries in-process without forking, replaces external processes in USB marker scanning with pure shell, skips cold-boot log collection when an install stick stays plugged in, and masks colon-delimited USB `SerialNumber:` kernel lines in log reports.
 
 ## v2.9.0-beta7 (2026-12-30)
 
