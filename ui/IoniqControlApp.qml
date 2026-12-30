@@ -396,6 +396,7 @@ Rectangle {
     property string sysHostname: "Gen5W"
     property string sysFwVersion: ""
     property string sysAppVersion: ""
+    property string sysAddioVersion: ""
     // Electric-only rows show when true; the backend adds the owner's choice from Settings -> Vehicle Type
     property bool evFeatures: Vehicle.isElectric(Qt.application.arguments)
     property bool smallScreen: Vehicle.isSmallScreen(Qt.application.arguments)
@@ -941,6 +942,7 @@ Rectangle {
                 sysHostname = d.system.hostname || "Gen5W";
                 sysFwVersion = d.system.fw_version || "";
                 sysAppVersion = d.system.app_version || "";
+                sysAddioVersion = d.system.addio_version || "";
                 sysCarType = d.system.car_type || "";
                 sysLcdType = d.system.lcd_type || "";
             }
@@ -2588,7 +2590,7 @@ Rectangle {
         if (key === "sys_info") {
             return {
                 title: tr("System Information"),
-                summary: tr("Displays the installed IONIQ Control version, Gen5W_L firmware build, Day/Night theme state, and local root backend health."),
+                summary: tr("Displays the installed versions of IONIQ Tools and addioCable, Gen5W_L firmware build, Day/Night theme state, and local root backend health."),
                 options: [
                     { name: tr("Automatic Day / Night"), desc: tr("Follows the instrument cluster dimmer and headlight sensor live via AppHomeModel.") },
                     { name: tr("Local Backend (127.0.0.1:8787)"), desc: tr("Executes privileged head-unit actions locally on the loopback interface with zero external network exposure.") }
@@ -12141,6 +12143,7 @@ Rectangle {
 
                         Column {
                             anchors.left: langRadio.right; anchors.leftMargin: 24
+                            anchors.right: parent.right; anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 0
                             Text {
@@ -12156,6 +12159,9 @@ Rectangle {
                                 font.family: "HKMC_FONT_R"
                                 font.pixelSize: fs(18)
                                 height: langGrid.compact ? 20 : 28; verticalAlignment: Text.AlignVCenter
+                                // "Auto-detected: ..." is longer than a third of the row in most languages
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14
                             }
                         }
 
@@ -12276,20 +12282,23 @@ Rectangle {
                             height: 32; verticalAlignment: Text.AlignVCenter
                         }
                         Text {
-                            text: brandAppName + " " + (sysAppVersion ? sysAppVersion : "v2.8") + "  ·  " + (sysFwVersion ? sysFwVersion : "Gen5W_L") + "  ·  Host: " + sysHostname
-                            color: cTextSub
+                            text: "IONIQ Tools " + (sysAppVersion || "?") + "  ·  addioCable " + (cpInstalled ? (sysAddioVersion || "?") : "(" + tr("not installed") + ")")
+                            color: cText
                             font.family: "HKMC_FONT_R"
-                            font.pixelSize: fs(23)
+                            font.pixelSize: fs(25)
                             height: 32; verticalAlignment: Text.AlignVCenter
                             width: parent.width; elide: Text.ElideRight
-                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 19
                         }
                         Text {
-                            text: tr("Active theme: %1", isGenesis ? "Genesis (Copper)" : isKiaBlue ? tr("Kia Blue (Eco)") : isKia ? tr("Kia Dark (neon)") : (isDay ? tr("Day (automatic)") : tr("Night (automatic)"))) + "  ·  Backend: " + (backendOnline ? "127.0.0.1:8787 OK" : "Offline")
+                            // The column is full to its end (720 px high screen): no further line fits here
+                            text: (sysFwVersion || "Gen5W_L") + "  ·  " + tr("Active theme: %1", isGenesis ? "Genesis (Copper)" : isKiaBlue ? tr("Kia Blue (Eco)") : isKia ? tr("Kia Dark (neon)") : (isDay ? tr("Day (automatic)") : tr("Night (automatic)"))) + "  ·  Backend: " + (backendOnline ? "OK" : "Offline")
                             color: cTextSub
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: fs(22)
                             height: 32; verticalAlignment: Text.AlignVCenter
+                            width: parent.width; elide: Text.ElideRight
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 17
                         }
                     }
                 }

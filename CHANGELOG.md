@@ -4,6 +4,8 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+- System Information (at the end of the app's settings) shows the installed version of addioCable too, next to the one of IONIQ Tools.
+- Settings: "Auto-detected: ..." no longer runs into the language next to it.
 - New switch **Parked apps (Android Auto)** in `CarPlay & SSH`, off by default and experimental: official parked apps such as YouTube and Layby in wireless Android Auto while stationary or charging (addioCable `#199`). It is the same setting as addioCable's USB markers `aa-dhu-on` / `aa-dhu-off`, so both always agree. Driving restrictions are not touched. Needs addioCable v1.2.105-beta7 or newer.
 - Log reports no longer contain the serial number of the USB stick.
 - Less work for the CPU while Home is on the screen: its questions about CarPlay and the Star button, about 5 times a second, no longer start a process each.
