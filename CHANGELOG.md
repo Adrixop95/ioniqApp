@@ -4,6 +4,7 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+- Log reports no longer contain the serial number of the USB stick.
 - Less work for the CPU while Home is on the screen: its questions about CarPlay and the Star button, about 5 times a second, no longer start a process each.
 - A USB stick left in the car no longer collects logs at every start after an install, and looking for markers no longer starts programs for every file on it.
 - All-in-One stick: a setting for addioCable is applied at once and no longer waits for a log report that nobody asked for.
