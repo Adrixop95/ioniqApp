@@ -281,6 +281,7 @@ if has_marker uninstall-ioniqapp || has_marker uninstall-all || has_marker unins
     consume_marker deploy-ioniqapp
     consume_marker deploy-ioniqapp-reboot
     consume_marker collect-ioniqapp
+    consume_marker collect-ioniqapp-keep
     consume_marker uninstall-ioniqapp
     if [ "$COMBINED_UNINSTALL" != "1" ]; then
         consume_marker uninstall-all
@@ -295,11 +296,26 @@ fi
 # ---- 2. PRIVACY-REDACTED LOG & BUG-REPORT COLLECTOR (no reboot) ------------------------------
 WANT_IQ_COLLECT=0
 GENERIC_COLLECT=0
-if has_marker collect-ioniqapp || has_marker diag-ioniqapp || has_marker collect-ioniqapp-keep; then
-    WANT_IQ_COLLECT=1
-elif has_marker collect || has_marker logs || has_marker collect-keep; then
-    WANT_IQ_COLLECT=1
-    GENERIC_COLLECT=1
+if ! has_marker deploy && ! has_marker deploy-all && ! has_marker deploy-ioniqapp && ! has_marker deploy-ioniqapp-reboot; then
+    if has_marker collect-ioniqapp || has_marker diag-ioniqapp || has_marker collect-ioniqapp-keep; then
+        WANT_IQ_COLLECT=1
+    elif has_marker collect || has_marker logs || has_marker collect-keep; then
+        WANT_IQ_COLLECT=1
+        GENERIC_COLLECT=1
+        if ! has_marker collect && ! has_marker logs; then
+            _iq_ckf=$(find_marker collect-keep || true)
+            _iq_ckv=""
+            [ -n "$_iq_ckf" ] && _iq_ckv=$(tr -d '\r\n ' < "$_iq_ckf" 2>/dev/null || true)
+            if [ "$_iq_ckv" = "auto-post-deploy" ]; then
+                _iq_up=$(awk '{print int($1)}' "${UPTIME_FILE:-/proc/uptime}" 2>/dev/null || echo 999)
+                case "$_iq_up" in ''|*[!0-9]*) _iq_up=999 ;; esac
+                if [ "$_iq_up" -lt 75 ]; then
+                    WANT_IQ_COLLECT=0
+                    GENERIC_COLLECT=0
+                fi
+            fi
+        fi
+    fi
 fi
 
 if [ "$WANT_IQ_COLLECT" = "1" ]; then
@@ -921,8 +937,9 @@ if [ "$DO_DEPLOY" = "1" ]; then
         exit 0
     fi
 
-    # Auto-arm collect-ioniqapp (non-empty 2B file) so next USB insert collects diagnostic logs in 1 step!
-    printf '1\n' > "$usb_root/collect-ioniqapp" 2>/dev/null || true
+    # Auto-arm collect-ioniqapp-keep (non-empty file) so every subsequent USB insert collects diagnostic logs!
+    rm -f "$usb_root/collect-ioniqapp" "$usb_root/collect-ioniqapp.txt" 2>/dev/null || true
+    printf 'auto\n' > "$usb_root/collect-ioniqapp-keep" 2>/dev/null || true
 
     if [ "$DO_REBOOT" = "1" ] && [ "$SVC_INSTALLED" != "1" ]; then
         log "WARN: reboot skipped, IONIQ Tools would not start after it - starting it live instead"
