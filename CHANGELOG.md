@@ -4,7 +4,9 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
-- Restart button and USB installer (`#166`): request the native Micom hardware reset (`com.lge.car.micom.ihu.SetHWPeripheralReset`) after flushing storage with `sync`, keeping `systemctl reboot` as fallback, so the head unit no longer reboots twice after restarting from IONIQ Control.
+## v2.9.0-beta9 (2026-12-30)
+
+- Restart button and USB installer (`#166`, `#146`): request the native Micom hardware reset (`com.lge.car.micom.ihu.SetHWPeripheralReset`) after flushing storage with `sync`, keeping `systemctl reboot` as fallback, so the head unit boots cleanly once after restarting from IONIQ Control.
 
 ## v2.9.0-beta8 (2026-12-30)
 
