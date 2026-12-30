@@ -263,19 +263,23 @@ if has_marker uninstall-ioniqapp || has_marker uninstall-all || has_marker unins
     for _m in \
         /app/share/AppHomeScreen/qml_eco3.0/HomeScreen/QHMI_HomeScreenMain_Advanced.qml \
         /app/share/AppHomeScreen/qml_eco3.0/component/QMenuPageNoDrag.qml \
+        /app/share/AppHomeScreen/qml_eco3.0/component/QButtonBatteryHomeItemEco3.qml \
         /app/share/AppStandbyClock/qml_eco3.0/Screen_AppStandbyClock_Confirm_Profile.qml \
         /app/share/AppStandbyClock/qml_eco3.0/Screen_AppStandbyClock_Confirm.qml \
         /app/share/Statusbar/qml_eco3.0/main.qml \
+        /app/share/AppOSDManager/qml_eco3.0/mainOSD.qml \
         /app/share/AppHomeScreen/qml_new2.0/HomeScreen/QHMI_HomeScreenMain_Advanced.qml \
         /app/share/AppHomeScreen/qml_new2.0/component/QMenuPageNoDrag.qml \
         /app/share/AppStandbyClock/new_qml/Screen_AppStandbyClock_Confirm_Profile.qml \
         /app/share/AppStandbyClock/new_qml/Screen_AppStandbyClock_Confirm.qml \
         /app/share/Statusbar/qml_new2.0/main.qml \
+        /app/share/AppOSDManager/qml_new2.0/mainOSD.qml \
         /app/share/AppHomeScreen/qml_genesis/HomeScreen/QHMI_HomeScreenMain_Advanced.qml \
         /app/share/AppHomeScreen/qml_genesis/component/QMenuPageNoDrag.qml \
         /app/share/AppStandbyClock/qml_genesis/Screen_AppStandbyClock_Confirm_Profile.qml \
         /app/share/AppStandbyClock/qml_genesis/Screen_AppStandbyClock_Confirm.qml \
         /app/share/Statusbar/qml_genesis/main.qml \
+        /app/share/AppOSDManager/qml_genesis/mainOSD.qml \
         /app/plugins/CompassWidget/qml/QHMI_CompassWidget_Main_AW.qml \
         /app/plugins/ClockWidget/qml/QHMI_ClockWidget_ScreenMain_AW.qml \
         /app/bin/hyundaiENew.mp4; do
@@ -681,19 +685,23 @@ if [ "$DO_DEPLOY" = "1" ]; then
     for _m in \
         /app/share/AppHomeScreen/qml_eco3.0/HomeScreen/QHMI_HomeScreenMain_Advanced.qml \
         /app/share/AppHomeScreen/qml_eco3.0/component/QMenuPageNoDrag.qml \
+        /app/share/AppHomeScreen/qml_eco3.0/component/QButtonBatteryHomeItemEco3.qml \
         /app/share/AppStandbyClock/qml_eco3.0/Screen_AppStandbyClock_Confirm_Profile.qml \
         /app/share/AppStandbyClock/qml_eco3.0/Screen_AppStandbyClock_Confirm.qml \
         /app/share/Statusbar/qml_eco3.0/main.qml \
+        /app/share/AppOSDManager/qml_eco3.0/mainOSD.qml \
         /app/share/AppHomeScreen/qml_new2.0/HomeScreen/QHMI_HomeScreenMain_Advanced.qml \
         /app/share/AppHomeScreen/qml_new2.0/component/QMenuPageNoDrag.qml \
         /app/share/AppStandbyClock/new_qml/Screen_AppStandbyClock_Confirm_Profile.qml \
         /app/share/AppStandbyClock/new_qml/Screen_AppStandbyClock_Confirm.qml \
         /app/share/Statusbar/qml_new2.0/main.qml \
+        /app/share/AppOSDManager/qml_new2.0/mainOSD.qml \
         /app/share/AppHomeScreen/qml_genesis/HomeScreen/QHMI_HomeScreenMain_Advanced.qml \
         /app/share/AppHomeScreen/qml_genesis/component/QMenuPageNoDrag.qml \
         /app/share/AppStandbyClock/qml_genesis/Screen_AppStandbyClock_Confirm_Profile.qml \
         /app/share/AppStandbyClock/qml_genesis/Screen_AppStandbyClock_Confirm.qml \
-        /app/share/Statusbar/qml_genesis/main.qml; do
+        /app/share/Statusbar/qml_genesis/main.qml \
+        /app/share/AppOSDManager/qml_genesis/mainOSD.qml; do
         while grep -qF " $_m " /proc/mounts 2>/dev/null; do umount -l "$_m" 2>/dev/null || break; done
     done
 
@@ -709,22 +717,26 @@ if [ "$DO_DEPLOY" = "1" ]; then
                 _hd=/app/share/AppHomeScreen/qml_eco3.0
                 _sd=/app/share/AppStandbyClock/qml_eco3.0
                 _bd=/app/share/Statusbar/qml_eco3.0
+                _od=/app/share/AppOSDManager/qml_eco3.0
                 ;;
             new2.0)
                 _hd=/app/share/AppHomeScreen/qml_new2.0
                 _sd=/app/share/AppStandbyClock/new_qml
                 _bd=/app/share/Statusbar/qml_new2.0
+                _od=/app/share/AppOSDManager/qml_new2.0
                 ;;
             genesis)
                 _hd=/app/share/AppHomeScreen/qml_genesis
                 _sd=/app/share/AppStandbyClock/qml_genesis
                 _bd=/app/share/Statusbar/qml_genesis
+                _od=/app/share/AppOSDManager/qml_genesis
                 ;;
         esac
         [ -f "$_hd/component/QMenuPageNoDrag.qml" ] && [ -f "$_hd/HomeScreen/QHMI_HomeScreenMain_Advanced.qml" ] || continue
         [ -d "$_sd" ] || _sd=""
         [ -d "$_bd" ] || _bd=""
-        if "$PATCHER" "$_hd" "$QML_TMP/$_t" "$_sd" "$_bd" >> "$LOG" 2>&1; then
+        [ -d "$_od" ] || _od=""
+        if "$PATCHER" "$_hd" "$QML_TMP/$_t" "$_sd" "$_bd" "" "" "$_od" >> "$LOG" 2>&1; then
             PATCHED_THEMES=$((PATCHED_THEMES + 1))
             log "patched theme $_t OK"
         else

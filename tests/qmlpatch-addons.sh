@@ -185,8 +185,59 @@ for f in Statusbar_main.qml Statusbar_main_noev.qml; do
     grep -q 'running: iqBarSafeHost && iqBarCarplay.visible && bridgeInstalled' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost timer gate in $f"
     grep -q 'if (!iqBarSafeHost) return' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost onTriggered guard in $f"
 done
-grep -q '^QMLPATCH_VER=10$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=10 in qml_stock.sha256"
+grep -q '^QMLPATCH_VER=11$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=11 in qml_stock.sha256"
 grep -q 'd\.brand === "kia_blue"' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected kia_blue in ioniqCheckStarKey()"
+grep -q 'indstillinger' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected Danish indstillinger in ioniqDetectCarLang()"
+grep -q 'ioniqStarArmed = true' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected ioniqStarArmed re-arm on returning to Home"
+
+# AppOSDManager mainOSD.qml (#175) & QButtonBatteryHomeItemEco3.qml (EV6 Home) C/Python parity
+mkdir -p "$TMP/osd" "$TMP/out_py_ext" "$TMP/out_c_ext"
+cat > "$TMP/stock/component/QButtonBatteryHomeItemEco3.qml" <<'EOF'
+import QtQuick 2.0
+Item {
+    id: root
+    property bool checkDayGui: AppHomeModel.dayLightSuffix === "#GUI_DAY"
+     Q_ThemeImage {
+        id: img_battery_bg_nor_war
+        themeSource: isNor ? defineModel.home_ic_battery_bg_nor.replace("@", getImgType()) : defineModel.home_ic_battery_bg_war.replace("@", getImgType())
+        height: sourceSize.height
+        width: sourceSize.width
+    }
+     Q_ThemeImage {
+        id: img_battery_cover
+        themeSource: defineModel.home_ic_battery_cover.replace("@", getImgType())
+        height: sourceSize.height
+        width: sourceSize.width
+    }
+}
+EOF
+cat > "$TMP/osd/mainOSD.qml" <<'EOF'
+import QtQuick 2.0
+Image {
+    id : main
+    x: 0; y: 0; width: DEVICE_WIDTH; height: ConstantModel.STATUSBAR_HEIGHT
+    Connections {
+        target: AppOSDEngine
+        onOsdData: {
+            console.log("data");
+            osdLoader.source = ""
+        }
+    }
+}
+EOF
+python3 "$REPO/patch/patch_qml.py" "$TMP/stock" "$TMP/out_py_ext" "" "" "$UI_BASE" "$TMP/empty_addons" "$TMP/osd" >/dev/null
+"$TMP/ioniq-qmlpatch" "$TMP/stock" "$TMP/out_c_ext" "" "" "$UI_BASE" "$TMP/empty_addons" "$TMP/osd" >/dev/null
+for f in QButtonBatteryHomeItemEco3.qml mainOSD.qml qml_stock.sha256; do
+    cmp -s "$TMP/out_py_ext/$f" "$TMP/out_c_ext/$f" || {
+        diff -u "$TMP/out_py_ext/$f" "$TMP/out_c_ext/$f" >&2 || true
+        fail "OSD/EVBat C/Python mismatch in $f"
+    }
+done
+grep -q 'STOCK_EVBAT_SHA=' "$TMP/out_c_ext/qml_stock.sha256" || fail "missing STOCK_EVBAT_SHA"
+grep -q 'STOCK_OSD_SHA=' "$TMP/out_c_ext/qml_stock.sha256" || fail "missing STOCK_OSD_SHA"
+grep -q 'AppOSDEngine.getId() === 61 && AppOSDEngine.getInfo() === 24 && AppOSDEngine.getEvent() === 50' "$TMP/out_c_ext/mainOSD.qml" || fail "missing IMS OSD guard"
+grep -q 'ev6_home_nor.png' "$TMP/out_c_ext/QButtonBatteryHomeItemEco3.qml" || fail "missing EV6 bg image"
+grep -q 'ev6_home_cover.png' "$TMP/out_c_ext/QButtonBatteryHomeItemEco3.qml" || fail "missing EV6 cover image"
 
 # Confirm_Profile fastconfirm v12 parity (C vs Python) & Home 3rd-paint gate (#129)
 mkdir -p "$TMP/stby" "$TMP/out_py_stby" "$TMP/out_c_stby"

@@ -84,6 +84,7 @@ release: daemon termd qmlpatch autoheat carinfo avatar check-abi check-i18n icon
 	cp backend/ioniq-lang.sh backend/lang_*.txt $(STAGE)/bin/
 	cp backend/ioniq-vehicle.sh $(STAGE)/bin/ioniq-vehicle.sh
 	cp backend/ioniq-precond.sh $(STAGE)/bin/ioniq-precond.sh
+	cp backend/ioniq-charge.sh $(STAGE)/bin/ioniq-charge.sh
 	cp backend/ioniq-ota.sh $(STAGE)/bin/ioniq-ota.sh
 	cp backend/ioniq-starkey.sh $(STAGE)/bin/ioniq-starkey.sh
 	cp backend/ioniq-sli.sh $(STAGE)/bin/ioniq-sli.sh
@@ -110,6 +111,7 @@ release: daemon termd qmlpatch autoheat carinfo avatar check-abi check-i18n icon
 	cp ui/TouchKeyboard.qml $(STAGE)/ui/
 	cp ui/I18n.js ui/Theme.js ui/lang_*.js ui/Vehicle.js $(STAGE)/ui/
 	cp ui/stage_*.jpg $(STAGE)/ui/
+	cp ui/ev6_home_*.png $(STAGE)/ui/
 	cp $(BUILD)/icon_ioniq_control*.png $(STAGE)/ui/
 	cp $(BUILD)/icon_ioniq_terminal*.png $(STAGE)/ui/
 	cp $(BUILD)/bar_precond.png $(STAGE)/ui/
@@ -139,4 +141,4 @@ vm: release
 	./deploy/deploy_vm.sh --mock
 
 clean:
-	rm -rf $(BUILD)/ioniqappd $(BUILD)/ioniqtermd $(BUILD)/ioniq-qmlpatch $(BUILD)/ioniq-autoheat $(BUILD)/ioniq-carinfo $(BUILD)/ioniq-avatar $(BUILD)/icon_*.png $(BUILD)/bar_*.png $(BUILD)/qml_patched $(BUILD)/release
+	rm -rf $(BUILD)/ioniqappd $(BUILD)/ioniqtermd $(BUILD)/ioniq-qmlpatch $(BUILD)/ioniq-autoheat $(BUILD)/ioniq-carinfo $(BUILD)/ioniq-avatar $(BUILD)/icon_*.png $(BUILD)/bar_*.png $(BUILD)/ev6_home_*.png $(BUILD)/qml_patched $(BUILD)/release

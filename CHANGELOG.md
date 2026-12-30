@@ -4,6 +4,13 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+## v2.9.0-beta10 (2026-12-30)
+
+- Danish (`da`) language support (`#173`, contributed by `@The-Exterminator`): adds complete Danish UI and backend localization across `IONIQ Control`, split-screen EV and fuel dashboards, status bar pop-ups, and automatic `AppHomeScreen` language detection.
+- Ignition Auto-Heat auto-off timer (`#167`): adds an optional `Off / 5 / 10 / 15 / 20 min` countdown in **Climate** that automatically turns off seats and steering wheel warmed at cold start while respecting any manual changes made during the drive.
+- Custom EV Routing battery capacity (`#168`): adds a `38.3 kWh` preset (IONIQ Electric) and a `Custom...` kWh input (`20.0-200.0 kWh`) in **CarPlay & SSH** without overwriting custom `ev_battery_kwh` values when changing plug types.
+- Vehicle & Controls additions (`#171`, `#175`, `#176`, `addioCable#217`): adds experimental local **Start / Stop Charge** actions (CLI `ioniqapp-ctl.sh charge start|stop` and confirmed UI controls using `TmsRemoteApp` `0x04F1`/`0x0174` and `0x039B`/`0x0587`), an opt-in switch to mute the seat-memory `"Not available while driving"` OSD toast (`AppOSDManager` `id=61, info=24, event=50`), an optional **Kia EV6 Home screen graphic** override on `eco3.0` units, and fixes `Open IONIQ Tools` from CarPlay Ultra's Car Page (`open_control`).
+
 ## v2.9.0-beta9 (2026-12-30)
 
 - Restart button and USB installer (`#166`, `#146`): request the native Micom hardware reset (`com.lge.car.micom.ihu.SetHWPeripheralReset`) after flushing storage with `sync`, keeping `systemctl reboot` as fallback, so the head unit boots cleanly once after restarting from IONIQ Control.

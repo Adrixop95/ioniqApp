@@ -122,16 +122,19 @@ set_theme_paths() {
             TH_HOME_DIR=/app/share/AppHomeScreen/qml_eco3.0
             TH_STBY_DIR=/app/share/AppStandbyClock/qml_eco3.0
             TH_SBAR_DIR=/app/share/Statusbar/qml_eco3.0
+            TH_OSD_DIR=/app/share/AppOSDManager/qml_eco3.0
             ;;
         new2.0)
             TH_HOME_DIR=/app/share/AppHomeScreen/qml_new2.0
             TH_STBY_DIR=/app/share/AppStandbyClock/new_qml
             TH_SBAR_DIR=/app/share/Statusbar/qml_new2.0
+            TH_OSD_DIR=/app/share/AppOSDManager/qml_new2.0
             ;;
         genesis)
             TH_HOME_DIR=/app/share/AppHomeScreen/qml_genesis
             TH_STBY_DIR=/app/share/AppStandbyClock/qml_genesis
             TH_SBAR_DIR=/app/share/Statusbar/qml_genesis
+            TH_OSD_DIR=/app/share/AppOSDManager/qml_genesis
             ;;
         *)
             return 1
@@ -139,17 +142,21 @@ set_theme_paths() {
     esac
     DST_MENU="$TH_HOME_DIR/component/QMenuPageNoDrag.qml"
     DST_HOME="$TH_HOME_DIR/HomeScreen/QHMI_HomeScreenMain_Advanced.qml"
+    DST_EVBAT="$TH_HOME_DIR/component/QButtonBatteryHomeItemEco3.qml"
     DST_CPROF="$TH_STBY_DIR/Screen_AppStandbyClock_Confirm_Profile.qml"
     DST_CSIMP="$TH_STBY_DIR/Screen_AppStandbyClock_Confirm.qml"
     DST_SBAR="$TH_SBAR_DIR/main.qml"
+    DST_OSD="$TH_OSD_DIR/mainOSD.qml"
 
     TH_QML_DIR="$BASE/qml/$_th"
     SRC_MENU="$TH_QML_DIR/QMenuPageNoDrag.qml"
     SRC_HOME="$TH_QML_DIR/QHMI_HomeScreenMain_Advanced.qml"
+    SRC_EVBAT="$TH_QML_DIR/QButtonBatteryHomeItemEco3.qml"
     SRC_CPROF="$TH_QML_DIR/Screen_AppStandbyClock_Confirm_Profile.qml"
     SRC_CSIMP="$TH_QML_DIR/Screen_AppStandbyClock_Confirm.qml"
     SRC_SBAR="$TH_QML_DIR/Statusbar_main.qml"
     SRC_SBAR_NOEV="$TH_QML_DIR/Statusbar_main_noev.qml"
+    SRC_OSD="$TH_QML_DIR/mainOSD.qml"
     META="$TH_QML_DIR/qml_stock.sha256"
     return 0
 }
@@ -358,6 +365,27 @@ do_unbind_statusbar() {
     return 0
 }
 
+do_bind_osd() {
+    for _t in $BIND_THEMES; do
+        set_theme_paths "$_t" || continue
+        [ -f "$DST_OSD" ] && [ -f "$SRC_OSD" ] || continue
+        STOCK_OSD_SHA=""
+        [ -f "$META" ] && . "$META"
+        label_floor "$BASE/qml" "$TH_QML_DIR" "$META" "$SRC_OSD" || true
+        safe_bind_qml "$_t" "$SRC_OSD" "$DST_OSD" "$STOCK_OSD_SHA" "mainOSD.qml" || true
+    done
+    return 0
+}
+
+do_unbind_osd() {
+    for _t in $THEMES; do
+        set_theme_paths "$_t" || continue
+        while is_mounted "$DST_OSD"; do umount -l "$DST_OSD" 2>/dev/null || break; done
+    done
+    log "unbound OSD QMLs (if mounted)"
+    return 0
+}
+
 ensure_split_qml_patched() {
     [ -f "$DST_RL" ] && [ -f "$DST_RL4" ] && [ -f "$DST_MAW" ] && [ -f "$DST_SAW" ] || return 1
     SPLITPATCH_VER=""
@@ -550,6 +578,7 @@ unbind_all_home() {
         done
         while is_mounted "$DST_HOME"; do umount -l "$DST_HOME" 2>/dev/null || break; done
         while is_mounted "$DST_MENU"; do umount -l "$DST_MENU" 2>/dev/null || break; done
+        while is_mounted "$DST_EVBAT"; do umount -l "$DST_EVBAT" 2>/dev/null || break; done
     done
 }
 
@@ -619,6 +648,8 @@ do_start() {
         QMLPATCH_VER=""
         STOCK_MENU_SHA=""
         STOCK_HOME_SHA=""
+        STOCK_EVBAT_SHA=""
+        STOCK_OSD_SHA=""
         STOCK_CONFIRM_PROFILE_SHA=""
         STOCK_CONFIRM_SHA=""
         STOCK_STATUSBAR_SHA=""
@@ -626,7 +657,7 @@ do_start() {
         [ -f "$META" ] && . "$META"
 
         NEED_QML_PATCH=0
-        if [ ! -f "$META" ] || [ ! -f "$SRC_MENU" ] || [ ! -f "$SRC_HOME" ] || [ "$QMLPATCH_VER" != "10" ] || [ "$ADDONS_SHA" != "$ADDONS_NOW" ]; then
+        if [ ! -f "$META" ] || [ ! -f "$SRC_MENU" ] || [ ! -f "$SRC_HOME" ] || [ "$QMLPATCH_VER" != "11" ] || [ "$ADDONS_SHA" != "$ADDONS_NOW" ]; then
             NEED_QML_PATCH=1
         elif ! is_mounted "$DST_MENU" && ! is_mounted "$DST_HOME"; then
             [ "$(sha_of "$DST_MENU")" != "$STOCK_MENU_SHA" ] && NEED_QML_PATCH=1
@@ -635,13 +666,16 @@ do_start() {
         if [ "$NEED_QML_PATCH" = "1" ] && [ -x "$BASE/bin/ioniq-qmlpatch" ]; then
             while is_mounted "$DST_HOME"; do umount -l "$DST_HOME" 2>/dev/null || break; done
             while is_mounted "$DST_MENU"; do umount -l "$DST_MENU" 2>/dev/null || break; done
+            while is_mounted "$DST_EVBAT"; do umount -l "$DST_EVBAT" 2>/dev/null || break; done
             while is_mounted "$DST_CPROF"; do umount -l "$DST_CPROF" 2>/dev/null || break; done
             while is_mounted "$DST_CSIMP"; do umount -l "$DST_CSIMP" 2>/dev/null || break; done
             while is_mounted "$DST_SBAR"; do umount -l "$DST_SBAR" 2>/dev/null || break; done
+            while is_mounted "$DST_OSD"; do umount -l "$DST_OSD" 2>/dev/null || break; done
             _stby_dir=""; [ -d "$TH_STBY_DIR" ] && _stby_dir="$TH_STBY_DIR"
             _sbar_dir=""; [ -d "$TH_SBAR_DIR" ] && _sbar_dir="$TH_SBAR_DIR"
+            _osd_dir=""; [ -d "$TH_OSD_DIR" ] && _osd_dir="$TH_OSD_DIR"
             _ptmp="/tmp/ioniqapp-qmlpatch.$_t.$$"
-            if "$BASE/bin/ioniq-qmlpatch" "$TH_HOME_DIR" "$_ptmp" "$_stby_dir" "$_sbar_dir" >> "$LOG" 2>&1; then
+            if "$BASE/bin/ioniq-qmlpatch" "$TH_HOME_DIR" "$_ptmp" "$_stby_dir" "$_sbar_dir" "" "" "$_osd_dir" >> "$LOG" 2>&1; then
                 [ -z "$ADDONS_NOW" ] || echo "ADDONS_SHA=$ADDONS_NOW" >> "$_ptmp/${META##*/}"
                 if replace_dir "$_ptmp" "$TH_QML_DIR"; then
                     chmod 755 "$TH_QML_DIR" 2>/dev/null || true
@@ -678,14 +712,21 @@ do_start() {
             [ -f "$DST_MENU" ] && [ -f "$DST_HOME" ] && [ -f "$META" ] || continue
             STOCK_MENU_SHA=""
             STOCK_HOME_SHA=""
+            STOCK_EVBAT_SHA=""
             . "$META"
             safe_bind_qml "$_t" "$SRC_MENU" "$DST_MENU" "$STOCK_MENU_SHA" "QMenuPageNoDrag.qml" || true
             safe_bind_qml "$_t" "$SRC_HOME" "$DST_HOME" "$STOCK_HOME_SHA" "QHMI_HomeScreenMain_Advanced.qml" || true
+            if [ -f "$SRC_EVBAT" ] && [ -f "$DST_EVBAT" ] && [ -n "$STOCK_EVBAT_SHA" ]; then
+                safe_bind_qml "$_t" "$SRC_EVBAT" "$DST_EVBAT" "$STOCK_EVBAT_SHA" "QButtonBatteryHomeItemEco3.qml" || true
+            fi
             if [ -f "$BASE/ui/HomeTiles.sh" ] && is_mounted "$DST_HOME" && is_mounted "$DST_MENU"; then
                 sh "$BASE/ui/HomeTiles.sh" start "$TH_HOME_DIR" >> "$LOG" 2>&1 ||
                     log "[$_t] editor unavailable, retaining original tiles"
             fi
         done
+
+        # Bind AppOSDManager mainOSD.qml overlay (opt-in behavior gated by /rw_data/ioniqapp/mute_ims_osd)
+        do_bind_osd || true
 
         # Conditionally bind Auto-Confirm QML ONLY when enabled (/rw_data/ioniqapp/skip_confirm)
         if [ -f "$BASE/skip_confirm" ]; then
@@ -878,6 +919,7 @@ do_stop() {
     done
     do_unbind_confirm
     do_unbind_statusbar
+    do_unbind_osd
     do_unbind_evpanel
     log "stopped ioniqapp"
     return 0

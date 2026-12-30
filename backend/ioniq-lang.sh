@@ -55,6 +55,7 @@ normalize_lang() {
         tr|tr[-_.]*|tur|turkish|turkce|türkçe|tuerkisch)  _out="tr" ;;
         es|es[-_.]*|esp|spa|spanish|espanol|español|castell*) _out="es" ;;
         sk|sk[-_.]*|slk|slo|svk|slovak|slovencina|slovenčina|slovenČina) _out="sk" ;;
+        da|da[-_.]*|dan|dnk|danish|dansk)                 _out="da" ;;
         en|en[-_.]*|eng|enu|english|inglese)              _out="en" ;;
         *)
             _pfx=${_nl%%[-_.]*}
@@ -79,6 +80,7 @@ lang_display_name() {
         tr) echo "Türkçe" ;;
         es) echo "Español" ;;
         sk) echo "Slovenčina" ;;
+        da) echo "Dansk" ;;
         en) echo "English" ;;
         *)  printf '%s' "$1" | tr '[:lower:]' '[:upper:]' ;;
     esac

@@ -347,6 +347,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "        }\n"
             "        tSetup = tSetup.toLowerCase()\n"
             "        if (/inställningar/.test(tSetup)) return \"sv\"\n"
+            "        if (/indstillinger/.test(tSetup)) return \"da\"\n"
             "        if (/einstellungen/.test(tSetup)) return \"de\"\n"
             "        if (/paramètres/.test(tSetup)) return \"fr\"\n"
             "        if (/impostazioni/.test(tSetup)) return \"it\"\n"
@@ -378,6 +379,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "            }\n"
             "        }\n"
             "        if (/inställningar/.test(blob)) return \"sv\"\n"
+            "        if (/indstillinger/.test(blob)) return \"da\"\n"
             "        if (/einstellungen/.test(blob)) return \"de\"\n"
             "        if (/paramètres/.test(blob)) return \"fr\"\n"
             "        if (/impostazioni/.test(blob)) return \"it\"\n"
@@ -537,6 +539,8 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             if (AppHomeModel.isAtOtherApp) {{
                 ioniqControlOpen = false
                 ioniqTerminalOpen = false
+            }} else {{
+                ioniqStarArmed = true
             }}
         }}
         onLanguageChanged: {{ ioniqLangSynced = false; ioniqLangAgain = true; ioniqSyncCarLangOnce() }}
@@ -1428,7 +1432,152 @@ def run_split(aw_dir, eu_dir, out_dir):
     print("Patched Split-Screen QML written to", out_dir)
 
 
+def patch_osd_main(src: str) -> str:
+    """Patch AppOSDManager mainOSD.qml for opt-in seat-memory driving popup suppression (#175)."""
+    hdr_anchor = (
+        "Image {\n"
+        "    id : main\n"
+        "    x: 0; y: 0; width: DEVICE_WIDTH; height: ConstantModel.STATUSBAR_HEIGHT\n"
+    )
+    hdr_inject = (
+        hdr_anchor
+        + "    property bool ioniqMuteImsOsd: false\n"
+        + "    function ioniqRefreshMuteIms() {\n"
+        + "        var xhr = new XMLHttpRequest()\n"
+        + "        xhr.onreadystatechange = function() {\n"
+        + "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
+        + "            ioniqMuteImsOsd = (\"\" + xhr.responseText).replace(/\\s+/g, \"\") === \"1\"\n"
+        + "        }\n"
+        + "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/mute_ims_osd\", true); xhr.send(null) } catch (e) {}\n"
+        + "    }\n"
+        + "    Component.onCompleted: ioniqRefreshMuteIms()\n"
+        + "    Timer {\n"
+        + "        id: ioniqMuteImsTimer\n"
+        + "        interval: 5000\n"
+        + "        repeat: true\n"
+        + "        running: true\n"
+        + "        onTriggered: ioniqRefreshMuteIms()\n"
+        + "    }\n"
+    )
+    src = replace_exact(src, hdr_anchor, hdr_inject, 1, "mainOSD root header")
+
+    data_anchor = (
+        "            console.log(\"data\");\n"
+        "            osdLoader.source = \"\"\n"
+    )
+    data_inject = (
+        "            console.log(\"data\");\n"
+        "            if (ioniqMuteImsOsd && AppOSDEngine.getId() === 61 && AppOSDEngine.getInfo() === 24 && AppOSDEngine.getEvent() === 50) {\n"
+        "                AppOSDEngine.osdTimeOut(DISPLAY, 1, 61, 0)\n"
+        "                return\n"
+        "            }\n"
+        "            osdLoader.source = \"\"\n"
+    )
+    src = replace_exact(src, data_anchor, data_inject, 1, "mainOSD onOsdData guard")
+    return src
+
+
+def patch_ev_battery(src: str, ui_base: str = "file:///rw_data/ioniqapp/ui") -> str:
+    """Patch QButtonBatteryHomeItemEco3.qml for optional Kia EV6 Home silhouette (addioCable#217)."""
+    prop_anchor = "    property bool checkDayGui: AppHomeModel.dayLightSuffix === \"#GUI_DAY\"\n"
+    prop_inject = (
+        prop_anchor
+        + "    property bool ioniqEv6Home: false\n"
+        + "    function ioniqRefreshEv6Home() {\n"
+        + "        var xhr = new XMLHttpRequest()\n"
+        + "        xhr.onreadystatechange = function() {\n"
+        + "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
+        + "            ioniqEv6Home = (\"\" + xhr.responseText).replace(/\\s+/g, \"\") === \"1\"\n"
+        + "        }\n"
+        + "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/ev6_home\", true); xhr.send(null) } catch (e) {}\n"
+        + "    }\n"
+        + "    Component.onCompleted: ioniqRefreshEv6Home()\n"
+        + "    onVisibleChanged: if (visible) ioniqRefreshEv6Home()\n"
+        + "    Timer {\n"
+        + "        id: ioniqEv6HomeTimer\n"
+        + "        interval: 5000\n"
+        + "        repeat: true\n"
+        + "        running: root.visible && !(typeof AppHomeModel !== \"undefined\" && AppHomeModel.isAtOtherApp)\n"
+        + "        onTriggered: ioniqRefreshEv6Home()\n"
+        + "    }\n"
+    )
+    src = replace_exact(src, prop_anchor, prop_inject, 1, "QButtonBatteryHomeItemEco3 properties")
+
+    bg_anchor = (
+        "     Q_ThemeImage {\n"
+        "        id: img_battery_bg_nor_war\n"
+        "        themeSource: isNor ? defineModel.home_ic_battery_bg_nor.replace(\"@\", getImgType()) : defineModel.home_ic_battery_bg_war.replace(\"@\", getImgType())\n"
+        "        height: sourceSize.height\n"
+        "        width: sourceSize.width\n"
+        "    }\n"
+    )
+    bg_inject = (
+        "     Q_ThemeImage {\n"
+        "        id: img_battery_bg_nor_war\n"
+        "        themeSource: isNor ? defineModel.home_ic_battery_bg_nor.replace(\"@\", getImgType()) : defineModel.home_ic_battery_bg_war.replace(\"@\", getImgType())\n"
+        "        height: sourceSize.height\n"
+        "        width: sourceSize.width\n"
+        "        opacity: root.ioniqEv6Home ? 0 : 1\n"
+        "    }\n"
+        "\n"
+        "     Image {\n"
+        "        id: img_battery_bg_ev6\n"
+        "        visible: root.ioniqEv6Home\n"
+        f"        source: root.ioniqEv6Home ? (isNor ? \"{ui_base}/ev6_home_nor.png\" : \"{ui_base}/ev6_home_war.png\") : \"\"\n"
+        "        width: img_battery_bg_nor_war.width\n"
+        "        height: img_battery_bg_nor_war.height\n"
+        "        asynchronous: true\n"
+        "        cache: true\n"
+        "    }\n"
+    )
+    src = replace_exact(src, bg_anchor, bg_inject, 1, "QButtonBatteryHomeItemEco3 bg")
+
+    cov_anchor = (
+        "     Q_ThemeImage {\n"
+        "        id: img_battery_cover\n"
+        "        themeSource: defineModel.home_ic_battery_cover.replace(\"@\", getImgType())\n"
+        "        height: sourceSize.height\n"
+        "        width: sourceSize.width\n"
+        "    }\n"
+    )
+    cov_inject = (
+        "     Q_ThemeImage {\n"
+        "        id: img_battery_cover\n"
+        "        themeSource: defineModel.home_ic_battery_cover.replace(\"@\", getImgType())\n"
+        "        height: sourceSize.height\n"
+        "        width: sourceSize.width\n"
+        "        opacity: root.ioniqEv6Home ? 0 : 1\n"
+        "    }\n"
+        "\n"
+        "     Image {\n"
+        "        id: img_battery_cover_ev6\n"
+        "        visible: root.ioniqEv6Home\n"
+        f"        source: root.ioniqEv6Home ? \"{ui_base}/ev6_home_cover.png\" : \"\"\n"
+        "        width: img_battery_cover.width\n"
+        "        height: img_battery_cover.height\n"
+        "        asynchronous: true\n"
+        "        cache: true\n"
+        "    }\n"
+    )
+    src = replace_exact(src, cov_anchor, cov_inject, 1, "QButtonBatteryHomeItemEco3 cover")
+    return src
+
+
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--osd":
+        if len(sys.argv) != 4:
+            print(f"Usage: {sys.argv[0]} --osd <in_mainOSD.qml> <out_mainOSD.qml>", file=sys.stderr)
+            sys.exit(2)
+        in_p, out_p = sys.argv[2], sys.argv[3]
+        osd_sha = sha256_file(in_p)
+        with open(in_p, "r", encoding="utf-8") as f:
+            patched = patch_osd_main(f.read())
+        os.makedirs(os.path.dirname(out_p) or ".", exist_ok=True)
+        with open(out_p, "w", encoding="utf-8") as f:
+            f.write(patched)
+        print("  mainOSD.qml stock sha:", osd_sha[:16])
+        return
+
     if len(sys.argv) >= 2 and sys.argv[1] == "--split":
         if len(sys.argv) != 5:
             print(
@@ -1452,6 +1601,7 @@ def main():
     statusbar_dir = sys.argv[4] if len(sys.argv) >= 5 and sys.argv[4] else ""
     ui_base = sys.argv[5] if len(sys.argv) >= 6 and sys.argv[5] else "file:///rw_data/ioniqapp/ui"
     addons, addon_count = load_addons(sys.argv[6] if len(sys.argv) >= 7 and sys.argv[6] else "/rw_data/ioniqapp/addons")
+    osd_dir = sys.argv[7] if len(sys.argv) >= 8 and sys.argv[7] else ""
 
     f_menu = os.path.join(qml_dir, "component", "QMenuPageNoDrag.qml")
     f_home = os.path.join(qml_dir, "HomeScreen", "QHMI_HomeScreenMain_Advanced.qml")
@@ -1478,10 +1628,37 @@ def main():
         f.write(home_patched)
 
     meta_lines = [
-        "QMLPATCH_VER=10",
+        "QMLPATCH_VER=11",
         f"STOCK_MENU_SHA={menu_sha}",
         f"STOCK_HOME_SHA={home_sha}",
     ]
+
+    f_evbat = os.path.join(qml_dir, "component", "QButtonBatteryHomeItemEco3.qml")
+    if os.path.isfile(f_evbat):
+        try:
+            evbat_sha = sha256_file(f_evbat)
+            with open(f_evbat, "r", encoding="utf-8") as f:
+                evbat_patched = patch_ev_battery(f.read(), ui_base=ui_base)
+            with open(os.path.join(out_dir, "QButtonBatteryHomeItemEco3.qml"), "w", encoding="utf-8") as f:
+                f.write(evbat_patched)
+            meta_lines.append(f"STOCK_EVBAT_SHA={evbat_sha}")
+            print("  QButtonBatteryHomeItemEco3.qml stock sha:", evbat_sha[:16])
+        except Exception as exc:
+            print(f"WARN: skipping optional QButtonBatteryHomeItemEco3.qml: {exc}", file=sys.stderr)
+
+    if osd_dir:
+        f_osd = os.path.join(osd_dir, "mainOSD.qml")
+        if os.path.isfile(f_osd):
+            try:
+                osd_sha = sha256_file(f_osd)
+                with open(f_osd, "r", encoding="utf-8") as f:
+                    osd_patched = patch_osd_main(f.read())
+                with open(os.path.join(out_dir, "mainOSD.qml"), "w", encoding="utf-8") as f:
+                    f.write(osd_patched)
+                meta_lines.append(f"STOCK_OSD_SHA={osd_sha}")
+                print("  mainOSD.qml stock sha:", osd_sha[:16])
+            except Exception as exc:
+                print(f"WARN: skipping optional mainOSD.qml: {exc}", file=sys.stderr)
 
     if standby_dir:
         f_cp = os.path.join(standby_dir, "Screen_AppStandbyClock_Confirm_Profile.qml")

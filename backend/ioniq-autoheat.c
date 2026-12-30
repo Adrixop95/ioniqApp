@@ -108,6 +108,7 @@ typedef struct {
     int vent_t1;             /* Front seat Vent Low  when temp_c >= vent_t1 (default 22 C) */
     int vent_t2;             /* Front seat Vent Med  when temp_c >= vent_t2 (default 26 C) */
     int vent_t3;             /* Front seat Vent High when temp_c >= vent_t3 (default 30 C) */
+    int off_min;             /* Auto-off timer in minutes (0=Off, 5, 10, 15, 20) */
 } AutoHeatConfig;
 
 typedef struct {
@@ -363,6 +364,12 @@ static void config_init_defaults(AutoHeatConfig *cfg) {
     cfg->vent_t1 = 22;
     cfg->vent_t2 = 26;
     cfg->vent_t3 = 30;
+    cfg->off_min = 0;
+}
+
+static int normalize_off_min(int v) {
+    if (v == 5 || v == 10 || v == 15 || v == 20) return v;
+    return 0;
 }
 
 static int clamp_temp(int v) {
@@ -410,6 +417,7 @@ static void config_normalize(AutoHeatConfig *cfg) {
     if (cfg->vent_t2 < cfg->vent_t1) cfg->vent_t2 = cfg->vent_t1;
     cfg->vent_t3 = clamp_vent_temp(cfg->vent_t3);
     if (cfg->vent_t3 < cfg->vent_t2) cfg->vent_t3 = cfg->vent_t2;
+    cfg->off_min = normalize_off_min(cfg->off_min);
 }
 
 static ZoneMode parse_mode_str(const char *s, int allow_door_always) {
@@ -524,6 +532,8 @@ static void config_parse_text(AutoHeatConfig *cfg, const char *text) {
                 else if (strcmp(k, "vent_t1") == 0)  cfg->vent_t1 = atoi(v);
                 else if (strcmp(k, "vent_t2") == 0)  cfg->vent_t2 = atoi(v);
                 else if (strcmp(k, "vent_t3") == 0)  cfg->vent_t3 = atoi(v);
+                else if (strcmp(k, "off_min") == 0 || strcmp(k, "AUTOHEAT_OFF_MIN") == 0)
+                    cfg->off_min = normalize_off_min(atoi(v));
             }
         }
         if (!nl) break;
@@ -635,7 +645,7 @@ static uint8_t desired_vent_can_state(double temp_c, const AutoHeatConfig *cfg, 
 
 static int build_seat_4a2_frames(int zone, uint8_t can_state, uint8_t press_out[11], uint8_t rel_out[11]) {
     if (zone < 0 || zone >= NUM_SEATS) return -1;
-    if (can_state < 3 || can_state > 8) return -1;
+    if (can_state < 2 || can_state > 8) return -1;
 
     memset(press_out, 0xFF, 11);
     press_out[0] = 0x04;
@@ -2002,12 +2012,19 @@ static int run_autoheat_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg,
                              DoorTracker *dt, const char *reason, int is_manual_test,
                              int zone_done[NUM_SEATS], int *wheel_done, int *drv_only_state,
                              int front_active_out[2],
+                             uint8_t heat_applied_out[NUM_SEATS], int *wheel_applied_out,
                              char *summary_out, size_t summary_cap) {
     int64_t now = monotonic_ms();
     int mock = is_mock_mode();
     if (front_active_out) {
         front_active_out[0] = 0;
         front_active_out[1] = 0;
+    }
+    if (heat_applied_out) {
+        memset(heat_applied_out, 0, NUM_SEATS);
+    }
+    if (wheel_applied_out) {
+        *wheel_applied_out = 0;
     }
     CanSnapshot snap;
     DbusConn local_bus;
@@ -2372,6 +2389,17 @@ static int run_autoheat_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg,
         }
     }
 
+    if (heat_applied_out) {
+        for (int z = 0; z < NUM_SEATS; z++) {
+            if (seat_sent[z] && target_seat_state[z] >= 6) {
+                heat_applied_out[z] = target_seat_state[z];
+            }
+        }
+    }
+    if (wheel_applied_out && wheel_sent) {
+        *wheel_applied_out = 1;
+    }
+
     if (apos > 0) {
         if (snap.has_temp) {
             snprintf(summary_out, summary_cap, "%.1f C: %s", snap.temp_c, actions);
@@ -2396,6 +2424,179 @@ static int run_autoheat_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg,
     write_last_event(summary_out);
     dbus_conn_close(&local_bus);
     return 0;
+}
+
+typedef struct {
+    int armed;
+    int64_t start_ms;
+    int64_t due_ms;
+    uint8_t seat_expected[NUM_SEATS];
+    int wheel_expected;
+} AutoOffTracker;
+
+static void autooff_reset(AutoOffTracker *ao) {
+    if (!ao) return;
+    memset(ao, 0, sizeof(*ao));
+}
+
+static void autooff_record_pass(AutoOffTracker *ao, int off_min,
+                                const uint8_t seat_heat_sent[NUM_SEATS],
+                                int wheel_sent, int64_t now) {
+    if (!ao || off_min <= 0) return;
+    int any = 0;
+    if (seat_heat_sent) {
+        for (int z = 0; z < NUM_SEATS; z++) {
+            if (seat_heat_sent[z] >= 6 && seat_heat_sent[z] <= 8) {
+                ao->seat_expected[z] = seat_heat_sent[z];
+                any = 1;
+            }
+        }
+    }
+    if (wheel_sent) {
+        ao->wheel_expected = 1;
+        any = 1;
+    }
+    if (any && !ao->armed) {
+        ao->armed = 1;
+        ao->start_ms = now;
+        ao->due_ms = now + (int64_t)off_min * 60000LL;
+    }
+}
+
+static void autooff_reconfig(AutoOffTracker *ao, int off_min) {
+    if (!ao || !ao->armed) return;
+    if (off_min <= 0) {
+        autooff_reset(ao);
+        return;
+    }
+    ao->due_ms = ao->start_ms + (int64_t)off_min * 60000LL;
+}
+
+static void autooff_observe_snapshot(AutoOffTracker *ao, const CanSnapshot *snap) {
+    if (!ao || !ao->armed || !snap) return;
+    int remain = 0;
+    for (int z = 0; z < NUM_SEATS; z++) {
+        if (ao->seat_expected[z] != 0) {
+            if (snap->seat_seen[z] && snap->seat_state[z] != ao->seat_expected[z]) {
+                ao->seat_expected[z] = 0;
+            } else {
+                remain = 1;
+            }
+        }
+    }
+    if (ao->wheel_expected) {
+        if (snap->wheel_seen && !snap->wheel_on) {
+            ao->wheel_expected = 0;
+        } else {
+            remain = 1;
+        }
+    }
+    if (!remain) {
+        autooff_reset(ao);
+    }
+}
+
+static int autooff_compute_actions(const AutoOffTracker *ao, const CanSnapshot *snap,
+                                   int seat_off_out[NUM_SEATS], int *wheel_off_out) {
+    int count = 0;
+    for (int z = 0; z < NUM_SEATS; z++) seat_off_out[z] = 0;
+    *wheel_off_out = 0;
+    if (!ao || !ao->armed || !snap) return 0;
+    for (int z = 0; z < NUM_SEATS; z++) {
+        if (ao->seat_expected[z] != 0 && snap->seat_seen[z] &&
+            snap->seat_state[z] == ao->seat_expected[z]) {
+            seat_off_out[z] = 1;
+            count++;
+        }
+    }
+    if (ao->wheel_expected && snap->wheel_seen && snap->wheel_on) {
+        *wheel_off_out = 1;
+        count++;
+    }
+    return count;
+}
+
+static void run_autooff_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg, AutoOffTracker *ao) {
+    if (!ao || !ao->armed) return;
+    int mock = is_mock_mode();
+    DbusConn local_bus;
+    dbus_conn_init(&local_bus);
+    DbusConn *bus = sys_bus_opt;
+    if (!mock && (!bus || bus->fd < 0)) {
+        if (dbus_connect_system(&local_bus) == 0) bus = &local_bus;
+    }
+
+    CanSnapshot snap;
+    if (mock) {
+        fill_mock_snapshot(&snap, NULL, monotonic_ms());
+    } else if (prime_and_read_can_snapshot(bus, cfg, &snap, 1400) != 0) {
+        log_msg("AUTO-OFF: CAN readback failed -> disarming without TX");
+        autooff_reset(ao);
+        dbus_conn_close(&local_bus);
+        return;
+    }
+
+    autooff_observe_snapshot(ao, &snap);
+    int seat_off[NUM_SEATS] = {0, 0, 0, 0};
+    int wheel_off = 0;
+    int n_act = autooff_compute_actions(ao, &snap, seat_off, &wheel_off);
+    if (n_act == 0) {
+        log_msg("AUTO-OFF (%d min): all zones already changed or turned off manually -> skipped", cfg->off_min);
+        autooff_reset(ao);
+        dbus_conn_close(&local_bus);
+        return;
+    }
+
+    char actions[160] = "";
+    size_t apos = 0;
+    for (int z = 0; z < NUM_SEATS; z++) {
+        if (!seat_off[z]) continue;
+        uint8_t fp[11], fr[11];
+        if (build_seat_4a2_frames(z, 2, fp, fr) == 0) {
+            int rc1 = 0, rc2 = 0;
+            if (!mock) {
+                rc1 = micom_send_can_11(bus, fp);
+                sleep_ms(120);
+                rc2 = micom_send_can_11(bus, fr);
+                sleep_ms(200);
+            }
+            if (rc1 == 0 && rc2 == 0) {
+                apos += (size_t)snprintf(actions + apos, sizeof(actions) - apos, "%s%s Off",
+                                         apos > 0 ? ", " : "", kZoneShort[z]);
+                log_msg("AUTO-OFF TX %s: unchanged at state=%u -> 0x04A2 state=2 (Off) OK",
+                        kZoneShort[z], ao->seat_expected[z]);
+            } else {
+                log_msg("AUTO-OFF WARN %s: SetCANMicomRecv 0x04A2 Off failed (%d/%d)",
+                        kZoneShort[z], rc1, rc2);
+            }
+        }
+    }
+    if (wheel_off) {
+        uint8_t wp[11], wr[11];
+        build_wheel_4ca_frames(wp, wr);
+        int rc1 = 0, rc2 = 0;
+        if (!mock) {
+            rc1 = micom_send_can_11(bus, wp);
+            sleep_ms(300);
+            rc2 = micom_send_can_11(bus, wr);
+            sleep_ms(150);
+        }
+        if (rc1 == 0 && rc2 == 0) {
+            apos += (size_t)snprintf(actions + apos, sizeof(actions) - apos, "%sWhl Off",
+                                     apos > 0 ? ", " : "");
+            log_msg("AUTO-OFF TX WHEEL: still ON (0x418) -> 0x04CA toggle Off OK");
+        } else {
+            log_msg("AUTO-OFF WARN WHEEL: SetCANMicomRecv 0x04CA Off failed (%d/%d)", rc1, rc2);
+        }
+    }
+
+    if (apos > 0) {
+        char ev[224];
+        snprintf(ev, sizeof(ev), "auto-off (%dm): %s", cfg->off_min, actions);
+        write_last_event(ev);
+    }
+    autooff_reset(ao);
+    dbus_conn_close(&local_bus);
 }
 
 /* ============================================================================
@@ -2471,7 +2672,8 @@ static int cmd_trigger(const char *reason) {
     int drv_only_state = 0;
     char summary[256] = "";
     int rc = run_autoheat_pass(NULL, &cfg, &dt, reason ? reason : "manual_test", 1,
-                               zone_done, &wheel_done, &drv_only_state, NULL, summary, sizeof(summary));
+                               zone_done, &wheel_done, &drv_only_state, NULL, NULL, NULL,
+                               summary, sizeof(summary));
     printf("%s\n", summary[0] ? summary : "err");
     return rc;
 }
@@ -2517,7 +2719,7 @@ static int cmd_watch(void) {
 
     char pgf[PATH_MAX];
     write_pidfile(pgf, sizeof(pgf));
-    log_msg("==== autoheat watcher started (pid=%d drv=%s[%d/%d/%d] pas=%s[%d/%d/%d] rl=%s[%d/%d/%d] rr=%s[%d/%d/%d] wheel=%s[%d] vent_ign=%s[%d/%d/%d] drv_only=%s) ====",
+    log_msg("==== autoheat watcher started (pid=%d drv=%s[%d/%d/%d] pas=%s[%d/%d/%d] rl=%s[%d/%d/%d] rr=%s[%d/%d/%d] wheel=%s[%d] vent_ign=%s[%d/%d/%d] drv_only=%s off_min=%d) ====",
             (int)getpid(),
             mode_to_str(cfg.seat_mode[ZONE_DRV]), cfg.seat_t1[ZONE_DRV], cfg.seat_t2[ZONE_DRV], cfg.seat_t3[ZONE_DRV],
             mode_to_str(cfg.seat_mode[ZONE_PAS]), cfg.seat_t1[ZONE_PAS], cfg.seat_t2[ZONE_PAS], cfg.seat_t3[ZONE_PAS],
@@ -2525,14 +2727,14 @@ static int cmd_watch(void) {
             mode_to_str(cfg.seat_mode[ZONE_RR]),  cfg.seat_t1[ZONE_RR],  cfg.seat_t2[ZONE_RR],  cfg.seat_t3[ZONE_RR],
             mode_to_str(cfg.wheel_mode), cfg.t_wheel,
             vent_ign_to_str(cfg.vent_ign), cfg.vent_t1, cfg.vent_t2, cfg.vent_t3,
-            mode_to_str(cfg.driver_only_mode));
+            mode_to_str(cfg.driver_only_mode), cfg.off_min);
 
     if (is_mock_mode()) {
         DoorTracker mdt;
         door_tracker_init(&mdt);
         int zd[NUM_SEATS] = {0, 0, 0, 0}, wd = 0, dos = 0, mfa[2] = {0, 0};
         char sum[256] = "";
-        (void)run_autoheat_pass(NULL, &cfg, &mdt, "mock_boot", 0, zd, &wd, &dos, mfa, sum, sizeof(sum));
+        (void)run_autoheat_pass(NULL, &cfg, &mdt, "mock_boot", 0, zd, &wd, &dos, mfa, NULL, NULL, sum, sizeof(sum));
         write_ign_seats_state(0, mfa[0], mfa[1]);
         while (!g_stop_flag) {
             if (g_reload_flag) {
@@ -2578,20 +2780,23 @@ static int cmd_watch(void) {
     int front_ign_active[2] = {0, 0};
     int wheel_done = 0;
     int drv_only_state = 0;
+    AutoOffTracker auto_off;
+    autooff_reset(&auto_off);
     int64_t last_sess_try_ms = 0;
 
     while (!g_stop_flag) {
         if (g_reload_flag) {
             g_reload_flag = 0;
             config_load(&cfg);
-            log_msg("reloaded autoheat.conf (drv=%s[%d/%d/%d] pas=%s[%d/%d/%d] rl=%s[%d/%d/%d] rr=%s[%d/%d/%d] wheel=%s[%d] vent_ign=%s[%d/%d/%d] drv_only=%s)",
+            autooff_reconfig(&auto_off, cfg.off_min);
+            log_msg("reloaded autoheat.conf (drv=%s[%d/%d/%d] pas=%s[%d/%d/%d] rl=%s[%d/%d/%d] rr=%s[%d/%d/%d] wheel=%s[%d] vent_ign=%s[%d/%d/%d] drv_only=%s off_min=%d)",
                     mode_to_str(cfg.seat_mode[ZONE_DRV]), cfg.seat_t1[ZONE_DRV], cfg.seat_t2[ZONE_DRV], cfg.seat_t3[ZONE_DRV],
                     mode_to_str(cfg.seat_mode[ZONE_PAS]), cfg.seat_t1[ZONE_PAS], cfg.seat_t2[ZONE_PAS], cfg.seat_t3[ZONE_PAS],
                     mode_to_str(cfg.seat_mode[ZONE_RL]),  cfg.seat_t1[ZONE_RL],  cfg.seat_t2[ZONE_RL],  cfg.seat_t3[ZONE_RL],
                     mode_to_str(cfg.seat_mode[ZONE_RR]),  cfg.seat_t1[ZONE_RR],  cfg.seat_t2[ZONE_RR],  cfg.seat_t3[ZONE_RR],
                     mode_to_str(cfg.wheel_mode), cfg.t_wheel,
                     vent_ign_to_str(cfg.vent_ign), cfg.vent_t1, cfg.vent_t2, cfg.vent_t3,
-                    mode_to_str(cfg.driver_only_mode));
+                    mode_to_str(cfg.driver_only_mode), cfg.off_min);
             if (!config_any_enabled(&cfg)) break;
         }
 
@@ -2625,6 +2830,7 @@ static int cmd_watch(void) {
                             front_ign_active[1] = 0;
                             wheel_done = 0;
                             drv_only_state = 0;
+                            autooff_reset(&auto_off);
                             eval_due_ms = now + IGN_SETTLE_MS;
                             eval_reason = "boot_ign_on";
                             write_ign_seats_state(1, 0, 0);
@@ -2645,12 +2851,32 @@ static int cmd_watch(void) {
                 if (!config_any_enabled(&cfg)) break;
                 char sum[256] = "";
                 int pass_front[2] = {0, 0};
+                uint8_t pass_heat[NUM_SEATS] = {0, 0, 0, 0};
+                int pass_wheel = 0;
                 (void)run_autoheat_pass(&sys_bus, &cfg, &dt, eval_reason, 0,
-                                        zone_done, &wheel_done, &drv_only_state, pass_front, sum, sizeof(sum));
+                                        zone_done, &wheel_done, &drv_only_state, pass_front,
+                                        pass_heat, &pass_wheel, sum, sizeof(sum));
                 front_ign_active[0] |= pass_front[0];
                 front_ign_active[1] |= pass_front[1];
                 write_ign_seats_state(0, front_ign_active[0], front_ign_active[1]);
+                if (cfg.off_min > 0) {
+                    int was_armed = auto_off.armed;
+                    autooff_record_pass(&auto_off, cfg.off_min, pass_heat, pass_wheel, monotonic_ms());
+                    if (!was_armed && auto_off.armed) {
+                        log_msg("AUTO-OFF armed for %d min", cfg.off_min);
+                    }
+                }
                 initial_pass_done = 1;
+            }
+            continue;
+        }
+
+        if (auto_off.armed && ign_on && now >= auto_off.due_ms) {
+            config_load(&cfg);
+            if (cfg.off_min > 0) {
+                run_autooff_pass(&sys_bus, &cfg, &auto_off);
+            } else {
+                autooff_reset(&auto_off);
             }
             continue;
         }
@@ -2658,6 +2884,11 @@ static int cmd_watch(void) {
         int timeout_ms = (sess_bus.fd < 0) ? 3000 : -1;
         if (eval_due_ms > 0) {
             int64_t rem = eval_due_ms - now;
+            if (rem < 0) rem = 0;
+            if (timeout_ms < 0 || rem < timeout_ms) timeout_ms = (int)rem;
+        }
+        if (auto_off.armed && ign_on) {
+            int64_t rem = auto_off.due_ms - now;
             if (rem < 0) rem = 0;
             if (timeout_ms < 0 || rem < timeout_ms) timeout_ms = (int)rem;
         }
@@ -2783,6 +3014,7 @@ static int cmd_watch(void) {
                                         front_ign_active[1] = 0;
                                         wheel_done = 0;
                                         drv_only_state = 0;
+                                        autooff_reset(&auto_off);
                                         eval_due_ms = now + IGN_SETTLE_MS;
                                         eval_reason = "ign_on";
                                         write_ign_seats_state(1, 0, 0);
@@ -2795,6 +3027,7 @@ static int cmd_watch(void) {
                                         initial_pass_done = 0;
                                         front_ign_active[0] = 0;
                                         front_ign_active[1] = 0;
+                                        autooff_reset(&auto_off);
                                         clear_ign_seats_state();
                                         log_msg("MICOM 0x8340 IGN 1 -> 0 -> disarmed & armed for next ignition");
                                     }
@@ -2863,6 +3096,7 @@ static int cmd_watch(void) {
                                     front_ign_active[1] = 0;
                                     wheel_done = 0;
                                     drv_only_state = 0;
+                                    autooff_reset(&auto_off);
                                     eval_due_ms = now + IGN_SETTLE_MS;
                                     eval_reason = "ign_status";
                                     write_ign_seats_state(1, 0, 0);
@@ -2874,6 +3108,7 @@ static int cmd_watch(void) {
                                     initial_pass_done = 0;
                                     front_ign_active[0] = 0;
                                     front_ign_active[1] = 0;
+                                    autooff_reset(&auto_off);
                                     clear_ign_seats_state();
                                     log_msg("Session ign_status 1 -> 0 -> armed for next ignition");
                                 }
@@ -3492,6 +3727,39 @@ static int run_selftest(void) {
 
     CHECK(build_seat_4a2_frames(ZONE_DRV, 4, fp, fr) == 0 && fp[7] == 0x4F, "drv vent Med d4=0x4F");
     CHECK(build_seat_4a2_frames(ZONE_PAS, 3, fp, fr) == 0 && fp[7] == 0xF3, "pas vent Low d4=0xF3");
+    CHECK(build_seat_4a2_frames(ZONE_DRV, 2, fp, fr) == 0 && fp[7] == 0x2F && fp[8] == 0xFF, "drv Off d4=0x2F");
+    CHECK(build_seat_4a2_frames(ZONE_PAS, 2, fp, fr) == 0 && fp[7] == 0xF2 && fp[8] == 0xFF, "pas Off d4=0xF2");
+    CHECK(build_seat_4a2_frames(ZONE_RL,  2, fp, fr) == 0 && fp[7] == 0xFF && fp[8] == 0x2F, "rl Off d5=0x2F");
+    CHECK(build_seat_4a2_frames(ZONE_RR,  2, fp, fr) == 0 && fp[7] == 0xFF && fp[8] == 0xF2, "rr Off d5=0xF2");
+
+    /* 3b. Auto-off timer config & manual-override preservation (#167) */
+    config_parse_text(&cfg, "drv=auto\noff_min=15\n");
+    CHECK(cfg.off_min == 15, "off_min=15 parsed");
+    config_parse_text(&cfg, "drv=auto\nAUTOHEAT_OFF_MIN=20\n");
+    CHECK(cfg.off_min == 20, "AUTOHEAT_OFF_MIN=20 parsed");
+    config_parse_text(&cfg, "drv=auto\noff_min=7\n");
+    CHECK(cfg.off_min == 0, "invalid off_min clamped to 0");
+    AutoOffTracker ao;
+    autooff_reset(&ao);
+    uint8_t h_sent[NUM_SEATS] = { 8, 7, 0, 0 };
+    autooff_record_pass(&ao, 10, h_sent, 1, 1000);
+    CHECK(ao.armed == 1 && ao.due_ms == 601000 && ao.seat_expected[ZONE_DRV] == 8 &&
+          ao.seat_expected[ZONE_PAS] == 7 && ao.wheel_expected == 1, "auto-off armed with settled levels");
+    CanSnapshot ao_snap;
+    memset(&ao_snap, 0, sizeof(ao_snap));
+    ao_snap.seat_seen[ZONE_DRV] = 1; ao_snap.seat_state[ZONE_DRV] = 6; /* driver manually lowered High->Low */
+    ao_snap.seat_seen[ZONE_PAS] = 1; ao_snap.seat_state[ZONE_PAS] = 7; /* passenger unchanged at Med */
+    ao_snap.wheel_seen = 1; ao_snap.wheel_on = 1;                      /* wheel still ON */
+    autooff_observe_snapshot(&ao, &ao_snap);
+    int ao_seats[NUM_SEATS] = {0, 0, 0, 0};
+    int ao_whl = 0;
+    int ao_n = autooff_compute_actions(&ao, &ao_snap, ao_seats, &ao_whl);
+    CHECK(ao_n == 2 && ao_seats[ZONE_DRV] == 0 && ao_seats[ZONE_PAS] == 1 && ao_whl == 1,
+          "auto-off skips manually adjusted DRV, turns off unchanged PAS + wheel");
+    ao_snap.wheel_on = 0;
+    autooff_observe_snapshot(&ao, &ao_snap);
+    ao_n = autooff_compute_actions(&ao, &ao_snap, ao_seats, &ao_whl);
+    CHECK(ao_n == 1 && ao_whl == 0, "auto-off never toggles wheel when already manually turned off");
 
     build_wheel_4ca_frames(fp, fr);
     CHECK(fp[0] == 0x04 && fp[1] == 0xCA && fp[2] == 0x08 && fp[9] == 0x7F, "wheel press 04 CA .. 7F FF");
@@ -3758,12 +4026,12 @@ static int run_selftest(void) {
             char sum[256] = "";
             door_tracker_init(&bt);
             config_parse_text(&bc, v ? "pas=door\nvent_ign=always\n" : "pas=door\nvent_ign=door\n");
-            (void)run_autoheat_pass(NULL, &bc, &bt, "ign_on", 0, zd, &wd, &dos, fr, sum, sizeof(sum));
+            (void)run_autoheat_pass(NULL, &bc, &bt, "ign_on", 0, zd, &wd, &dos, fr, NULL, NULL, sum, sizeof(sum));
             CHECK(!zd[ZONE_PAS], "pas=door waits for its door, also with seat cooling on");
             /* the driver switches on more in the app, then the passenger gets in */
             config_parse_text(&bc, "drv=auto\nwheel=auto\npas=door\n");
             bt.live_boarded_mask |= 1 << ZONE_PAS;
-            (void)run_autoheat_pass(NULL, &bc, &bt, "door_boarded", 0, zd, &wd, &dos, fr, sum, sizeof(sum));
+            (void)run_autoheat_pass(NULL, &bc, &bt, "door_boarded", 0, zd, &wd, &dos, fr, NULL, NULL, sum, sizeof(sum));
             CHECK(strstr(sum, "Pas") != NULL, "the passenger who got in is warmed");
             CHECK(!strstr(sum, "Drv") && !strstr(sum, "Whl"), "and nobody else");
         }

@@ -617,6 +617,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "        }\n"
         "        tSetup = tSetup.toLowerCase()\n"
         "        if (/inställningar/.test(tSetup)) return \"sv\"\n"
+        "        if (/indstillinger/.test(tSetup)) return \"da\"\n"
         "        if (/einstellungen/.test(tSetup)) return \"de\"\n"
         "        if (/paramètres/.test(tSetup)) return \"fr\"\n"
         "        if (/impostazioni/.test(tSetup)) return \"it\"\n"
@@ -648,6 +649,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "            }\n"
         "        }\n"
         "        if (/inställningar/.test(blob)) return \"sv\"\n"
+        "        if (/indstillinger/.test(blob)) return \"da\"\n"
         "        if (/einstellungen/.test(blob)) return \"de\"\n"
         "        if (/paramètres/.test(blob)) return \"fr\"\n"
         "        if (/impostazioni/.test(blob)) return \"it\"\n"
@@ -801,6 +803,8 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "            if (AppHomeModel.isAtOtherApp) {\n"
         "                ioniqControlOpen = false\n"
         "                ioniqTerminalOpen = false\n"
+        "            } else {\n"
+        "                ioniqStarArmed = true\n"
         "            }\n"
         "        }\n"
         "        onLanguageChanged: { ioniqLangSynced = false; ioniqLangAgain = true; ioniqSyncCarLangOnce() }\n"
@@ -1748,7 +1752,153 @@ sfail:
     return 1;
 }
 
+static char *patch_osd_main(char *src) {
+    const char *hdr_anchor =
+        "Image {\n"
+        "    id : main\n"
+        "    x: 0; y: 0; width: DEVICE_WIDTH; height: ConstantModel.STATUSBAR_HEIGHT\n";
+    const char *hdr_inject =
+        "Image {\n"
+        "    id : main\n"
+        "    x: 0; y: 0; width: DEVICE_WIDTH; height: ConstantModel.STATUSBAR_HEIGHT\n"
+        "    property bool ioniqMuteImsOsd: false\n"
+        "    function ioniqRefreshMuteIms() {\n"
+        "        var xhr = new XMLHttpRequest()\n"
+        "        xhr.onreadystatechange = function() {\n"
+        "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
+        "            ioniqMuteImsOsd = (\"\" + xhr.responseText).replace(/\\s+/g, \"\") === \"1\"\n"
+        "        }\n"
+        "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/mute_ims_osd\", true); xhr.send(null) } catch (e) {}\n"
+        "    }\n"
+        "    Component.onCompleted: ioniqRefreshMuteIms()\n"
+        "    Timer {\n"
+        "        id: ioniqMuteImsTimer\n"
+        "        interval: 5000\n"
+        "        repeat: true\n"
+        "        running: true\n"
+        "        onTriggered: ioniqRefreshMuteIms()\n"
+        "    }\n";
+    src = replace_exact(src, hdr_anchor, hdr_inject, 1, "mainOSD root header");
+    if (!src) return NULL;
+
+    const char *data_anchor =
+        "            console.log(\"data\");\n"
+        "            osdLoader.source = \"\"\n";
+    const char *data_inject =
+        "            console.log(\"data\");\n"
+        "            if (ioniqMuteImsOsd && AppOSDEngine.getId() === 61 && AppOSDEngine.getInfo() === 24 && AppOSDEngine.getEvent() === 50) {\n"
+        "                AppOSDEngine.osdTimeOut(DISPLAY, 1, 61, 0)\n"
+        "                return\n"
+        "            }\n"
+        "            osdLoader.source = \"\"\n";
+    src = replace_exact(src, data_anchor, data_inject, 1, "mainOSD onOsdData guard");
+    return src;
+}
+
+static char *patch_ev_battery(char *src, const char *ui_base) {
+    const char *prop_anchor =
+        "    property bool checkDayGui: AppHomeModel.dayLightSuffix === \"#GUI_DAY\"\n";
+    const char *prop_inject =
+        "    property bool checkDayGui: AppHomeModel.dayLightSuffix === \"#GUI_DAY\"\n"
+        "    property bool ioniqEv6Home: false\n"
+        "    function ioniqRefreshEv6Home() {\n"
+        "        var xhr = new XMLHttpRequest()\n"
+        "        xhr.onreadystatechange = function() {\n"
+        "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
+        "            ioniqEv6Home = (\"\" + xhr.responseText).replace(/\\s+/g, \"\") === \"1\"\n"
+        "        }\n"
+        "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/ev6_home\", true); xhr.send(null) } catch (e) {}\n"
+        "    }\n"
+        "    Component.onCompleted: ioniqRefreshEv6Home()\n"
+        "    onVisibleChanged: if (visible) ioniqRefreshEv6Home()\n"
+        "    Timer {\n"
+        "        id: ioniqEv6HomeTimer\n"
+        "        interval: 5000\n"
+        "        repeat: true\n"
+        "        running: root.visible && !(typeof AppHomeModel !== \"undefined\" && AppHomeModel.isAtOtherApp)\n"
+        "        onTriggered: ioniqRefreshEv6Home()\n"
+        "    }\n";
+    src = replace_exact(src, prop_anchor, prop_inject, 1, "QButtonBatteryHomeItemEco3 properties");
+    if (!src) return NULL;
+
+    const char *bg_anchor =
+        "     Q_ThemeImage {\n"
+        "        id: img_battery_bg_nor_war\n"
+        "        themeSource: isNor ? defineModel.home_ic_battery_bg_nor.replace(\"@\", getImgType()) : defineModel.home_ic_battery_bg_war.replace(\"@\", getImgType())\n"
+        "        height: sourceSize.height\n"
+        "        width: sourceSize.width\n"
+        "    }\n";
+    char bg_inject[1024];
+    snprintf(bg_inject, sizeof(bg_inject),
+        "     Q_ThemeImage {\n"
+        "        id: img_battery_bg_nor_war\n"
+        "        themeSource: isNor ? defineModel.home_ic_battery_bg_nor.replace(\"@\", getImgType()) : defineModel.home_ic_battery_bg_war.replace(\"@\", getImgType())\n"
+        "        height: sourceSize.height\n"
+        "        width: sourceSize.width\n"
+        "        opacity: root.ioniqEv6Home ? 0 : 1\n"
+        "    }\n"
+        "\n"
+        "     Image {\n"
+        "        id: img_battery_bg_ev6\n"
+        "        visible: root.ioniqEv6Home\n"
+        "        source: root.ioniqEv6Home ? (isNor ? \"%s/ev6_home_nor.png\" : \"%s/ev6_home_war.png\") : \"\"\n"
+        "        width: img_battery_bg_nor_war.width\n"
+        "        height: img_battery_bg_nor_war.height\n"
+        "        asynchronous: true\n"
+        "        cache: true\n"
+        "    }\n", ui_base, ui_base);
+    src = replace_exact(src, bg_anchor, bg_inject, 1, "QButtonBatteryHomeItemEco3 bg");
+    if (!src) return NULL;
+
+    const char *cov_anchor =
+        "     Q_ThemeImage {\n"
+        "        id: img_battery_cover\n"
+        "        themeSource: defineModel.home_ic_battery_cover.replace(\"@\", getImgType())\n"
+        "        height: sourceSize.height\n"
+        "        width: sourceSize.width\n"
+        "    }\n";
+    char cov_inject[1024];
+    snprintf(cov_inject, sizeof(cov_inject),
+        "     Q_ThemeImage {\n"
+        "        id: img_battery_cover\n"
+        "        themeSource: defineModel.home_ic_battery_cover.replace(\"@\", getImgType())\n"
+        "        height: sourceSize.height\n"
+        "        width: sourceSize.width\n"
+        "        opacity: root.ioniqEv6Home ? 0 : 1\n"
+        "    }\n"
+        "\n"
+        "     Image {\n"
+        "        id: img_battery_cover_ev6\n"
+        "        visible: root.ioniqEv6Home\n"
+        "        source: root.ioniqEv6Home ? \"%s/ev6_home_cover.png\" : \"\"\n"
+        "        width: img_battery_cover.width\n"
+        "        height: img_battery_cover.height\n"
+        "        asynchronous: true\n"
+        "        cache: true\n"
+        "    }\n", ui_base);
+    src = replace_exact(src, cov_anchor, cov_inject, 1, "QButtonBatteryHomeItemEco3 cover");
+    return src;
+}
+
 int main(int argc, char **argv) {
+    if (argc >= 2 && strcmp(argv[1], "--osd") == 0) {
+        if (argc != 4) {
+            fprintf(stderr, "Usage: %s --osd <in_mainOSD.qml> <out_mainOSD.qml>\n", argv[0]);
+            return 2;
+        }
+        size_t osd_len = 0;
+        char *osd_raw = read_entire_file(argv[2], &osd_len);
+        if (!osd_raw) return 1;
+        char osd_sha[65];
+        sha256_bytes((const uint8_t *)osd_raw, osd_len, osd_sha);
+        char *osd_patched = patch_osd_main(osd_raw);
+        if (!osd_patched) return 1;
+        int wrc = write_entire_file(argv[3], osd_patched, strlen(osd_patched));
+        free(osd_patched);
+        if (wrc != 0) return 1;
+        printf("  mainOSD.qml stock sha: %.16s\n", osd_sha);
+        return 0;
+    }
     if (argc >= 2 && strcmp(argv[1], "--fsync") == 0) {
         int rc = 0;
         for (int i = 2; i < argc; i++) {
@@ -1787,6 +1937,7 @@ int main(int argc, char **argv) {
     const char *statusbar_dir = (argc >= 5 && argv[4][0]) ? argv[4] : "";
     const char *ui_base = (argc >= 6 && argv[5][0]) ? argv[5] : "file:///rw_data/ioniqapp/ui";
     load_addons((argc >= 7 && argv[6][0]) ? argv[6] : "/rw_data/ioniqapp/addons");
+    const char *osd_dir = (argc >= 8 && argv[7][0]) ? argv[7] : "";
 
     char f_menu[1024], f_home[1024];
     snprintf(f_menu, sizeof(f_menu), "%s/component/QMenuPageNoDrag.qml", qml_dir);
@@ -1809,8 +1960,47 @@ int main(int argc, char **argv) {
     if (home_patched && g_addons) home_patched = add_addons_home(home_patched);
     if (!home_patched) { free(menu_patched); return 1; }
 
-    char cp_sha[65] = "", cs_sha[65] = "", sb_sha[65] = "";
+    char cp_sha[65] = "", cs_sha[65] = "", sb_sha[65] = "", evbat_sha[65] = "", osd_sha[65] = "";
     char *cp_patched = NULL, *cs_patched = NULL, *sb_patched = NULL, *sb_noev = NULL;
+    char *evbat_patched = NULL, *osd_patched = NULL;
+
+    {
+        char f_evbat[1024];
+        snprintf(f_evbat, sizeof(f_evbat), "%s/component/QButtonBatteryHomeItemEco3.qml", qml_dir);
+        if (file_exists(f_evbat)) {
+            size_t len = 0;
+            char *raw = read_entire_file(f_evbat, &len);
+            if (raw) {
+                char tmp_sha[65];
+                sha256_bytes((const uint8_t *)raw, len, tmp_sha);
+                evbat_patched = patch_ev_battery(raw, ui_base);
+                if (evbat_patched) {
+                    memcpy(evbat_sha, tmp_sha, sizeof(evbat_sha));
+                } else {
+                    fprintf(stderr, "WARN: skipping optional QButtonBatteryHomeItemEco3.qml\n");
+                }
+            }
+        }
+    }
+
+    if (osd_dir[0]) {
+        char f_osd[1024];
+        snprintf(f_osd, sizeof(f_osd), "%s/mainOSD.qml", osd_dir);
+        if (file_exists(f_osd)) {
+            size_t len = 0;
+            char *raw = read_entire_file(f_osd, &len);
+            if (raw) {
+                char tmp_sha[65];
+                sha256_bytes((const uint8_t *)raw, len, tmp_sha);
+                osd_patched = patch_osd_main(raw);
+                if (osd_patched) {
+                    memcpy(osd_sha, tmp_sha, sizeof(osd_sha));
+                } else {
+                    fprintf(stderr, "WARN: skipping optional mainOSD.qml\n");
+                }
+            }
+        }
+    }
 
     if (standby_dir[0]) {
         char f_cp[1024], f_cs[1024];
@@ -1869,6 +2059,16 @@ int main(int argc, char **argv) {
     snprintf(out_path, sizeof(out_path), "%s/QHMI_HomeScreenMain_Advanced.qml", out_dir);
     if (write_entire_file(out_path, home_patched, strlen(home_patched)) != 0) goto fail;
 
+    if (evbat_patched) {
+        snprintf(out_path, sizeof(out_path), "%s/QButtonBatteryHomeItemEco3.qml", out_dir);
+        if (write_entire_file(out_path, evbat_patched, strlen(evbat_patched)) != 0) goto fail;
+        printf("  QButtonBatteryHomeItemEco3.qml stock sha: %.16s\n", evbat_sha);
+    }
+    if (osd_patched) {
+        snprintf(out_path, sizeof(out_path), "%s/mainOSD.qml", out_dir);
+        if (write_entire_file(out_path, osd_patched, strlen(osd_patched)) != 0) goto fail;
+        printf("  mainOSD.qml stock sha: %.16s\n", osd_sha);
+    }
     if (cp_patched) {
         snprintf(out_path, sizeof(out_path), "%s/Screen_AppStandbyClock_Confirm_Profile.qml", out_dir);
         if (write_entire_file(out_path, cp_patched, strlen(cp_patched)) != 0) goto fail;
@@ -1887,12 +2087,14 @@ int main(int argc, char **argv) {
         printf("  Statusbar/main.qml stock sha: %.16s\n", sb_sha);
     }
 
-    char meta[1024];
+    char meta[1536];
     int mlen = snprintf(meta, sizeof(meta),
-                        "QMLPATCH_VER=10\n"
+                        "QMLPATCH_VER=11\n"
                         "STOCK_MENU_SHA=%s\n"
                         "STOCK_HOME_SHA=%s\n",
                         menu_sha, home_sha);
+    if (evbat_sha[0]) mlen += snprintf(meta + mlen, sizeof(meta) - (size_t)mlen, "STOCK_EVBAT_SHA=%s\n", evbat_sha);
+    if (osd_sha[0]) mlen += snprintf(meta + mlen, sizeof(meta) - (size_t)mlen, "STOCK_OSD_SHA=%s\n", osd_sha);
     if (cp_sha[0]) mlen += snprintf(meta + mlen, sizeof(meta) - (size_t)mlen, "STOCK_CONFIRM_PROFILE_SHA=%s\n", cp_sha);
     if (cs_sha[0]) mlen += snprintf(meta + mlen, sizeof(meta) - (size_t)mlen, "STOCK_CONFIRM_SHA=%s\n", cs_sha);
     if (sb_sha[0]) mlen += snprintf(meta + mlen, sizeof(meta) - (size_t)mlen, "STOCK_STATUSBAR_SHA=%s\n", sb_sha);
@@ -1910,6 +2112,8 @@ int main(int argc, char **argv) {
     free(cs_patched);
     free(sb_patched);
     free(sb_noev);
+    free(evbat_patched);
+    free(osd_patched);
     return 0;
 
 fail:
@@ -1919,5 +2123,7 @@ fail:
     free(cs_patched);
     free(sb_patched);
     free(sb_noev);
+    free(evbat_patched);
+    free(osd_patched);
     return 1;
 }

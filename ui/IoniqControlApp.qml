@@ -262,6 +262,9 @@ Rectangle {
     property int ahVentT1: 22
     property int ahVentT2: 26
     property int ahVentT3: 30
+    property int ahOffMin: 0
+    property bool muteImsOsd: false
+    property bool ev6HomeGraphic: false
     property string ahThreshZone: "all"
     property bool ahThreshUserPicked: false
     property bool ahThreshDirty: false
@@ -749,6 +752,8 @@ Rectangle {
             if (typeof d.dual_nav === "boolean") dualNavEnabled = d.dual_nav;
             if (typeof d.mute_pause === "boolean") mutePause = d.mute_pause;
             if (typeof d.multitouch === "boolean") multitouch = d.multitouch;
+            if (typeof d.mute_ims_osd === "boolean") muteImsOsd = d.mute_ims_osd;
+            if (typeof d.ev6_home === "boolean") ev6HomeGraphic = d.ev6_home;
             if (typeof d.tbt_onboard === "boolean") tbtOnboard = d.tbt_onboard;
             if (typeof d.aa_dpi === "number") aaDpi = d.aa_dpi;
             if (typeof d.aa_dhu === "boolean") aaDhu = d.aa_dhu;
@@ -820,6 +825,7 @@ Rectangle {
                         ahThreshZone = "drv";
                     }
                 }
+                if (typeof d.autoheat.off_min === "number") ahOffMin = d.autoheat.off_min;
                 ahLastEvent = d.autoheat.last_event || "none";
             }
             if (d.rclimate) {
@@ -988,6 +994,8 @@ Rectangle {
             return { title: tr("Turn off CarPlay auto-start?"), text: tr("The next time you start the car, your phone will not connect by itself."), yes: tr("Turn off") };
         if (path === "/api/wifi/disconnect")
             return { title: tr("Disconnect Wi-Fi?"), text: tr("The head unit leaves the current Wi-Fi network."), yes: tr("Disconnect") };
+        if (path === "/api/charge/stop")
+            return { title: tr("Stop charging now?"), text: tr("Sends a stop-charging command over CAN. On DC fast chargers, you may need to re-authenticate at the charger to resume."), yes: tr("Stop charge") };
         if (path === "/api/wifi/forget")
             return { title: tr("Forget this network?"), text: tr("Its saved password is deleted."), yes: tr("Forget") };
         if (path === "/api/ota/disable")
@@ -1325,6 +1333,31 @@ Rectangle {
         touchKb.shifted = false;
         touchKb.capsLock = false;
         touchKb.symbolMode = false;
+        kbVisible = true;
+    }
+
+    function isPresetEvPack(p) {
+        return p === "auto" || p === "off" || p === "38.3" || p === "42.0" ||
+               p === "49.0" || p === "53.0" || p === "58.0" || p === "64.0" ||
+               p === "72.6" || p === "77.4" || p === "84.0";
+    }
+
+    function openCustomEvPackKeyboard() {
+        kbFlow = "ev_pack";
+        touchKb.title = tr("Custom Battery Capacity (kWh)");
+        touchKb.subtitle = tr("Enter usable battery capacity between 20 and 200 kWh (e.g. 64.0)");
+        touchKb.passwordMode = false;
+        touchKb.showPassword = true;
+        touchKb.allowEmpty = false;
+        touchKb.minLength = 2;
+        touchKb.maxLength = 6;
+        touchKb.allowHex64 = false;
+        touchKb.confirmLabel = tr("Save");
+        touchKb.placeholderText = "64.0";
+        touchKb.text = (!isPresetEvPack(cpEvPack) && cpEvPack.length > 0) ? cpEvPack : "";
+        touchKb.shifted = false;
+        touchKb.capsLock = false;
+        touchKb.symbolMode = true;
         kbVisible = true;
     }
 
@@ -2053,7 +2086,7 @@ Rectangle {
                 summary: tr("Streams live battery state-of-charge and usable pack capacity to Apple Maps and Google Maps for automatic charging-stop planning."),
                 options: [
                     { name: tr("Auto|ev"), desc: tr("Selects the standard usable pack size for your detected model (77.4 kWh E-GMP or 49.0 kWh Inster).") },
-                    { name: tr("42 – 84 kWh"), desc: tr("Pins the exact usable battery capacity in kWh for accurate arrival SoC predictions.") },
+                    { name: tr("38.3 - 84 kWh / Custom"), desc: tr("Pins a preset or custom usable battery capacity (20 to 200 kWh) for accurate arrival SoC predictions.") },
                     { name: tr("Off|ev"), desc: tr("Stops sending EV battery telemetry to CarPlay and Android Auto navigation apps.") }
                 ],
                 note: ""
@@ -2603,6 +2636,50 @@ Rectangle {
                     { name: tr("Day / Night"), desc: tr("Switches automatically between your chosen Day (1-20) and Night (1-20) brightness levels when headlights or tunnels trigger night mode.") }
                 ],
                 note: tr("Safely skipped on vehicles without a Head-Up Display. Reboot once after first enabling so the native AppSetup display bridge loads at startup.")
+            };
+        }
+        if (key === "ah_off_min") {
+            return {
+                title: tr("Auto-Off Timer"),
+                summary: tr("Automatically turns off only the seats and steering wheel that Ignition Auto-Heat switched on after the chosen time."),
+                options: [
+                    { name: tr("Off"), desc: tr("Leaves auto-heated seats and steering wheel on until you change them or switch the car off.") },
+                    { name: tr("5 - 20 min"), desc: tr("Sends a one-shot turn-off command after the timer expires; manually changed seats are left alone.") }
+                ],
+                note: ""
+            };
+        }
+        if (key === "charge_control") {
+            return {
+                title: tr("Charging Control"),
+                summary: tr("Sends local Start or Stop charging commands over the vehicle CAN bus while plugged in (experimental)."),
+                options: [
+                    { name: tr("Start charge"), desc: tr("Requests the vehicle to start or resume charging while plugged in.") },
+                    { name: tr("Stop charge"), desc: tr("Requests the vehicle to stop the current charging session.") }
+                ],
+                note: tr("On DC fast chargers, stopping a session may require re-authenticating at the charger before charging can resume.")
+            };
+        }
+        if (key === "mute_ims_osd") {
+            return {
+                title: tr("Mute seat memory driving popup"),
+                summary: tr("Hides only the Seat Memory not-available-while-driving popup banner while keeping parked save and recall popups intact."),
+                options: [
+                    { name: tr("Off"), desc: tr("Shows all factory seat memory popup notifications.") },
+                    { name: tr("On"), desc: tr("Suppresses the driving-lockout seat memory banner in AppOSDManager.") }
+                ],
+                note: ""
+            };
+        }
+        if (key === "ev6_home") {
+            return {
+                title: tr("Kia EV6 Home screen graphic"),
+                summary: tr("Replaces the generic SUV illustration inside the eco3.0 Home screen battery widget with a Kia EV6 silhouette."),
+                options: [
+                    { name: tr("Off"), desc: tr("Uses the factory Home screen battery widget illustration.") },
+                    { name: tr("On"), desc: tr("Shows the Kia EV6 silhouette while keeping the live battery charge fill intact.") }
+                ],
+                note: ""
             };
         }
         if (key === "lang") {
@@ -3421,7 +3498,7 @@ Rectangle {
                 // Row 2c: EV Routing Battery (kWh) — Apple Maps & Google Maps
                 Rectangle {
                     visible: cpInstalled && evFeatures
-                    width: parent.width; height: 126
+                    width: parent.width; height: 184
                     color: appRoot.helpTopic === "cp_ev_pack" ? cRailActiveBg : (evPackHelpMa.pressed ? cRowPressed : "transparent")
                     Rectangle { visible: appRoot.helpTopic === "cp_ev_pack"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
                     MouseArea { id: evPackHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("cp_ev_pack") }
@@ -3459,28 +3536,25 @@ Rectangle {
                     }
 
                     Row {
-                        anchors.bottom: parent.bottom; anchors.bottomMargin: 14
+                        y: 62
                         anchors.left: parent.left; anchors.leftMargin: 36
                         spacing: 8
 
                         Repeater {
                             model: [
-                                { val: "auto", label: tr("Auto|ev"), w: 88 },
-                                { val: "42.0", label: "42",          w: 74 },
-                                { val: "49.0", label: "49",          w: 74 },
-                                { val: "53.0", label: "53",          w: 74 },
-                                { val: "58.0", label: "58",          w: 74 },
-                                { val: "64.0", label: "64",          w: 74 },
-                                { val: "72.6", label: "72.6",        w: 88 },
-                                { val: "77.4", label: "77.4",        w: 88 },
-                                { val: "84.0", label: "84",          w: 74 },
-                                { val: "off",  label: tr("Off|ev"),  w: 82 }
+                                { val: "auto", label: tr("Auto|ev"), w: 104 },
+                                { val: "38.3", label: "38.3",        w: 96 },
+                                { val: "42.0", label: "42",          w: 88 },
+                                { val: "49.0", label: "49",          w: 88 },
+                                { val: "53.0", label: "53",          w: 88 },
+                                { val: "58.0", label: "58",          w: 88 },
+                                { val: "64.0", label: "64",          w: 88 }
                             ]
                             delegate: Rectangle {
                                 width: modelData.w; height: 48; radius: 10
                                 property bool sel: appRoot.cpEvPack === modelData.val
-                                color: sel ? (modelData.val === "off" ? cWarn : cAccent) : (evPackMa.pressed ? cBtnPressed : cBtnBg)
-                                border.color: sel ? (modelData.val === "off" ? cWarn : cAccent) : cBtnBorder
+                                color: sel ? cAccent : (evPackMa1.pressed ? cBtnPressed : cBtnBg)
+                                border.color: sel ? cAccent : cBtnBorder
                                 border.width: 1
                                 Text {
                                     anchors.centerIn: parent
@@ -3488,13 +3562,13 @@ Rectangle {
                                     color: parent.sel ? "#FFFFFF" : cText
                                     font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
                                     font.pixelSize: fs(20)
-                                    width: parent.width - 16; height: parent.height
+                                    width: parent.width - 14; height: parent.height
                                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                                     fontSizeMode: Text.HorizontalFit
-                                    minimumPixelSize: 17
+                                    minimumPixelSize: 16
                                 }
                                 MouseArea {
-                                    id: evPackMa; anchors.fill: parent
+                                    id: evPackMa1; anchors.fill: parent
                                     onClicked: {
                                         playBeep();
                                         runAction(
@@ -3502,6 +3576,103 @@ Rectangle {
                                             "/api/carplay/ev", "extra=pack:" + modelData.val
                                         );
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    Row {
+                        y: 120
+                        anchors.left: parent.left; anchors.leftMargin: 36
+                        spacing: 8
+
+                        Repeater {
+                            model: [
+                                { val: "72.6", label: "72.6", w: 104 },
+                                { val: "77.4", label: "77.4", w: 104 },
+                                { val: "84.0", label: "84",   w: 88 }
+                            ]
+                            delegate: Rectangle {
+                                width: modelData.w; height: 48; radius: 10
+                                property bool sel: appRoot.cpEvPack === modelData.val
+                                color: sel ? cAccent : (evPackMa2.pressed ? cBtnPressed : cBtnBg)
+                                border.color: sel ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: parent.sel ? "#FFFFFF" : cText
+                                    font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                    font.pixelSize: fs(20)
+                                    width: parent.width - 14; height: parent.height
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 16
+                                }
+                                MouseArea {
+                                    id: evPackMa2; anchors.fill: parent
+                                    onClicked: {
+                                        playBeep();
+                                        runAction(
+                                            tr("Saving EV routing profile..."),
+                                            "/api/carplay/ev", "extra=pack:" + modelData.val
+                                        );
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            property bool isCustom: !appRoot.isPresetEvPack(appRoot.cpEvPack) && appRoot.cpEvPack.length > 0
+                            width: 196; height: 48; radius: 10
+                            color: isCustom ? cAccent : (evPackCustMa.pressed ? cBtnPressed : cBtnBg)
+                            border.color: isCustom ? cAccent : cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: parent.isCustom ? (appRoot.cpEvPack + " kWh") : tr("Custom...")
+                                color: parent.isCustom ? "#FFFFFF" : cText
+                                font.family: parent.isCustom ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                width: parent.width - 14; height: parent.height
+                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 16
+                            }
+                            MouseArea {
+                                id: evPackCustMa; anchors.fill: parent
+                                onClicked: {
+                                    playBeep();
+                                    appRoot.openCustomEvPackKeyboard();
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            property bool sel: appRoot.cpEvPack === "off"
+                            width: 104; height: 48; radius: 10
+                            color: sel ? cWarn : (evPackOffMa.pressed ? cBtnPressed : cBtnBg)
+                            border.color: sel ? cWarn : cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: tr("Off|ev")
+                                color: parent.sel ? "#FFFFFF" : cText
+                                font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                width: parent.width - 14; height: parent.height
+                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 16
+                            }
+                            MouseArea {
+                                id: evPackOffMa; anchors.fill: parent
+                                onClicked: {
+                                    playBeep();
+                                    runAction(
+                                        tr("Saving EV routing profile..."),
+                                        "/api/carplay/ev", "extra=pack:off"
+                                    );
                                 }
                             }
                         }
@@ -6399,7 +6570,87 @@ Rectangle {
                             anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
                             anchors.leftMargin: 32; anchors.rightMargin: 32
                             height: 1; color: cDivider
-                            visible: false
+                        }
+                    }
+
+                    // Row 1c: Auto-Off Timer (Off / 5 / 10 / 15 / 20 min) (#167)
+                    Rectangle {
+                        width: parent.width; height: 112
+                        color: appRoot.helpTopic === "ah_off_min" ? cRailActiveBg : (ahOffHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "ah_off_min"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: ahOffHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("ah_off_min") }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: ahOffSegRow.left; anchors.rightMargin: 16
+                            spacing: 4
+
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
+                                text: tr("Auto-Off Timer")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 29
+                                height: 38; verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                text: ahOffMin > 0
+                                      ? tr("Turns off auto-heated seats and wheel after %1 min", ahOffMin)
+                                      : tr("Off: seats stay at their auto-heated level")
+                                color: ahOffMin > 0 ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(19)
+                                height: 32; verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+
+                        Row {
+                            id: ahOffSegRow
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 8
+
+                            Repeater {
+                                model: [
+                                    { val: 0,  label: tr("Off"), w: 78 },
+                                    { val: 5,  label: "5m",      w: 68 },
+                                    { val: 10, label: "10m",     w: 68 },
+                                    { val: 15, label: "15m",     w: 68 },
+                                    { val: 20, label: "20m",     w: 68 }
+                                ]
+                                delegate: Rectangle {
+                                    width: modelData.w; height: 48; radius: 10
+                                    property bool sel: appRoot.ahOffMin === modelData.val
+                                    color: sel ? cAccent : (ahOffBtnMa.pressed ? cBtnPressed : cBtnBg)
+                                    border.color: sel ? cAccent : cBtnBorder
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: parent.sel ? "#FFFFFF" : cText
+                                        font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                        font.pixelSize: fs(20)
+                                        width: parent.width - 10; height: parent.height
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15
+                                    }
+                                    MouseArea {
+                                        id: ahOffBtnMa; anchors.fill: parent
+                                        onClicked: {
+                                            playBeep();
+                                            appRoot.selectHelp("ah_off_min");
+                                            var v = modelData.val;
+                                            appRoot.flushAhThresholds(function() {
+                                                runAction(tr("Updating auto-heat settings..."), "/api/autoheat/set", "extra=off_min=" + v);
+                                            });
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     }
@@ -7533,6 +7784,120 @@ Rectangle {
                                                 "/api/precond/min-soc", "extra=" + modelData
                                             );
                                         }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
+                    // Row 1c: Local Start / Stop Charge (experimental, EV-only) (#171)
+                    Rectangle {
+                        visible: evFeatures
+                        width: parent.width; height: 112
+                        color: appRoot.helpTopic === "charge_control" ? cRailActiveBg : (chgHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "charge_control"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+                        MouseArea { id: chgHelpMa; anchors.fill: parent; onClicked: { playBeep(); appRoot.selectHelp("charge_control"); } }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left; anchors.leftMargin: 36
+                            anchors.right: chgBtnsRow.left; anchors.rightMargin: 16
+                            spacing: 4
+
+                            Row {
+                                width: parent.width; height: 40; spacing: 10
+                                Text {
+                                    width: Math.min(implicitWidth, parent.width - chgBetaBadge.width - 10)
+                                    elide: Text.ElideRight
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
+                                    text: tr("Charging Control")
+                                    color: cTextStrong
+                                    font.family: "HKMC_FONT_R"
+                                    font.pixelSize: 30
+                                    height: 40; verticalAlignment: Text.AlignVCenter
+                                }
+                                Rectangle {
+                                    id: chgBetaBadge
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: chgBetaTxt.implicitWidth + 16; height: 24; radius: 6
+                                    color: cWarnBg; border.width: 1; border.color: cWarn
+                                    Text {
+                                        id: chgBetaTxt
+                                        anchors.centerIn: parent
+                                        text: "BETA"
+                                        color: cWarn
+                                        font.family: "HKMC_FONT_B"; font.pixelSize: 14
+                                    }
+                                }
+                            }
+                            Text {
+                                text: tr("Start or stop a plugged-in charge session over CAN")
+                                color: cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                elide: Text.ElideRight
+                                width: parent.width
+                                height: 32; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                            }
+                        }
+
+                        Row {
+                            id: chgBtnsRow
+                            anchors.right: parent.right; anchors.rightMargin: 32
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 10
+
+                            Rectangle {
+                                width: 158; height: 52; radius: 10
+                                color: chgStartMa.pressed ? cBtnPressed : cBtnBg
+                                border.color: chgStartMa.pressed ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: tr("Start charge")
+                                    color: cTextStrong
+                                    font.family: "HKMC_FONT_R"; font.pixelSize: fs(20)
+                                    width: parent.width - 14; height: parent.height
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                }
+                                MouseArea {
+                                    id: chgStartMa; anchors.fill: parent
+                                    onClicked: {
+                                        playBeep();
+                                        appRoot.selectHelp("charge_control");
+                                        runAction(tr("Sending start-charge command..."), "/api/charge/start", "");
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 158; height: 52; radius: 10
+                                color: chgStopMa.pressed ? cWarn : cWarnBg
+                                border.color: cWarn
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: tr("Stop charge")
+                                    color: chgStopMa.pressed ? "#FFFFFF" : cWarn
+                                    font.family: "HKMC_FONT_B"; font.pixelSize: fs(20)
+                                    width: parent.width - 14; height: parent.height
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                }
+                                MouseArea {
+                                    id: chgStopMa; anchors.fill: parent
+                                    onClicked: {
+                                        playBeep();
+                                        appRoot.selectHelp("charge_control");
+                                        runAction(tr("Sending stop-charge command..."), "/api/charge/stop", "");
                                     }
                                 }
                             }
@@ -9491,6 +9856,178 @@ Rectangle {
                                         appRoot.adjustHudStep("night", 1);
                                     }
                                 }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
+                    // Row 9: Mute Seat Memory "Not available while driving" popup (#175)
+                    Rectangle {
+                        width: parent.width; height: 100
+                        color: appRoot.helpTopic === "mute_ims_osd" ? cRailActiveBg : (muteImsMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "mute_ims_osd"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+
+                        Rectangle {
+                            id: muteImsSwitch
+                            anchors.left: parent.left; anchors.leftMargin: 28
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 40; height: 40; radius: 8
+                            color: muteImsOsd ? cAccent : cSwitchOff
+                            border.width: 1
+                            border.color: muteImsOsd ? cAccent : cBtnBorder
+                            Loader { anchors.fill: parent; active: muteImsOsd; sourceComponent: usmCheckCanvasComp }
+                        }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: muteImsSwitch.right; anchors.leftMargin: 20
+                            anchors.right: parent.right; anchors.rightMargin: 88
+                            spacing: 4
+
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
+                                text: tr("Mute seat memory driving popup")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 30
+                                height: 40; verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                text: muteImsOsd
+                                      ? tr("Active: hides the seat memory warning while driving")
+                                      : tr("Off: shows stock seat memory popups while driving")
+                                color: muteImsOsd ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                height: 32; verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.right: parent.right; anchors.rightMargin: 24
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 38; height: 38; radius: 19; z: 2
+                            color: muteImsHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "mute_ims_osd" ? cAccent : cBtnBg)
+                            border.color: appRoot.helpTopic === "mute_ims_osd" ? cAccent : cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent; text: "i"
+                                color: appRoot.helpTopic === "mute_ims_osd" ? "#FFFFFF" : cTextSub
+                                font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                            }
+                        }
+                        MouseArea {
+                            id: muteImsHelpMa
+                            width: 84; anchors.right: parent.right
+                            anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                            onClicked: { playBeep(); appRoot.selectHelp("mute_ims_osd"); }
+                        }
+                        MouseArea {
+                            id: muteImsMa
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84
+                            anchors.top: parent.top; anchors.bottom: parent.bottom
+                            onClicked: {
+                                playBeep();
+                                appRoot.selectHelp("mute_ims_osd");
+                                runAction(
+                                    tr("Updating seat memory popup setting..."),
+                                    "/api/osd/mute-ims", "extra=" + (muteImsOsd ? "off" : "on")
+                                );
+                            }
+                        }
+
+                        Rectangle {
+                            visible: evFeatures
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
+                        }
+                    }
+
+                    // Row 10: Kia EV6 Home Screen Silhouette (eco3.0 EV widget) (addioCable#217)
+                    Rectangle {
+                        visible: evFeatures
+                        width: parent.width; height: 100
+                        color: appRoot.helpTopic === "ev6_home" ? cRailActiveBg : (ev6HomeMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "ev6_home"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+
+                        Rectangle {
+                            id: ev6HomeSwitch
+                            anchors.left: parent.left; anchors.leftMargin: 28
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 40; height: 40; radius: 8
+                            color: ev6HomeGraphic ? cAccent : cSwitchOff
+                            border.width: 1
+                            border.color: ev6HomeGraphic ? cAccent : cBtnBorder
+                            Loader { anchors.fill: parent; active: ev6HomeGraphic; sourceComponent: usmCheckCanvasComp }
+                        }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: ev6HomeSwitch.right; anchors.leftMargin: 20
+                            anchors.right: parent.right; anchors.rightMargin: 88
+                            spacing: 4
+
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
+                                text: tr("Kia EV6 Home screen graphic")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 30
+                                height: 40; verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 16
+                                text: ev6HomeGraphic
+                                      ? tr("Active: shows the Kia EV6 silhouette on the EV Home tile")
+                                      : tr("Off: uses the stock Home screen vehicle silhouette")
+                                color: ev6HomeGraphic ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                height: 32; verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.right: parent.right; anchors.rightMargin: 24
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 38; height: 38; radius: 19; z: 2
+                            color: ev6HomeHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "ev6_home" ? cAccent : cBtnBg)
+                            border.color: appRoot.helpTopic === "ev6_home" ? cAccent : cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent; text: "i"
+                                color: appRoot.helpTopic === "ev6_home" ? "#FFFFFF" : cTextSub
+                                font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                            }
+                        }
+                        MouseArea {
+                            id: ev6HomeHelpMa
+                            width: 84; anchors.right: parent.right
+                            anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                            onClicked: { playBeep(); appRoot.selectHelp("ev6_home"); }
+                        }
+                        MouseArea {
+                            id: ev6HomeMa
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84
+                            anchors.top: parent.top; anchors.bottom: parent.bottom
+                            onClicked: {
+                                playBeep();
+                                appRoot.selectHelp("ev6_home");
+                                runAction(
+                                    tr("Updating Home screen graphic..."),
+                                    "/api/home/ev6", "extra=" + (ev6HomeGraphic ? "off" : "on")
+                                );
                             }
                         }
                     }
@@ -12576,6 +13113,20 @@ Rectangle {
                 } else if (kbFlow === "can_marker") {
                     kbVisible = false;
                     sendCanMarker(value);
+                } else if (kbFlow === "ev_pack") {
+                    var raw = ("" + value).replace(",", ".").replace(/\s+/g, "");
+                    if (!/^[1-9][0-9]{1,2}(\.[0-9])?$/.test(raw)) {
+                        showToast(tr("Enter a battery size between 20 and 200 kWh."), true);
+                        return;
+                    }
+                    var num = parseFloat(raw);
+                    if (isNaN(num) || num < 20.0 || num > 200.0) {
+                        showToast(tr("Enter a battery size between 20 and 200 kWh."), true);
+                        return;
+                    }
+                    var norm = raw.indexOf(".") >= 0 ? raw : (raw + ".0");
+                    kbVisible = false;
+                    runAction(tr("Saving EV routing profile..."), "/api/carplay/ev", "extra=pack:" + norm);
                 }
             }
         }

@@ -848,8 +848,10 @@ static void handle_client(int cfd) {
             fclose(bf);
         }
         /* Check mode files instead of starkey.pgid so Home never disables polling
-         * during boot if ioniqappd answers before the starkey watcher finishes starting. */
-        int armed = starkey_mode_file_armed("/rw_data/ioniqapp/starkey_mode") ||
+         * during boot if ioniqappd answers before the starkey watcher finishes starting.
+         * Also treat cnt > 0 (e.g. CarPlay Ultra "Open IONIQ Tools" via open_control) as armed. */
+        int armed = (cnt > 0) ||
+                    starkey_mode_file_armed("/rw_data/ioniqapp/starkey_mode") ||
                     starkey_mode_file_armed("/rw_data/ioniqapp/wheelkey_mode") ||
                     starkey_mode_file_armed("/rw_data/ioniqapp/mapkey_mode") ||
                     starkey_mode_file_armed("/rw_data/ioniqapp/navkey_mode") ||
@@ -1011,6 +1013,14 @@ static void handle_client(int cfd) {
         action = "precond_min_soc";
     } else if (strcmp(path, "/api/precond/max-min") == 0) {
         action = "precond_max_min";
+    } else if (strcmp(path, "/api/charge/start") == 0) {
+        action = "charge_start";
+    } else if (strcmp(path, "/api/charge/stop") == 0) {
+        action = "charge_stop";
+    } else if (strcmp(path, "/api/osd/mute-ims") == 0) {
+        action = "mute_ims_osd";
+    } else if (strcmp(path, "/api/home/ev6") == 0) {
+        action = "ev6_home";
     } else if (strcmp(path, "/api/ota/enable") == 0) {
         action = "ota_enable";
     } else if (strcmp(path, "/api/ota/disable") == 0) {

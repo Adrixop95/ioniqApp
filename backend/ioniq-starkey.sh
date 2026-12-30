@@ -697,6 +697,12 @@ apply_mode_file() {
 }
 
 case "${1:-state}" in
+    open_control)
+        _taken=1
+        if home_for_control; then
+            bump_control_counter "${2:-carplay}"
+        fi
+        ;;
     control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off)
         apply_mode_file "$FLAG" "panel" "$1"
         ;;

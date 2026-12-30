@@ -8,6 +8,7 @@ PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH
 export PATH
 
 ACTION=${1:-${IQ_ACTION:-status}}
+ARG2=${2:-}
 BASE=${IONIQAPP_BASE:-/rw_data/ioniqapp}
 if [ ! -d "$BASE" ]; then
     mkdir -p "$BASE" 2>/dev/null || true
@@ -907,6 +908,7 @@ fast_build_autoheat_json() {
     _ah_rt1=10; _ah_rt2=5; _ah_rt3=0
     _ah_tw=10
     _ah_vt1=22; _ah_vt2=26; _ah_vt3=30
+    _ah_om=0
     _hd1=0; _hd2=0; _hd3=0
     _hp1=0; _hp2=0; _hp3=0
     _hl1=0; _hl2=0; _hl3=0
@@ -977,6 +979,7 @@ fast_build_autoheat_json() {
                 vent_t1) ah_clamp_vent_into "$_av" 22 _ah_vt1 ;;
                 vent_t2) ah_clamp_vent_into "$_av" 26 _ah_vt2 ;;
                 vent_t3) ah_clamp_vent_into "$_av" 30 _ah_vt3 ;;
+                off_min) case "$_av" in 0|5|10|15|20) _ah_om=$_av ;; esac ;;
             esac
         done < "$BASE/autoheat.conf"
     fi
@@ -1018,14 +1021,14 @@ fast_build_autoheat_json() {
         [ -n "$_ah_le_raw" ] && _ah_le="$_ah_le_raw"
     fi
     jesc_var _ah_le
-    AH_JSON=$(printf '{"enabled":%s,"watcher":%s,"drv":"%s","wheel":"%s","pas":"%s","rl":"%s","rr":"%s","driver_only":"%s","t_lvl1":%d,"t_lvl2":%d,"t_lvl3":%d,"drv_t1":%d,"drv_t2":%d,"drv_t3":%d,"pas_t1":%d,"pas_t2":%d,"pas_t3":%d,"rl_t1":%d,"rl_t2":%d,"rl_t3":%d,"rr_t1":%d,"rr_t2":%d,"rr_t3":%d,"t_wheel":%d,"vent_ign":"%s","vent_t1":%d,"vent_t2":%d,"vent_t3":%d,"last_event":"%s"}' \
+    AH_JSON=$(printf '{"enabled":%s,"watcher":%s,"drv":"%s","wheel":"%s","pas":"%s","rl":"%s","rr":"%s","driver_only":"%s","t_lvl1":%d,"t_lvl2":%d,"t_lvl3":%d,"drv_t1":%d,"drv_t2":%d,"drv_t3":%d,"pas_t1":%d,"pas_t2":%d,"pas_t3":%d,"rl_t1":%d,"rl_t2":%d,"rl_t3":%d,"rr_t1":%d,"rr_t2":%d,"rr_t3":%d,"t_wheel":%d,"vent_ign":"%s","vent_t1":%d,"vent_t2":%d,"vent_t3":%d,"off_min":%d,"last_event":"%s"}' \
         "$_ah_en" "$_ah_w" "$_ah_drv" "$_ah_wheel" "$_ah_pas" "$_ah_rl" "$_ah_rr" "$_ah_do" \
         "$_ah_dt1" "$_ah_dt2" "$_ah_dt3" \
         "$_ah_dt1" "$_ah_dt2" "$_ah_dt3" \
         "$_ah_pt1" "$_ah_pt2" "$_ah_pt3" \
         "$_ah_lt1" "$_ah_lt2" "$_ah_lt3" \
         "$_ah_rt1" "$_ah_rt2" "$_ah_rt3" \
-        "$_ah_tw" "$_ah_vi" "$_ah_vt1" "$_ah_vt2" "$_ah_vt3" "$_ah_le")
+        "$_ah_tw" "$_ah_vi" "$_ah_vt1" "$_ah_vt2" "$_ah_vt3" "$_ah_om" "$_ah_le")
 }
 
 fast_ota_last_check_into() {
@@ -1213,6 +1216,16 @@ build_tier12_status_json() {
     tbt_onboard=false; if [ -f "$BASE/tbt_onboard" ] || [ -f "$ADDIO_TBT_ONBOARD" ]; then tbt_onboard=true; fi
     mute_pause=false; [ -f "$(mute_pause_file)" ] && mute_pause=true
     multitouch=false; [ -f "$(multitouch_file)" ] && multitouch=true
+    mute_ims_osd=false
+    if [ -r "$BASE/mute_ims_osd" ]; then
+        read_token "$BASE/mute_ims_osd" _mims
+        [ "$_mims" = "1" ] && mute_ims_osd=true
+    fi
+    ev6_home=false
+    if [ -r "$BASE/ev6_home" ]; then
+        read_token "$BASE/ev6_home" _ev6h
+        [ "$_ev6h" = "1" ] && ev6_home=true
+    fi
     aa_dpi=$(read_aa_dpi)
     aa_dhu=false; aa_dhu_on && aa_dhu=true
     hudshim_active=false
@@ -1456,13 +1469,13 @@ build_tier12_status_json() {
     jesc_var bl_usb
     jesc_var bl_target
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"multitouch":%s,"aa_dhu":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s","target":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"multitouch":%s,"mute_ims_osd":%s,"ev6_home":%s,"aa_dhu":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s","target":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_max_min" "$pc_el" "$pc_max_s" \
         "$fb_en" "$fb_act" \
         "$ap_en" "$ap_w" \
         "$ota_en" "$ota_w" "$ota_cl" "$ota_last" \
-        "$hudshim_active" "$sk_swap" "$dual_nav" "$tbt_onboard" "$mute_pause" "$multitouch" "$aa_dhu" "$aa_dpi" \
+        "$hudshim_active" "$sk_swap" "$dual_nav" "$tbt_onboard" "$mute_pause" "$multitouch" "$mute_ims_osd" "$ev6_home" "$aa_dhu" "$aa_dpi" \
         "$sk_mode" "$sk_wheel" "$sk_map" "$sk_nav" "$sk_media" "$sk_modekey" "$sk_w" "$sk_tg" \
         "$sli_mode" "$sli_w" "$sli_last" \
         "$faw_en" "$faw_last" \
@@ -1750,19 +1763,34 @@ cmd_carplay_mode() {
 }
 
 normalize_ev_pack() {
-    case "$(printf '%s' "$1" | tr 'A-Z' 'a-z' | tr -d '\r\n ')" in
-        ''|auto|default) printf '%s' "auto" ;;
-        off|0|false|no)  printf '%s' "off" ;;
-        42|42.0)         printf '%s' "42.0" ;;
-        49|49.0)         printf '%s' "49.0" ;;
-        53|53.0)         printf '%s' "53.0" ;;
-        58|58.0)         printf '%s' "58.0" ;;
-        64|64.0)         printf '%s' "64.0" ;;
-        72.6)            printf '%s' "72.6" ;;
-        77.4)            printf '%s' "77.4" ;;
-        84|84.0)         printf '%s' "84.0" ;;
-        *)               printf '%s' "" ;;
+    _nep=$(printf '%s' "$1" | tr 'A-Z,' 'a-z.' | tr -d '\r\n ')
+    case "$_nep" in
+        ''|auto|default) printf '%s' "auto"; return ;;
+        off|0|false|no)  printf '%s' "off"; return ;;
     esac
+    _nep_i=""
+    _nep_d="0"
+    case "$_nep" in
+        *.*.*) printf '%s' ""; return ;;
+        *.*)
+            _nep_i=${_nep%.*}
+            _nep_d=${_nep#*.}
+            case "$_nep_d" in [0-9]) ;; *) printf '%s' ""; return ;; esac
+            ;;
+        *)
+            _nep_i=$_nep
+            _nep_d="0"
+            ;;
+    esac
+    case "$_nep_i" in
+        [1-9][0-9]|[1-9][0-9][0-9]) ;;
+        *) printf '%s' ""; return ;;
+    esac
+    if [ "$_nep_i" -lt 20 ] || [ "$_nep_i" -gt 200 ] || { [ "$_nep_i" -eq 200 ] && [ "$_nep_d" != "0" ]; }; then
+        printf '%s' ""
+        return
+    fi
+    printf '%s.%s' "$_nep_i" "$_nep_d"
 }
 
 normalize_ev_plug() {
@@ -1785,12 +1813,12 @@ get_carplay_ev_pack() {
         printf '%s' "auto"
         return
     fi
-    if [ -f /rw_data/om/iap2/extra.conf ]; then
-        _ev=$(sed -n 's/^[[:space:]]*ev=[[:space:]]*//p' /rw_data/om/iap2/extra.conf 2>/dev/null | tr 'A-Z' 'a-z' | tr -d '\r\n ' | tail -n 1)
+    if [ -f "$OM_IAP2_DIR/extra.conf" ]; then
+        _ev=$(sed -n 's/^[[:space:]]*ev=[[:space:]]*//p' "$OM_IAP2_DIR/extra.conf" 2>/dev/null | tr 'A-Z' 'a-z' | tr -d '\r\n ' | tail -n 1)
         case "$_ev" in
             0|false|off|no) printf '%s' "off"; return ;;
         esac
-        _bk=$(sed -n 's/^[[:space:]]*ev_battery_kwh=[[:space:]]*//p' /rw_data/om/iap2/extra.conf 2>/dev/null | tr -d '\r\n ' | tail -n 1)
+        _bk=$(sed -n 's/^[[:space:]]*ev_battery_kwh=[[:space:]]*//p' "$OM_IAP2_DIR/extra.conf" 2>/dev/null | tr -d '\r\n ' | tail -n 1)
         if [ -n "$_bk" ]; then
             _np=$(normalize_ev_pack "$_bk")
             [ -n "$_np" ] && { printf '%s' "$_np"; return; }
@@ -1798,7 +1826,7 @@ get_carplay_ev_pack() {
             return
         fi
     fi
-    if [ -f /rw_data/om/iap2/no_aa_ev ]; then
+    if [ -f "$OM_IAP2_DIR/no_aa_ev" ]; then
         printf '%s' "off"
         return
     fi
@@ -2635,8 +2663,8 @@ get_carplay_ev_plug() {
         printf '%s' "auto"
         return
     fi
-    if [ -f /rw_data/om/iap2/extra.conf ]; then
-        _pl=$(sed -n 's/^[[:space:]]*ev_plugs=[[:space:]]*//p' /rw_data/om/iap2/extra.conf 2>/dev/null | tr -d '\r\n ' | tail -n 1)
+    if [ -f "$OM_IAP2_DIR/extra.conf" ]; then
+        _pl=$(sed -n 's/^[[:space:]]*ev_plugs=[[:space:]]*//p' "$OM_IAP2_DIR/extra.conf" 2>/dev/null | tr -d '\r\n ' | tail -n 1)
         if [ -n "$_pl" ]; then
             _nl=$(normalize_ev_plug "$_pl")
             [ -n "$_nl" ] && { printf '%s' "$_nl"; return; }
@@ -2646,8 +2674,8 @@ get_carplay_ev_plug() {
 }
 
 cmd_carplay_ev() {
-    _cur_pack=$(get_carplay_ev_pack)
-    case "$_cur_pack" in auto|off|42.0|49.0|53.0|58.0|64.0|72.6|77.4|84.0) ;; *) _cur_pack="auto" ;; esac
+    _cur_pack=$(normalize_ev_pack "$(get_carplay_ev_pack)")
+    [ -n "$_cur_pack" ] || _cur_pack="auto"
     _cur_plug=$(get_carplay_ev_plug)
     case "$_cur_plug" in auto|ccs2|ccs1|nacs|chademo) ;; *) _cur_plug="auto" ;; esac
 
@@ -2712,8 +2740,8 @@ cmd_carplay_ev() {
         return
     fi
 
-    mkdir -p /rw_data/om/iap2 "$IAP2_RUN" 2>/dev/null || true
-    _ex="/rw_data/om/iap2/extra.conf"
+    mkdir -p "$OM_IAP2_DIR" "$IAP2_RUN" 2>/dev/null || true
+    _ex="$OM_IAP2_DIR/extra.conf"
     _tmp="$_ex.tmp.$$"
     if [ -f "$_ex" ]; then
         awk '
@@ -2726,6 +2754,7 @@ cmd_carplay_ev() {
     fi
 
     case "$_new_pack" in
+        38.3)      _dcw=50000 ;;
         42.0|49.0) _dcw=85000 ;;
         53.0|58.0) _dcw=180000 ;;
         64.0)      _dcw=100000 ;;
@@ -2756,20 +2785,20 @@ cmd_carplay_ev() {
         gone "$_ex" || { save_failed; return; }
     fi
     if [ "$_new_pack" = "off" ]; then
-        keep /rw_data/om/iap2/no_aa_ev || { save_failed; return; }
-        chmod 644 /rw_data/om/iap2/no_aa_ev 2>/dev/null || true
-        chsmack -a '*' /rw_data/om/iap2/no_aa_ev 2>/dev/null || true
+        keep "$OM_IAP2_DIR/no_aa_ev" || { save_failed; return; }
+        chmod 644 "$OM_IAP2_DIR/no_aa_ev" 2>/dev/null || true
+        chsmack -a '*' "$OM_IAP2_DIR/no_aa_ev" 2>/dev/null || true
         keep "$IAP2_RUN/aa.no_ev" || true
         chmod 644 "$IAP2_RUN/aa.no_ev" 2>/dev/null || true
         chsmack -a '*' "$IAP2_RUN/aa.no_ev" 2>/dev/null || true
         rm -f "$IAP2_RUN/aa_ev.bin" 2>/dev/null || true
     else
-        gone /rw_data/om/iap2/no_aa_ev || { save_failed; return; }
+        gone "$OM_IAP2_DIR/no_aa_ev" || { save_failed; return; }
         rm -f "$IAP2_RUN/aa.no_ev" 2>/dev/null || true
     fi
 
     # Refresh runtime iap2bt.conf extra.conf tail
-    _bconf="/rw_data/om/b/iap2bt.conf"
+    _bconf="$OM_DIR/b/iap2bt.conf"
     if [ -f "$_bconf" ]; then
         _btmp="$_bconf.tmp.$$"
         if awk '/^# --- iap2 extra\.conf/ || /^# Copy as iap2_extra\.conf/{exit} {print}' "$_bconf" > "$_btmp" 2>/dev/null; then
@@ -2829,6 +2858,91 @@ cmd_precond_stop() {
     _h=$(helper_path ioniq-precond.sh)
     /bin/sh "$_h" stop >/dev/null 2>&1 || true
     printf '{"ok":true,"running":false,"message":"%s"}\n' "$(msg precond_stopped)"
+}
+
+cmd_charge_start() {
+    require_ev || return
+    _h=$(helper_path ioniq-charge.sh)
+    _res=$(/bin/sh "$_h" start 2>/dev/null || true)
+    case "$_res" in
+        *'"ok":true'*)
+            log "charge_start: $_res"
+            printf '{"ok":true,"action":"start","message":"%s"}\n' "$(msg charge_start_sent)"
+            ;;
+        *'"error":"ev_only"'*)
+            printf '{"ok":false,"error":"ev_only","message":"%s"}\n' "$(msg charge_ev_only)"
+            ;;
+        *)
+            log "charge_start failed: $_res"
+            printf '{"ok":false,"error":"charge_tx_failed","message":"%s"}\n' "$(msg charge_tx_failed)"
+            ;;
+    esac
+}
+
+cmd_charge_stop() {
+    require_ev || return
+    _h=$(helper_path ioniq-charge.sh)
+    _res=$(/bin/sh "$_h" stop 2>/dev/null || true)
+    case "$_res" in
+        *'"ok":true'*)
+            log "charge_stop: $_res"
+            printf '{"ok":true,"action":"stop","message":"%s"}\n' "$(msg charge_stop_sent)"
+            ;;
+        *'"error":"ev_only"'*)
+            printf '{"ok":false,"error":"ev_only","message":"%s"}\n' "$(msg charge_ev_only)"
+            ;;
+        *)
+            log "charge_stop failed: $_res"
+            printf '{"ok":false,"error":"charge_tx_failed","message":"%s"}\n' "$(msg charge_tx_failed)"
+            ;;
+    esac
+}
+
+cmd_mute_ims_osd() {
+    _v=$(printf '%s' "${IQ_EXTRA:-}" | tr 'A-Z' 'a-z' | tr -d '\r\n ')
+    case "$_v" in
+        1|on|true|enable)
+            keep "$BASE/mute_ims_osd" "1" || { save_failed; return; }
+            chmod 644 "$BASE/mute_ims_osd" 2>/dev/null || true
+            chsmack -a '*' "$BASE/mute_ims_osd" 2>/dev/null || true
+            sync 2>/dev/null || true
+            log "mute_ims_osd: on"
+            printf '{"ok":true,"mute_ims_osd":true,"message":"%s"}\n' "$(msg mute_ims_on)"
+            ;;
+        0|off|false|disable)
+            gone "$BASE/mute_ims_osd" || { save_failed; return; }
+            sync 2>/dev/null || true
+            log "mute_ims_osd: off"
+            printf '{"ok":true,"mute_ims_osd":false,"message":"%s"}\n' "$(msg mute_ims_off)"
+            ;;
+        *)
+            printf '{"ok":false,"error":"invalid_value","message":"Invalid value."}\n'
+            ;;
+    esac
+}
+
+cmd_ev6_home() {
+    _v=$(printf '%s' "${IQ_EXTRA:-}" | tr 'A-Z' 'a-z' | tr -d '\r\n ')
+    case "$_v" in
+        1|on|true|enable)
+            require_ev || return
+            keep "$BASE/ev6_home" "1" || { save_failed; return; }
+            chmod 644 "$BASE/ev6_home" 2>/dev/null || true
+            chsmack -a '*' "$BASE/ev6_home" 2>/dev/null || true
+            sync 2>/dev/null || true
+            log "ev6_home: on"
+            printf '{"ok":true,"ev6_home":true,"message":"%s"}\n' "$(msg ev6_home_on)"
+            ;;
+        0|off|false|disable)
+            gone "$BASE/ev6_home" || { save_failed; return; }
+            sync 2>/dev/null || true
+            log "ev6_home: off"
+            printf '{"ok":true,"ev6_home":false,"message":"%s"}\n' "$(msg ev6_home_off)"
+            ;;
+        *)
+            printf '{"ok":false,"error":"invalid_value","message":"Invalid value."}\n'
+            ;;
+    esac
 }
 
 cmd_precond_toggle() {
@@ -4605,7 +4719,7 @@ fast_read_carplay_settings() {
     _ev_flag=""
     _ev_bk=""
     _ev_pl=""
-    if [ -r /rw_data/om/iap2/extra.conf ]; then
+    if [ -r "$OM_IAP2_DIR/extra.conf" ]; then
         while IFS='=' read -r _ek _evv || [ -n "${_ek:-}" ]; do
             strip_ws_var _ek
             case "$_ek" in
@@ -4613,28 +4727,16 @@ fast_read_carplay_settings() {
                 ev_battery_kwh) strip_ws_var _evv; _ev_bk="$_evv" ;;
                 ev_plugs)       strip_ws_var _evv; _ev_pl="$_evv" ;;
             esac
-        done < /rw_data/om/iap2/extra.conf
+        done < "$OM_IAP2_DIR/extra.conf"
     fi
     lower_ascii_into "$_ev_flag" _ev_flag
     case "$_ev_flag" in
         0|false|off|no) CP_EVPACK="off" ;;
         *)
             if [ -n "$_ev_bk" ]; then
-                lower_ascii_into "$_ev_bk" _ev_bkl
-                case "$_ev_bkl" in
-                    ''|auto|default) CP_EVPACK="auto" ;;
-                    off|0|false|no)  CP_EVPACK="off" ;;
-                    42|42.0)         CP_EVPACK="42.0" ;;
-                    49|49.0)         CP_EVPACK="49.0" ;;
-                    53|53.0)         CP_EVPACK="53.0" ;;
-                    58|58.0)         CP_EVPACK="58.0" ;;
-                    64|64.0)         CP_EVPACK="64.0" ;;
-                    72.6)            CP_EVPACK="72.6" ;;
-                    77.4)            CP_EVPACK="77.4" ;;
-                    84|84.0)         CP_EVPACK="84.0" ;;
-                    *)               CP_EVPACK="$_ev_bk" ;;
-                esac
-            elif [ -f /rw_data/om/iap2/no_aa_ev ]; then
+                _ev_np=$(normalize_ev_pack "$_ev_bk")
+                CP_EVPACK="${_ev_np:-$_ev_bk}"
+            elif [ -f "$OM_IAP2_DIR/no_aa_ev" ]; then
                 CP_EVPACK="off"
             fi
             ;;
@@ -4924,6 +5026,11 @@ run_mock() {
         precond_auto)      cmd_precond_auto ;;
         precond_min_soc)   cmd_precond_min_soc ;;
         precond_max_min)   cmd_precond_max_min ;;
+        charge_start)      cmd_charge_start ;;
+        charge_stop)       cmd_charge_stop ;;
+        charge)            case "$ARG2" in start) cmd_charge_start ;; stop) cmd_charge_stop ;; *) printf '{"ok":false,"error":"invalid_charge_action"}\n' ;; esac ;;
+        mute_ims_osd)      cmd_mute_ims_osd ;;
+        ev6_home)          cmd_ev6_home ;;
         ota_enable)        cmd_ota_enable ;;
         ota_disable)       cmd_ota_disable ;;
         starkey_mode)      cmd_starkey_mode ;;
@@ -6517,7 +6624,7 @@ cmd_system_reboot() {
 # Off switches that only remove a file still work on a full disk, and so does starting CarPlay now.
 case "$ACTION" in
     set_lang|set_brand|set_vehicle|wifi_forget|carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_radio|carplay_dock|carplay_corners|carplay_theme|carplay_hotspot|carplay_scale|\
-    confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|precond_max_min|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
+    confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|precond_max_min|mute_ims_osd|ev6_home|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
     modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|lka_set|ota_enable|avatar_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero|drivedata_*)
         can_save || { log "$ACTION: cannot write to $BASE"; save_failed; exit 0; } ;;
 esac
@@ -6572,6 +6679,11 @@ case "$ACTION" in
     precond_auto)          cmd_precond_auto ;;
     precond_min_soc)       cmd_precond_min_soc ;;
     precond_max_min)       cmd_precond_max_min ;;
+    charge_start)          cmd_charge_start ;;
+    charge_stop)           cmd_charge_stop ;;
+    charge)                case "$ARG2" in start) cmd_charge_start ;; stop) cmd_charge_stop ;; *) printf '{"ok":false,"error":"invalid_charge_action"}\n' ;; esac ;;
+    mute_ims_osd)          cmd_mute_ims_osd ;;
+    ev6_home)              cmd_ev6_home ;;
     ota_enable)            cmd_ota_enable ;;
     ota_disable)           cmd_ota_disable ;;
     starkey_mode)          cmd_starkey_mode ;;
