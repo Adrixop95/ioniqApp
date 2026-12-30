@@ -4,6 +4,11 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+## v2.9.0-beta11 (2026-12-30)
+
+- Localized app title (`#178`): translates `"%1 Control"` across the Home screen tile (`HomeControl.js` and `QMenuPageNoDrag`, `QMLPATCH_VER=12`), the Home icon arrangement editor, the `IoniqControlApp` top bar, and backend toast notifications across all 10 supported languages (for example `IONIQ Kontrol` in Danish, `IONIQ Steuerung` in German, `Controllo IONIQ` in Italian, `Contrôle Kia` in French).
+- Danish backend text polish (`#173`): refines `backend/lang_da.txt` notifications with native Danish phrasing contributed by `@The-Exterminator`.
+
 ## v2.9.0-beta10 (2026-12-30)
 
 - Danish (`da`) language support (`#173`, contributed by `@The-Exterminator`): adds complete Danish UI and backend localization across `IONIQ Control`, split-screen EV and fuel dashboards, status bar pop-ups, and automatic `AppHomeScreen` language detection.

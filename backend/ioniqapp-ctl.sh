@@ -3999,7 +3999,7 @@ cmd_drivedata_price() {
 
 cmd_popup_test() {
     _pop=$(helper_path ioniq-popup.sh)
-    run_bg /bin/sh "$_pop" "IONIQ Control" "$(msg popup_test_body)" 5000
+    run_bg /bin/sh "$_pop" "$(brand_app_name)" "$(msg popup_test_body)" 5000
     printf '{"ok":true,"message":"%s"}\n' "$(msg popup_test_sent)"
 }
 

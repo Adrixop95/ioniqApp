@@ -1,9 +1,27 @@
 .pragma library
-// Home owns the current brand and add-on list. The separate editor uses the
+// Home owns the current brand, language and add-on list. The separate editor uses the
 // same library instance, including after the Home page goes out of view.
 var brand = "hyundai"
 var modelName = ""
+var lang = "en"
 var addons = []
+
+var controlTemplates = {
+    da: "%1 Kontrol",
+    de: "%1 Steuerung",
+    es: "Control %1",
+    fr: "Contrôle %1",
+    it: "Controllo %1",
+    pl: "Sterowanie %1",
+    sk: "Ovládanie %1",
+    sv: "%1 Kontroll",
+    tr: "%1 Kontrol"
+}
+
+function controlLabel(prefix, code) {
+    var tpl = controlTemplates[code] || "%1 Control"
+    return tpl.replace("%1", prefix)
+}
 
 function tile(id, title, icon) {
     return {itemID: id, label: title, localIcon: icon, visible: true, visibleForEdit: true}
@@ -22,21 +40,23 @@ function rows(home, args) {
     if (home) {
         brand = home.ioniqHomeBrand || "hyundai"
         modelName = home.ioniqHomeModel || ""
+        lang = home.ioniqHomeLang || "en"
         addons = home.ioniqAddons || []
     }
     var newTheme = args.indexOf("-gui:1") >= 0
     var skin = newTheme ? "_new2" : ""
-    var label = newTheme ? "Hyundai Control" : "IONIQ Control"
+    var prefix = newTheme ? "Hyundai" : "IONIQ"
     if (brand === "genesis" || args.indexOf("-gui:2") >= 0) {
         skin = "_genesis"
-        label = "Genesis Control"
+        prefix = "Genesis"
     } else if (brand === "kia_blue") {
         skin = "_kia_day"
-        label = "Kia Control"
+        prefix = "Kia"
     } else if (brand === "kia") {
         skin = "_kia"
-        label = "Kia Control"
+        prefix = "Kia"
     }
+    var label = controlLabel(prefix, lang)
 
     var apps = [tool(99001, label, "control", skin), tool(99002, "Terminal", "terminal", skin)]
     // The loader numbers add-ons alphabetically. Save the folder so that

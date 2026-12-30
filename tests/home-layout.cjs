@@ -132,3 +132,23 @@ test('Genesis Home and editor use the same Control name and metal icons', () => 
         for (const row of rows) assert.ok(row.localIcon.endsWith('_genesis.png'))
     }
 })
+
+test('Control tile label localizes per language and carries over to editor', () => {
+    const da = provider.rows({ioniqHomeBrand: 'hyundai', ioniqHomeLang: 'da'}, [])
+    assert.equal(da[0].label, 'IONIQ Kontrol')
+    assert.equal(da[1].label, 'Terminal')
+
+    const daKia = provider.rows({ioniqHomeBrand: 'kia', ioniqHomeLang: 'da'}, [])
+    assert.equal(daKia[0].label, 'Kia Kontrol')
+
+    const it = provider.rows({ioniqHomeBrand: 'hyundai', ioniqHomeLang: 'it'}, [])
+    assert.equal(it[0].label, 'Controllo IONIQ')
+
+    // Rearrange editor calls rows(null, args) and must retain the last active language
+    const ed = provider.rows(null, [])
+    assert.equal(ed[0].label, 'Controllo IONIQ')
+    assert.equal(ed[1].label, 'Terminal')
+
+    const en = provider.rows({ioniqHomeBrand: 'hyundai'}, [])
+    assert.equal(en[0].label, 'IONIQ Control')
+})

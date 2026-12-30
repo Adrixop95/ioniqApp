@@ -1033,5 +1033,6 @@ var strings = {
     "Turns off auto-heated seats and wheel after %1 min": "Slukker automatisk opvarmede sæder og rat efter %1 min",
     "Updating Home screen graphic...": "Opdaterer startskærmsgrafik...",
     "Updating seat memory popup setting...": "Opdaterer indstilling for sædehukommelses-popup...",
-    "Uses the factory Home screen battery widget illustration.": "Bruger standardillustrationen i startskærmens batteriwidget."
+    "Uses the factory Home screen battery widget illustration.": "Bruger standardillustrationen i startskærmens batteriwidget.",
+    "%1 Control": "%1 Kontrol"
 };

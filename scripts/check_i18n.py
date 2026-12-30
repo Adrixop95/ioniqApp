@@ -89,6 +89,23 @@ listed = set(re.findall(r'\{ code: "(\w+)"', (ROOT / "ui/I18n.js").read_text("ut
 if not listed == set(sh_files) == set(ui_files) | {"en"}:
     errors.append(f"languages differ: I18n.js {sorted(listed)}, ui {sorted(ui_files)}, backend {sorted(sh_files)}")
 
+# HomeControl.js controlTemplates must match "%1 Control" in every non-English UI catalog
+hc_text = (ROOT / "ui/HomeControl.js").read_text("utf-8")
+hc_m = re.search(r"var controlTemplates = \{([^}]*)\}", hc_text, re.S)
+if not hc_m:
+    errors.append("ui/HomeControl.js: missing controlTemplates")
+else:
+    hc_map = dict(re.findall(r'(\w+):\s*"((?:[^"\\]|\\.)*)"', hc_m.group(1)))
+    for code, catalog in ui_files.items():
+        want = catalog.get("%1 Control")
+        got = hc_map.get(code)
+        if got is None:
+            errors.append(f"ui/HomeControl.js: missing controlTemplates.{code}")
+        elif want is not None and got != want:
+            errors.append(f"ui/HomeControl.js: controlTemplates.{code} ({got!r}) != ui/lang_{code}.js ({want!r})")
+    for extra in sorted(set(hc_map) - set(ui_files)):
+        errors.append(f"ui/HomeControl.js: unexpected controlTemplates.{extra}")
+
 if errors:
     print("\n".join(sorted(set(errors))), file=sys.stderr)
     sys.exit(1)

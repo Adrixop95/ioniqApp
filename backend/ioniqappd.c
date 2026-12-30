@@ -847,6 +847,27 @@ static void handle_client(int cfd) {
             }
             fclose(bf);
         }
+        char lang[8] = "en";
+        FILE *lf = fopen("/rw_data/ioniqapp/settings.conf", "r");
+        if (lf) {
+            char line[128];
+            while (fgets(line, sizeof(line), lf)) {
+                if (strncmp(line, "LANG=", 5) == 0) {
+                    char *val = line + 5;
+                    size_t vl = strlen(val);
+                    while (vl > 0 && (val[vl - 1] == '\n' || val[vl - 1] == '\r' || val[vl - 1] == ' ')) {
+                        val[--vl] = '\0';
+                    }
+                    if (vl == 2 && val[0] >= 'a' && val[0] <= 'z' && val[1] >= 'a' && val[1] <= 'z') {
+                        lang[0] = val[0];
+                        lang[1] = val[1];
+                        lang[2] = '\0';
+                    }
+                    break;
+                }
+            }
+            fclose(lf);
+        }
         /* Check mode files instead of starkey.pgid so Home never disables polling
          * during boot if ioniqappd answers before the starkey watcher finishes starting.
          * Also treat cnt > 0 (e.g. CarPlay Ultra "Open IONIQ Tools" via open_control) as armed. */
@@ -857,10 +878,10 @@ static void handle_client(int cfd) {
                     starkey_mode_file_armed("/rw_data/ioniqapp/navkey_mode") ||
                     starkey_mode_file_armed("/rw_data/ioniqapp/mediakey_mode") ||
                     starkey_mode_file_armed("/rw_data/ioniqapp/modekey_mode");
-        char sbuf[192];
-        snprintf(sbuf, sizeof(sbuf), "{\"ok\":true,\"count\":%ld,\"ts\":%ld,\"armed\":%s,\"toggle\":%s,\"brand\":\"%s\"}",
+        char sbuf[256];
+        snprintf(sbuf, sizeof(sbuf), "{\"ok\":true,\"count\":%ld,\"ts\":%ld,\"armed\":%s,\"toggle\":%s,\"brand\":\"%s\",\"lang\":\"%s\"}",
                  cnt, ts, armed ? "true" : "false",
-                 access("/rw_data/ioniqapp/star_toggle", F_OK) == 0 ? "true" : "false", brand);
+                 access("/rw_data/ioniqapp/star_toggle", F_OK) == 0 ? "true" : "false", brand, lang);
         send_json(cfd, 200, "OK", sbuf);
         return;
     }

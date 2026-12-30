@@ -43,9 +43,10 @@ Rectangle {
     property bool isKia: activeBrand === "kia" || activeBrand === "kia_blue"
     property bool isKiaBlue: activeBrand === "kia_blue"
     property bool isGenesis: activeBrand === "genesis"
-    property string brandAppName: isKia ? "Kia Control"
-                                   : isGenesis ? "Genesis Control"
-                                   : launchGui === "1" ? "Hyundai Control" : "IONIQ Control"
+    property string brandPrefix: isKia ? "Kia"
+                                 : isGenesis ? "Genesis"
+                                 : launchGui === "1" ? "Hyundai" : "IONIQ"
+    property string brandAppName: (appLang, tr("%1 Control", brandPrefix))
     property string brandName: isKia ? "Kia" : (isGenesis ? "Genesis" : "Hyundai")
     property string brandConnect: isKia ? "Kia Connect" : (isGenesis ? "Genesis Connected Services" : "Bluelink")
 

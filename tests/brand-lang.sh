@@ -95,11 +95,11 @@ assert_eq "$(sed -n 's/^VEHICLE=//p' "$SETTINGS_FILE")" "ev" "VEHICLE= preserved
 assert_eq "$(get_brand)" "kia_blue" "get_brand cached kia_blue"
 assert_eq "$(get_lang)" "fr" "get_lang cached fr"
 assert_eq "$(brand_name)" "Kia" "brand_name Kia on kia_blue"
-assert_eq "$(brand_app_name)" "Kia Control" "brand_app_name Kia Control on kia_blue"
+assert_eq "$(brand_app_name)" "Contrôle Kia" "brand_app_name localized in French on kia_blue"
 assert_eq "$(brand_tools_name)" "Kia Tools" "brand_tools_name Kia Tools on kia_blue"
 assert_eq "$(brand_connect_name)" "Kia Connect" "brand_connect_name Kia Connect on kia_blue"
 save_setting BRAND kia_blue
-assert_eq "$(brand_app_name)" "Kia Control" "manual kia_blue keeps Kia Control"
+assert_eq "$(brand_app_name)" "Contrôle Kia" "manual kia_blue keeps Contrôle Kia in French"
 assert_eq "$(brand_connect_name)" "Kia Connect" "manual kia_blue keeps Kia Connect"
 save_setting BRAND auto
 
@@ -118,18 +118,45 @@ assert_eq "$(model "$TMP/ver_5w.txt" "$TMP/vbt_soul.json")" "" "placeholder name
 IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/vbt_elantra.json" \
     IONIQ_HOMESCREEN_CMDLINE="/app/bin/AppHomeScreen -by:0 -gui:1" IONIQ_MAPS_FILE="$TMP/maps_fr.txt" run_detect_and_sync
 assert_eq "$(get_model)" "elantra" "Elantra model kept for silhouette icon"
-assert_eq "$(brand_app_name)" "Hyundai Control" "brand app name in an Elantra"
+assert_eq "$(brand_app_name)" "Contrôle Hyundai" "brand app name in an Elantra (fr)"
 assert_eq "$(IONIQ_HOMESCREEN_CMDLINE="AppHomeScreen -gui:1" model "$TMP/ver_5w.txt" "$TMP/vbt_soul.json")" "elantra" "Elantra kept while the name is the placeholder"
 assert_eq "$(IONIQ_HOMESCREEN_CMDLINE="AppHomeScreen -gui:1" model "$TMP/ver_5w.txt" "$TMP/none")" "elantra" "Elantra kept while the name is missing"
 detect_i30() { IONIQ_VERSION_FILE="$TMP/ver_5w.txt" IONIQ_VBT_CONF="$TMP/none" IONIQ_VBT_JSON="$TMP/vbt_i30.json" \
     IONIQ_HOMESCREEN_CMDLINE="$1" IONIQ_MAPS_FILE="$TMP/maps_fr.txt" run_detect_and_sync; }
 detect_i30 "/app/bin/AppHomeScreen -by:0 -gui:1 -sc:1"
-assert_eq "$(brand_app_name)" "Hyundai Control" "another Hyundai with the blue theme"
+assert_eq "$(brand_app_name)" "Contrôle Hyundai" "another Hyundai with the blue theme (fr)"
 detect_i30 "AppHomeScreen"
-assert_eq "$(brand_app_name)" "Hyundai Control" "name kept while Home is not running"
+assert_eq "$(brand_app_name)" "Contrôle Hyundai" "name kept while Home is not running (fr)"
 detect_i30 "/app/bin/AppHomeScreen -by:0 -gui:3 -sc:1"
-assert_eq "$(brand_app_name)" "IONIQ Control" "eco3.0 keeps the name"
+assert_eq "$(brand_app_name)" "Contrôle IONIQ" "eco3.0 keeps the IONIQ prefix (fr)"
 save_setting BRAND kia
-assert_eq "$(brand_app_name)" "Kia Control" "brand chosen by hand wins"
+assert_eq "$(brand_app_name)" "Contrôle Kia" "brand chosen by hand wins (fr)"
+
+# 8. Localized brand_app_name across all 10 languages (#178)
+save_setting BRAND hyundai
+save_setting LANG_MODE en; save_setting LANG en
+assert_eq "$(brand_app_name)" "IONIQ Control" "brand_app_name en"
+save_setting LANG_MODE da; save_setting LANG da
+assert_eq "$(brand_app_name)" "IONIQ Kontrol" "brand_app_name da"
+save_setting LANG_MODE de; save_setting LANG de
+assert_eq "$(brand_app_name)" "IONIQ Steuerung" "brand_app_name de"
+save_setting LANG_MODE es; save_setting LANG es
+assert_eq "$(brand_app_name)" "Control IONIQ" "brand_app_name es"
+save_setting LANG_MODE it; save_setting LANG it
+assert_eq "$(brand_app_name)" "Controllo IONIQ" "brand_app_name it"
+save_setting LANG_MODE pl; save_setting LANG pl
+assert_eq "$(brand_app_name)" "Sterowanie IONIQ" "brand_app_name pl"
+save_setting LANG_MODE sk; save_setting LANG sk
+assert_eq "$(brand_app_name)" "Ovládanie IONIQ" "brand_app_name sk"
+save_setting LANG_MODE sv; save_setting LANG sv
+assert_eq "$(brand_app_name)" "IONIQ Kontroll" "brand_app_name sv"
+save_setting LANG_MODE tr; save_setting LANG tr
+assert_eq "$(brand_app_name)" "IONIQ Kontrol" "brand_app_name tr"
+save_setting BRAND genesis
+save_setting LANG_MODE de; save_setting LANG de
+assert_eq "$(brand_app_name)" "Genesis Steuerung" "brand_app_name genesis de"
+save_setting BRAND kia
+save_setting LANG_MODE da; save_setting LANG da
+assert_eq "$(brand_app_name)" "Kia Kontrol" "brand_app_name kia da"
 
 echo "brand-lang.sh: ALL PASS"

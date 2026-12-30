@@ -24,6 +24,8 @@ function init(editor,    anchor, handler, guard, code, connectHome) {
     }
     if (!editor && index(source, "property string ioniqHomeModel:"))
         connectHome = connectHome "                root.ioniqHomeModelChanged.connect(function() { " handler " })\n"
+    if (!editor && index(source, "property string ioniqHomeLang:"))
+        connectHome = connectHome "                root.ioniqHomeLangChanged.connect(function() { " handler " })\n"
     guard = editor ? "!useHomeTiles || " : ""
     anchor = "    function constructMenuModel(){"
     code = "    property var customTiles: null\n" \

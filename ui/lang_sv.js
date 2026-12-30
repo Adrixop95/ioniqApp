@@ -1034,5 +1034,6 @@ var strings = {
     "Turns off auto-heated seats and wheel after %1 min": "Stänger av auto-värmda säten och ratt efter %1 min",
     "Updating Home screen graphic...": "Uppdaterar hemskärmsgrafik...",
     "Updating seat memory popup setting...": "Uppdaterar inställning för sätesminne-popup...",
-    "Uses the factory Home screen battery widget illustration.": "Använder standardillustrationen i hemskärmens batteriwidget."
+    "Uses the factory Home screen battery widget illustration.": "Använder standardillustrationen i hemskärmens batteriwidget.",
+    "%1 Control": "%1 Kontroll"
 };

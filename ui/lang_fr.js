@@ -1034,5 +1034,6 @@ var strings = {
     "Turns off auto-heated seats and wheel after %1 min": "Éteint les sièges et le volant auto-chauffés après %1 min",
     "Updating Home screen graphic...": "Mise à jour de l'illustration d'accueil...",
     "Updating seat memory popup setting...": "Mise à jour du réglage d'alerte de siège...",
-    "Uses the factory Home screen battery widget illustration.": "Utilise l'illustration d'origine du widget batterie de l'accueil."
+    "Uses the factory Home screen battery widget illustration.": "Utilise l'illustration d'origine du widget batterie de l'accueil.",
+    "%1 Control": "Contrôle %1"
 };

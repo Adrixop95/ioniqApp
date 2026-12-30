@@ -444,6 +444,7 @@ static char *patch_menu_page(char *src, const char *ui_base) {
         "    property string ioniqBrand: \"hyundai\"\n"
         "    // Icons and name of the two tiles. Hyundai's blue 3D theme (new2.0, started with -gui:1) has its own set.\n"
         "    property string ioniqModel: \"\"\n"
+        "    property string ioniqLang: \"en\"\n"
         "    property bool ioniqGenesis: Qt.application.arguments.indexOf(\"-gui:2\") >= 0\n"
         "    property bool ioniqNew2: Qt.application.arguments.indexOf(\"-gui:1\") >= 0\n"
         "    function ioniqIconFile(isTerm) {\n"
@@ -454,8 +455,9 @@ static char *patch_menu_page(char *src, const char *ui_base) {
         "    }\n"
         "    function ioniqTileName(isTerm) {\n"
         "        if (isTerm) return \"Terminal\"\n"
-        "        if (ioniqGenesis || ioniqBrand === \"genesis\") return \"Genesis Control\"\n"
-        "        return (ioniqBrand === \"kia\" || ioniqBrand === \"kia_blue\") ? \"Kia Control\" : ioniqNew2 ? \"Hyundai Control\" : \"IONIQ Control\"\n"
+        "        var pfx = (ioniqGenesis || ioniqBrand === \"genesis\") ? \"Genesis\" : (ioniqBrand === \"kia\" || ioniqBrand === \"kia_blue\") ? \"Kia\" : ioniqNew2 ? \"Hyundai\" : \"IONIQ\"\n"
+        "        var tpls = { da: \"%1 Kontrol\", de: \"%1 Steuerung\", es: \"Control %1\", fr: \"Contrôle %1\", it: \"Controllo %1\", pl: \"Sterowanie %1\", sk: \"Ovládanie %1\", sv: \"%1 Kontroll\", tr: \"%1 Kontrol\" }\n"
+        "        return (tpls[ioniqLang] || \"%1 Control\").replace(\"%1\", pfx)\n"
         "    }\n"
         "    property int ioniqControlSlot: -1\n"
         "    property int ioniqTermSlot: -1\n"
@@ -579,12 +581,23 @@ static char *patch_home_main(char *src, const char *ui_base) {
         /* Cached brand state (hyundai | kia) mirrored from /rw_data/ioniqapp/brand and /api/starkey/poll */
         "    property string ioniqHomeBrand: \"hyundai\"\n"
         "    property string ioniqHomeModel: \"\"\n"
+        "    property string ioniqHomeLang: \"en\"\n"
         "    function ioniqRefreshModel() {\n"
         "        var xhr = new XMLHttpRequest()\n"
         "        xhr.onreadystatechange = function() {\n"
         "            if (xhr.readyState === XMLHttpRequest.DONE) ioniqHomeModel = (\"\" + xhr.responseText).replace(/\\s+/g, \"\")\n"
         "        }\n"
         "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/model\", true); xhr.send(null) } catch (e) {}\n"
+        "    }\n"
+        "    function ioniqRefreshLang() {\n"
+        "        var xhr = new XMLHttpRequest()\n"
+        "        xhr.onreadystatechange = function() {\n"
+        "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
+        "            var m = (\"\" + xhr.responseText).match(/^LANG=([a-z]{2})\\s*$/m)\n"
+        "            var l = m ? m[1] : (ioniqDetectCarLang() || \"en\")\n"
+        "            if (/^[a-z]{2}$/.test(l)) ioniqHomeLang = l\n"
+        "        }\n"
+        "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/settings.conf\", true); xhr.send(null) } catch (e) {}\n"
         "    }\n"
         /* Stops the 650ms Home Screen poll completely when neither Star mode is armed */
         "    property bool ioniqStarArmed: true\n"
@@ -595,6 +608,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         /* Read active brand straight from disk so Home tiles update without restarting AppHomeScreen */
         "    function ioniqRefreshBrand() {\n"
         "        ioniqRefreshModel()\n"
+        "        ioniqRefreshLang()\n"
         "        var xhr = new XMLHttpRequest()\n"
         "        xhr.onreadystatechange = function() {\n"
         "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
@@ -671,7 +685,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "        xhr.onreadystatechange = function() {\n"
         "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
         "            ioniqLangSyncBusy = false\n"
-        "            if (xhr.status === 200) ioniqLangSynced = true\n"
+        "            if (xhr.status === 200) { ioniqLangSynced = true; ioniqRefreshLang() }\n"
         "            if (ioniqLangAgain) { ioniqLangSynced = false; ioniqSyncCarLangOnce() }    // the car changed its texts meanwhile\n"
         "        }\n"
         "        try {\n"
@@ -709,7 +723,8 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "                    pageIndex: allMenuIndex\n"
         "                    enableIoniqControlTile: (allMenuIndex === totalPagesNormalMode - 1)\n"
         "                    ioniqBrand: ioniqHomeBrand\n"
-        "                    ioniqModel: ioniqHomeModel\n",
+        "                    ioniqModel: ioniqHomeModel\n"
+        "                    ioniqLang: ioniqHomeLang\n",
         3,
         "QHMI_HomeScreenMain_Advanced.pageIndex"
     );
@@ -826,6 +841,7 @@ static char *patch_home_main(char *src, const char *ui_base) {
         "                var d = JSON.parse(xhr.responseText)\n"
         "                if (!d || !d.ok) return\n"
         "                if (d.brand === \"kia\" || d.brand === \"kia_blue\" || d.brand === \"genesis\" || d.brand === \"hyundai\") ioniqHomeBrand = d.brand\n"
+        "                if (typeof d.lang === \"string\" && /^[a-z]{2}$/.test(d.lang)) ioniqHomeLang = d.lang\n"
         "                ioniqStarToggle = d.toggle === true\n"
         "                if (d.armed === false) { ioniqStarArmed = false; return }\n"
         "                var cnt = parseInt(d.count, 10)\n"
@@ -2089,7 +2105,7 @@ int main(int argc, char **argv) {
 
     char meta[1536];
     int mlen = snprintf(meta, sizeof(meta),
-                        "QMLPATCH_VER=11\n"
+                        "QMLPATCH_VER=12\n"
                         "STOCK_MENU_SHA=%s\n"
                         "STOCK_HOME_SHA=%s\n",
                         menu_sha, home_sha);

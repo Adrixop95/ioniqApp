@@ -1034,5 +1034,6 @@ var strings = {
     "Turns off auto-heated seats and wheel after %1 min": "Otomatik ısıtılan koltukları ve direksiyonu %1 dk sonra kapatır",
     "Updating Home screen graphic...": "Ana ekran grafiği güncelleniyor...",
     "Updating seat memory popup setting...": "Koltuk hafızası uyarı ayarı güncelleniyor...",
-    "Uses the factory Home screen battery widget illustration.": "Standart ana ekran batarya bileşeni görselini kullanır."
+    "Uses the factory Home screen battery widget illustration.": "Standart ana ekran batarya bileşeni görselini kullanır.",
+    "%1 Control": "%1 Kontrol"
 };

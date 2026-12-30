@@ -380,10 +380,22 @@ brand_name_s()       { _b=$(get_brand); if is_kia_brand "$_b"; then echo "Kias";
 brand_connect_name() { _b=$(get_brand); if is_kia_brand "$_b"; then echo "Kia Connect"; elif is_genesis_brand "$_b"; then echo "Genesis Connected Services"; else echo "Bluelink"; fi; }
 brand_app_name() {
     _b=$(get_brand)
-    if is_kia_brand "$_b"; then echo "Kia Control"
-    elif is_genesis_brand "$_b"; then echo "Genesis Control"
-    elif [ "$(get_model)" = "elantra" ] || [ "$(get_model)" = "hyundai" ]; then echo "Hyundai Control"
-    else echo "IONIQ Control"; fi
+    if is_kia_brand "$_b"; then _pfx="Kia"
+    elif is_genesis_brand "$_b"; then _pfx="Genesis"
+    elif [ "$(get_model)" = "elantra" ] || [ "$(get_model)" = "hyundai" ]; then _pfx="Hyundai"
+    else _pfx="IONIQ"; fi
+    case "$(get_lang)" in
+        da) printf '%s Kontrol\n' "$_pfx" ;;
+        de) printf '%s Steuerung\n' "$_pfx" ;;
+        es) printf 'Control %s\n' "$_pfx" ;;
+        fr) printf 'Contrôle %s\n' "$_pfx" ;;
+        it) printf 'Controllo %s\n' "$_pfx" ;;
+        pl) printf 'Sterowanie %s\n' "$_pfx" ;;
+        sk) printf 'Ovládanie %s\n' "$_pfx" ;;
+        sv) printf '%s Kontroll\n' "$_pfx" ;;
+        tr) printf '%s Kontrol\n' "$_pfx" ;;
+        *)  printf '%s Control\n' "$_pfx" ;;
+    esac
 }
 brand_tools_name()   { _b=$(get_brand); if is_kia_brand "$_b"; then echo "Kia Tools"; elif is_genesis_brand "$_b"; then echo "Genesis Tools"; else echo "IONIQ Tools"; fi; }
 

@@ -1034,5 +1034,6 @@ var strings = {
     "Turns off auto-heated seats and wheel after %1 min": "Vypne automaticky vyhrievané sedadlá a volant po %1 min",
     "Updating Home screen graphic...": "Aktualizuje sa grafika domovskej obrazovky...",
     "Updating seat memory popup setting...": "Aktualizuje sa nastavenie upozornenia sedadla...",
-    "Uses the factory Home screen battery widget illustration.": "Používa pôvodnú ilustráciu batériového widgetu na domovskej obrazovke."
+    "Uses the factory Home screen battery widget illustration.": "Používa pôvodnú ilustráciu batériového widgetu na domovskej obrazovke.",
+    "%1 Control": "Ovládanie %1"
 };

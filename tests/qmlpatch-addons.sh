@@ -113,9 +113,9 @@ done
 
 # Brand naming & Elantra silhouette icon checks
 grep -q 'skin = "new2_elantra"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "missing Elantra silhouette icon rule"
-grep -q 'if (ioniqGenesis || ioniqBrand === "genesis") return "Genesis Control"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "missing Genesis tile name"
+grep -q 'var pfx = (ioniqGenesis || ioniqBrand === "genesis") ? "Genesis" : (ioniqBrand === "kia" || ioniqBrand === "kia_blue") ? "Kia" : ioniqNew2 ? "Hyundai" : "IONIQ"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "missing brand prefix logic in ioniqTileName"
 grep -q 'ioniqBrand === "kia_blue" ? "kia_night"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "missing kia_blue icon rule"
-grep -q '(ioniqBrand === "kia" || ioniqBrand === "kia_blue") ? "Kia Control" : ioniqNew2 ? "Hyundai Control" : "IONIQ Control"' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "unexpected ioniqTileName logic"
+grep -q '(tpls\[ioniqLang\] || "%1 Control")\.replace("%1", pfx)' "$TMP/out_c_plain/QMenuPageNoDrag.qml" || fail "missing localized ioniqTileName template logic"
 if grep -q 'Elantra Control' "$TMP/out_c_plain/QMenuPageNoDrag.qml"; then
     fail "unexpected Elantra Control rename in QMenuPageNoDrag.qml"
 fi
@@ -185,8 +185,12 @@ for f in Statusbar_main.qml Statusbar_main_noev.qml; do
     grep -q 'running: iqBarSafeHost && iqBarCarplay.visible && bridgeInstalled' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost timer gate in $f"
     grep -q 'if (!iqBarSafeHost) return' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost onTriggered guard in $f"
 done
-grep -q '^QMLPATCH_VER=11$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=11 in qml_stock.sha256"
+grep -q '^QMLPATCH_VER=12$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=12 in qml_stock.sha256"
 grep -q 'd\.brand === "kia_blue"' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected kia_blue in ioniqCheckStarKey()"
+grep -q 'ioniqHomeLang = d\.lang' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected ioniqHomeLang update in ioniqCheckStarKey()"
+grep -q 'ioniqLang: ioniqHomeLang' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected ioniqLang binding to QMenuPageNoDrag"
+grep -q 'property string ioniqLang: "en"' "$TMP/out_c_bar/QMenuPageNoDrag.qml" || fail "expected ioniqLang property in QMenuPageNoDrag.qml"
+grep -q 'Controllo %1' "$TMP/out_c_bar/QMenuPageNoDrag.qml" || fail "expected localized control templates in QMenuPageNoDrag.qml"
 grep -q 'indstillinger' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected Danish indstillinger in ioniqDetectCarLang()"
 grep -q 'ioniqStarArmed = true' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected ioniqStarArmed re-arm on returning to Home"
 
