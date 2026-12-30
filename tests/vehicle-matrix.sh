@@ -208,7 +208,33 @@ case "$out" in
     *) fail "Genesis status JSON dropped genesis brand: $out" ;;
 esac
 
-# ---- Deep Check C: Structural anti-regression guards (HomeTiles Inster reload + QML genesis/Wi-Fi/toast) ----
+# ---- Deep Check C: 2D Kona Electric OS_E_PE EV panel power telemetry (0x56A/0x56B/0x57D/0x57E/0x135) ----
+EK="$TMP/kona-evpanel"
+mkdir -p "$EK/base" "$EK/dlt" "$EK/evstats" "$EK/box" "$EK/bridge"
+_ts=$(date +%Y%m%d_%H%M%S)
+cat > "$EK/dlt/dlt_offlinetrace.${_ts}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x55d, Data: 00 00 00 00 00 00 9a 00
+debugCANFrame CAN ID: 0x56a, Data: 18 00 08 00 00 00 01 40
+debugCANFrame CAN ID: 0x56b, Data: 00 00 00 00 00 00 5e 00
+debugCANFrame CAN ID: 0x57d, Data: 00 00 00 00 00 00 b8 00
+debugCANFrame CAN ID: 0x57e, Data: 00 00 00 00 00 00 64 00
+debugCANFrame CAN ID: 0x135, Data: 00 05 00 00 00 00 00 00
+debugCANFrame CAN ID: 0x1df, Data: 30 00 00 00 00 00 00 00
+debugCANFrame CAN ID: 0x19f, Data: 00 4d 00 00 00 00 00 00
+EOF
+_kona_out=$(
+    IONIQAPP_BASE="$EK/base" IONIQAPP_DLTDIR="$EK/dlt" \
+    IONIQ_EVSTATS_TMP="$EK/evstats" IONIQ_PANELBOX="$EK/box" \
+    IONIQAPP_BRIDGE_RUN="$EK/bridge" sh backend/ioniq-evpanel.sh once
+)
+for _kw in "soc=77" "elw=240" "more=8" "range=320" "clw=940" "kw=23" "bcw=1200" "ot=8" "b12=77"; do
+    case " $_kona_out " in
+        *" $_kw "*) ;;
+        *) fail "Kona Electric 2D EV panel missing $_kw: $_kona_out" ;;
+    esac
+done
+
+# ---- Deep Check D: Structural anti-regression guards (HomeTiles Inster reload + QML genesis/Wi-Fi/toast) ----
 grep -q 'onEcoTypeChanged' ui/HomeTiles.awk || fail "HomeTiles.awk missing onEcoTypeChanged (Inster cold-boot regression)"
 grep -q 'onIsWideScrChanged' ui/HomeTiles.awk || fail "HomeTiles.awk missing onIsWideScrChanged"
 grep -q 'wantRebuild' ui/HomeTiles.qml || fail "HomeTiles.qml missing queued rebuild guard"

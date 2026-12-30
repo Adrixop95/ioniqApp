@@ -282,6 +282,13 @@ digest() {
             now = ((l - t) * (l - t) <= (u - t) * (u - t)) ? l : u
         }
         function put(k, v){ V[k] = v; A[k] = tm }
+        function clw2d(  a, bc, p){
+            a = got("acnw2d"); bc = got("bcomp2d"); p = got("ptcw2d")
+            put("clw", (a > bc ? a - bc : 0) + p)
+        }
+        function bcw2d(){
+            put("bcw", got("bheat2d") + got("bcomp2d"))
+        }
         function flush(  i){
             for (i = 1; i <= n; i++) { tm = int(t0 + (t1 - t0) * i / (n + 1)); if (i > skip) frame(L[i]) }
             if (cur != "") { V["file"] = cur; V["seen"] = n }
@@ -325,6 +332,27 @@ digest() {
                 if (!("is3d" in V)) {
                     if (!("elc" in V) && b[1] < 255) put("elw", b[1] * 10)
                     if (b[3] < 255) put("more", b[3])
+                    v = b[4] * 256 + b[5]; if (v > 0 && v < 6000) V["qmin"] = v
+                    v = (b[6] % 32) * 32 + int(b[7] / 8); if (v <= 800) { V["acnw2d"] = v * 10; clw2d() }
+                }
+            }
+            else if (id == "56b") {
+                if (!("is3d" in V)) {
+                    v = (b[6] % 4) * 256 + b[7]; if (v <= 1000) { V["ptcw2d"] = v * 10; clw2d() }
+                }
+            }
+            else if (id == "57d") {
+                if (!("is3d" in V)) {
+                    v = (b[6] % 32) * 32 + int(b[7] / 8); put("kw", v >= 512 ? v - 1024 : v); power()
+                }
+            }
+            else if (id == "57e") {
+                if (!("is3d" in V)) { V["bheat2d"] = b[7] * 10; bcw2d() }
+            }
+            else if (id == "135") {
+                if (!("is3d" in V) && b[2] <= 200) {
+                    V["bcomp2d"] = b[2] * 40; bcw2d()
+                    if (("acnw2d" in V) || ("ptcw2d" in V)) clw2d()
                 }
             }
             else if (id == "5ae") { V["st"] = (int(b[2] / 32) % 2 == 1) }
@@ -345,12 +373,12 @@ digest() {
                 v = b[5] + b[6] * 256; if (v > 0 && v < 65535) energy(v * 2)
             }
             else if (id == "227") { v = (b[2] + b[3] * 256 + b[4] * 65536) / 10; if (v > 0) { put("odo", v); if (V["wait"] + 0) begin(); if (!("odo0" in V) && ("e" in V)) window(); perkm(int(v)) } }
-            else if (id == "253") { v = b[6] + (b[7] % 4) * 256; put("kw", v > 511 ? v - 1024 : v); power() }
+            else if (id == "253") { V["is3d"] = 1; v = b[6] + (b[7] % 4) * 256; put("kw", v > 511 ? v - 1024 : v); power() }
             else if (id == "397") { v = b[3] + b[4] * 256; i = b[5] + b[6] * 256; if (i < V["reg"] + 0) delete V["drv"]; used("drv", v > 32767 ? v - 65536 : v); put("reg", i); start() }
             else if (id == "91")  { used("cl", b[4] + b[5] * 256); used("bc", b[6] + b[7] * 256) }
             else if (id == "258") { if (!("elc" in V)) { V["elc"] = 1; delete V["elws"]; delete V["el"] } used("el", b[1] * 10) }
             else if (id == "25d") { put("htw", b[3] * 100); used("ht", b[4] * 100) }
-            else if (id == "92")  put("clw", (int(b[5] / 16) + (b[6] % 64) * 16) * 20)
+            else if (id == "92")  { V["is3d"] = 1; put("clw", (int(b[5] / 16) + (b[6] % 64) * 16) * 20) }
             else if (id == "257") {
                 V["is3d"] = 1
                 v = b[4] * 10
@@ -369,7 +397,7 @@ digest() {
                 put("elw", v)
                 if (b[2] >= 60 && b[2] <= 160) { V["v12_ldc"] = 1; put("v12", sprintf("%.1f", b[2] / 10)) }
             }
-            else if (id == "382") put("bcw", b[8] * 40)
+            else if (id == "382") { V["is3d"] = 1; put("bcw", b[8] * 40) }
             else if (id == "326" || id == "c832501") {
                 V["st"] = (b[5] % 4 > 0 || int(b[4] / 4) % 4 > 0)
                 if (!(V["st"] + 0)) V["dc"] = 0
@@ -473,7 +501,7 @@ digest() {
         }
         function out(k, v){ line = line " " k "=" v }
         BEGIN {
-            m = split("2fc bc2fa02 c832001 ec3b501 ec3b502 55d 56a 5ae 1df 19f 169 25c 9425a02 227 2b7 ac2b502 253 397 91 258 25d 92 257 382 326 c832501 410 226 8822501 2ff 2b8 333 334 1f7 1f8 30b 30e 323 33b 33c 33d 30c 237 3bb", K, " ")
+            m = split("2fc bc2fa02 c832001 ec3b501 ec3b502 55d 56a 56b 57d 57e 135 5ae 1df 19f 169 25c 9425a02 227 2b7 ac2b502 253 397 91 258 25d 92 257 382 326 c832501 410 226 8822501 2ff 2b8 333 334 1f7 1f8 30b 30e 323 33b 33c 33d 30c 237 3bb", K, " ")
             for (i = 1; i <= m; i++) WANT[K[i]] = 1
             # The same frames under their 29-bit id, checked on an IONIQ 6
             m = split("8822502 227 9425003 253 e439502 397 2409001 91 9425503 258 2409002 92 9425502 257 ac2b503 2b8 cc33003 333 cc33004 334 7c1f502 1f7 c030a01 30b c030a04 30e c832003 323 cc33a01 33b cc33a02 33c cc33a03 33d c030a02 30c 8c23502 237 ec3ba01 3bb", K, " ")
