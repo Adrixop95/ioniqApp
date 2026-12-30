@@ -408,6 +408,40 @@ list_paired_macs_vbtd() {
         tr '_a-f' ':A-F' | LC_ALL=C sort -u
 }
 
+# Resolve a paired phone's Bluetooth friendly name via vbtd's CommonAPI getAliasAttribute (#121).
+lookup_bt_alias_vbtd() {
+    _qmac=$(printf '%s' "${1:-}" | tr 'a-f:' 'A-F_')
+    case "$_qmac" in
+        [0-9A-F][0-9A-F]_[0-9A-F][0-9A-F]_[0-9A-F][0-9A-F]_[0-9A-F][0-9A-F]_[0-9A-F][0-9A-F]_[0-9A-F][0-9A-F]) ;;
+        *) return 0 ;;
+    esac
+    command -v "$DBUS_SEND" >/dev/null 2>&1 || return 0
+    session_bus || return 0
+    _names=$("$DBUS_SEND" --session --print-reply --reply-timeout=1200 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.ListNames 2>/dev/null) || return 0
+    _dest=$(printf '%s\n' "$_names" | sed -n 's/.*string "\([^"]*\)".*/\1/p' | \
+        while read -r _cand; do
+            _cu=$(printf '%s' "$_cand" | tr 'a-z' 'A-Z')
+            case "$_cu" in
+                (*"DEV_${_qmac}"*) printf '%s\n' "$_cand"; break ;;
+            esac
+        done)
+    [ -n "$_dest" ] || return 0
+    _path="/dev_${_qmac}"
+    case "$_dest" in
+        (*dev_[0-9A-Fa-f][0-9A-Fa-f]_[0-9A-Fa-f][0-9A-Fa-f]_[0-9A-Fa-f][0-9A-Fa-f]_[0-9A-Fa-f][0-9A-Fa-f]_[0-9A-Fa-f][0-9A-Fa-f]_[0-9A-Fa-f][0-9A-Fa-f]*)
+            _sfx=${_dest#*dev_}
+            _path="/dev_$(printf '%s' "$_sfx" | cut -c1-17)"
+            ;;
+    esac
+    _ans=$("$DBUS_SEND" --session --print-reply --reply-timeout=1000 \
+        --dest="$_dest" "$_path" \
+        org.bluez.Device.Device.v2_0.getAliasAttribute 2>/dev/null) || return 0
+    printf '%s\n' "$_ans" | sed -n 's/^[[:space:]]*string "\(.*\)"[[:space:]]*$/\1/p' | \
+        head -n 1 | tr '\t\r\n' '   ' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+}
+
 save_last_switch_mac() {
     [ -n "${1:-}" ] || return 0
     printf '%s\n' "$1" > "$LAST_SWITCH_MAC_FILE.tmp" 2>/dev/null && \
@@ -434,6 +468,10 @@ switch_next_phone() {
                     esac
                     save_last_switch_mac "$_mac"
                     [ -d "$IAP2_RUN" ] && write_requi ""
+                    if [ -z "$_name" ] || [ "$_name" = "$_mac" ]; then
+                        _alias=$(lookup_bt_alias_vbtd "$_mac")
+                        [ -n "$_alias" ] && _name="$_alias"
+                    fi
                     _lbl="${_name:-$_mac}"
                     [ -n "$_lbl" ] || _lbl="phone"
                     log_sk "$_which pressed -> switch-next OK mac=$_mac name=$_name"
@@ -500,8 +538,10 @@ switch_next_phone() {
                 0:OK*)
                     save_last_switch_mac "$_next"
                     [ -d "$IAP2_RUN" ] && write_requi ""
-                    log_sk "$_which pressed -> switch-next fallback /switch?addr=$_next ok"
-                    notify_switch_phone "$(msg switch_phone_to "$_next")"
+                    _fb_lbl=$(lookup_bt_alias_vbtd "$_next")
+                    [ -n "$_fb_lbl" ] || _fb_lbl="$_next"
+                    log_sk "$_which pressed -> switch-next fallback /switch?addr=$_next ok (name=$_fb_lbl)"
+                    notify_switch_phone "$(msg switch_phone_to "$_fb_lbl")"
                     ;;
                 *)
                     log_sk "$_which pressed -> switch-next fallback /switch?addr=$_next failed"

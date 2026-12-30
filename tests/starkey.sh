@@ -30,6 +30,10 @@ case "\$*" in
     *org.freedesktop.DBus.ListNames*)
         [ -s "$TMP/vbtd_names" ] && cat "$TMP/vbtd_names"
         ;;
+    *org.bluez.Device.Device.v2_0.getAliasAttribute*)
+        [ -s "$TMP/vbtd_alias" ] || exit 1
+        printf 'method return time=1.0\n   string "%s"\n' "\$(cat '$TMP/vbtd_alias')"
+        ;;
     *) echo "\$*" | sed 's/.*screentransition/screentransition/' >> "$TMP/calls" ;;
 esac
 EOF2
@@ -322,6 +326,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if mode == "ok":
                 body = "OK\tAA:BB:CC:DD:EE:02\tJane's iPhone\n"
                 code = 200
+            elif mode == "ok_mac_only":
+                body = "OK\tAA:BB:CC:DD:EE:02\tAA:BB:CC:DD:EE:02\n"
+                code = 200
             elif mode == "only_one":
                 body = "ONLY_ONE\tAA:BB:CC:DD:EE:01\tAlex's iPhone\n"
                 code = 200
@@ -425,6 +432,18 @@ wait_popup "carplay_next legacy NO fallback"
 [ -f "$TMP/iap2/cpaac.requi" ] || fail "legacy NO fallback must write cpaac.requi"
 [ "$(cat "$IONIQ_LAST_SWITCH_MAC")" = "AA:BB:CC:DD:EE:01" ] || fail "legacy NO fallback last_mac"
 grep -qx '/switch?addr=AA%3ABB%3ACC%3ADD%3AEE%3A01' "$TMP/http_reqs" || fail "legacy NO fallback reqs: $(cat "$TMP/http_reqs")"
+
+# 6b. Friendly Bluetooth Alias lookup via vbtd getAliasAttribute when /switch-next echoes raw MAC or 404 (#121)
+printf "Jargen's iPhone" > "$TMP/vbtd_alias"
+echo ok_mac_only > "$TMP/http_mode"; : > "$TMP/popups"
+sk simulate panel
+wait_popup "carplay_next OK raw MAC -> getAliasAttribute"
+[ "$(cat "$TMP/popups")" = "Switch Phone|Switching to Jargen's iPhone..." ] || fail "alias OK popup: $(cat "$TMP/popups")"
+echo 404 > "$TMP/http_mode"; : > "$TMP/popups"
+sk simulate media
+wait_popup "carplay_next 404 -> getAliasAttribute"
+[ "$(cat "$TMP/popups")" = "Switch Phone|Switching to Jargen's iPhone..." ] || fail "alias 404 popup: $(cat "$TMP/popups")"
+rm -f "$TMP/vbtd_alias"
 
 # 7. Native ioniqappd --http-get client (ERIS / clean-USB installs with no wget, curl, or sinon-busybox, #121)
 CC_BIN=$(command -v cc 2>/dev/null || command -v gcc 2>/dev/null || echo "")
