@@ -129,7 +129,12 @@ Item {
     }
     Timer {
         interval: 1000; repeat: true; running: page.shown
-        onTriggered: { page.seconds = page.seconds + 1; if (page.seconds >= page.limit) page.close() }   // no decision of the driver: what waits in the backend goes on
+        onTriggered: {
+            page.seconds = page.seconds + 1
+            // The question for the words can get lost while the car is busy: English until the next time without this
+            if (page.seconds % 3 === 0 && !page.words.link) page.loadWords()
+            if (page.seconds >= page.limit) page.close()   // no decision of the driver: what waits in the backend goes on
+        }
     }
 
     // Compact non-blocking translucent pill anchored near bottom center of Home
