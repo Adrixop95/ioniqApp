@@ -28,35 +28,46 @@ def blank(match):
 
 
 def check_duplicate_qml_props(path: pathlib.Path, code: str) -> int:
-    """Catch duplicate QML property bindings ('Property value set multiple times') before qmlscene."""
+    """Catch duplicate QML property bindings and Qt 5.4 Text implicitWidth+HorizontalFit loops."""
     errs = 0
-    # Stack entries: ('qml', set_of_props) or ('js', None)
+    # Stack entries: ('qml', set_of_props, obj_type, has_self_implicit_w, fit_lineno) or ('js', None, '', False, 0)
     stack = []
     pending_kind = "qml"
+    pending_type = ""
     prop_re = re.compile(r"^([a-zA-Z_][a-zA-Z0-9_.]*)\s*:(?!=)")
-    qml_obj_re = re.compile(r"(?:^|[;{}])\s*(?:[a-zA-Z_]\w*\s*:\s*)?[A-Z]\w*(?:\.[A-Z]\w*)*\s*$")
+    qml_obj_re = re.compile(r"(?:^|[;{}])\s*(?:[a-zA-Z_]\w*\s*:\s*)?([A-Z]\w*(?:\.[A-Z]\w*)*)\s*$")
+    self_iw_re = re.compile(r"(?<![.\w])implicitWidth\b")
     for lineno, raw_line in enumerate(code.splitlines(), 1):
         for tok in re.split(r"([{};])", raw_line):
             t = tok.strip()
             if not t:
                 continue
             if t == "{":
-                stack.append((pending_kind, set() if pending_kind == "qml" else None))
+                stack.append([pending_kind, set() if pending_kind == "qml" else None, pending_type, False, 0])
                 pending_kind = "js"
+                pending_type = ""
             elif t == "}":
                 if stack:
-                    stack.pop()
+                    top = stack.pop()
+                    if top[0] == "qml" and top[2] == "Text" and top[3] and top[4]:
+                        print(f"{path.relative_to(ROOT)}:{top[4]}: Text binds width to own implicitWidth with fontSizeMode Fit (Qt 5.4 binding loop)")
+                        errs += 1
                 pending_kind = "qml" if (not stack or stack[-1][0] == "qml") else "js"
+                pending_type = ""
             elif t == ";":
                 if not stack or stack[-1][0] == "qml":
                     pending_kind = "qml"
+                    pending_type = ""
             else:
                 in_qml = bool(stack and stack[-1][0] == "qml")
                 if not stack or in_qml:
-                    if qml_obj_re.search(t):
+                    om = qml_obj_re.search(t)
+                    if om:
                         pending_kind = "qml"
+                        pending_type = om.group(1)
                     else:
                         pending_kind = "js"
+                        pending_type = ""
                 if in_qml and "?" not in t and not t.startswith(("property ", "signal ", "function ", "readonly ")):
                     m = prop_re.match(t)
                     if m:
@@ -66,6 +77,11 @@ def check_duplicate_qml_props(path: pathlib.Path, code: str) -> int:
                             print(f"{path.relative_to(ROOT)}:{lineno}: duplicate QML property '{prop}'")
                             errs += 1
                         seen.add(prop)
+                        rhs = t[m.end():]
+                        if prop == "width" and self_iw_re.search(rhs):
+                            stack[-1][3] = True
+                        elif prop == "fontSizeMode" and "Fit" in rhs:
+                            stack[-1][4] = lineno
     return errs
 
 

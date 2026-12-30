@@ -3002,6 +3002,14 @@ Rectangle {
         }
 
         // Right Borderless Luce Status Indicator
+        Text {
+            id: topStatusMeasure
+            visible: false
+            textFormat: Text.PlainText
+            text: topStatusTxt.text
+            font.family: "HKMC_FONT_R"
+            font.pixelSize: fs(23)
+        }
         Row {
             anchors.right: parent.right; anchors.rightMargin: 28
             anchors.verticalCenter: parent.verticalCenter
@@ -3013,8 +3021,9 @@ Rectangle {
                 color: !backendOnline ? (initialLoadPending ? cTextSub : cDanger) : (wifiConnected ? cTeal : cTextSub)
             }
             Text {
+                id: topStatusTxt
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, 640)
+                width: Math.min(Math.ceil(topStatusMeasure.implicitWidth) + 4, 620)
                 horizontalAlignment: Text.AlignRight
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
@@ -3504,6 +3513,13 @@ Rectangle {
                     Rectangle { visible: appRoot.helpTopic === "cp_ev_pack"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
                     MouseArea { id: evPackHelpMa; anchors.fill: parent; onClicked: appRoot.selectHelp("cp_ev_pack") }
 
+                    Text {
+                        id: evPackTitleMeasure
+                        visible: false
+                        text: evPackTitle.text
+                        font.family: "HKMC_FONT_R"
+                        font.pixelSize: 29
+                    }
                     Row {
                         anchors.top: parent.top; anchors.topMargin: 14
                         anchors.left: parent.left; anchors.leftMargin: 36
@@ -3512,7 +3528,7 @@ Rectangle {
 
                         Text {
                             id: evPackTitle
-                            width: Math.min(implicitWidth, 430); elide: Text.ElideRight
+                            width: Math.min(Math.ceil(evPackTitleMeasure.implicitWidth) + 2, 430); elide: Text.ElideRight
                             fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                             text: tr("EV Routing Battery (kWh)")
                             color: cTextStrong
@@ -6683,12 +6699,20 @@ Rectangle {
                                 anchors.right: rcVentModeRow.left; anchors.rightMargin: 16
                                 spacing: 4
 
+                                Text {
+                                    id: voTitleMeasure
+                                    visible: false
+                                    text: voTitleTxt.text
+                                    font.family: "HKMC_FONT_R"
+                                    font.pixelSize: 29
+                                }
                                 Row {
                                     width: parent.width
                                     height: 38
                                     spacing: 10
                                     Text {
-                                        width: Math.min(implicitWidth, parent.width - voBetaBadge.width - 10)
+                                        id: voTitleTxt
+                                        width: Math.min(Math.ceil(voTitleMeasure.implicitWidth) + 2, parent.width - voBetaBadge.width - 10)
                                         elide: Text.ElideRight
                                         fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                         text: tr("Summer Vent-Only Mode")
@@ -7811,10 +7835,18 @@ Rectangle {
                             anchors.right: chgBtnsRow.left; anchors.rightMargin: 16
                             spacing: 4
 
+                            Text {
+                                id: chgTitleMeasure
+                                visible: false
+                                text: chgTitleTxt.text
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 30
+                            }
                             Row {
                                 width: parent.width; height: 40; spacing: 10
                                 Text {
-                                    width: Math.min(implicitWidth, parent.width - chgBetaBadge.width - 10)
+                                    id: chgTitleTxt
+                                    width: Math.min(Math.ceil(chgTitleMeasure.implicitWidth) + 2, parent.width - chgBetaBadge.width - 10)
                                     elide: Text.ElideRight
                                     fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
                                     text: tr("Charging Control")
@@ -10911,14 +10943,18 @@ Rectangle {
 
                     Text {
                         anchors.left: parent.left
+                        anchors.right: wifiInfoBtnsRow.left; anchors.rightMargin: 16
                         anchors.verticalCenter: parent.verticalCenter
                         text: tr("Wi-Fi Network Info (%1)", wifiIface)
                         color: cTextStrong
                         font.family: "HKMC_FONT_B"
                         font.pixelSize: 32
+                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 22
+                        elide: Text.ElideRight
                     }
 
                     Row {
+                        id: wifiInfoBtnsRow
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 12
@@ -11049,14 +11085,18 @@ Rectangle {
 
                     Text {
                         anchors.left: parent.left
+                        anchors.right: wifiNetBtnsRow.left; anchors.rightMargin: 16
                         anchors.verticalCenter: parent.verticalCenter
                         text: showSavedOnly ? tr("Saved Wi-Fi Networks") : tr("Available Wi-Fi Networks")
                         color: cTextStrong
                         font.family: "HKMC_FONT_B"
                         font.pixelSize: 32
+                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 22
+                        elide: Text.ElideRight
                     }
 
                     Row {
+                        id: wifiNetBtnsRow
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 12
