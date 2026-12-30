@@ -487,6 +487,46 @@ Item {
 EOF2
 show "Control, slow backend" 8
 
+# ---- Control: an action that disconnects or deletes waits for a yes; one that a second tap sets back does not ----
+mv "$TMP/posts" "$TMP/posts.before"; : > "$TMP/posts"    # the end of this test looks at those
+cat > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+Item {
+    width: 1920; height: 720
+    property int step: 0
+    property var a: app.item
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    Loader { id: app; source: "IoniqControlApp.qml" }
+    Timer {
+        interval: 1200; repeat: true; running: true
+        onTriggered: {
+            step = step + 1
+            if (step === 1) {
+                a.currentTab = 6
+                a.runAction("", "/api/carplay/live-off", "")
+                check(a.confirmAsk !== null && !a.busy && a.confirmAsk.yes.length > 0, "asks")
+                a.answerConfirm(false)
+                check(a.confirmAsk === null && !a.busy, "no: nothing starts")
+                a.wifiMode = "client"; a.cpApActive = false
+                check(a.confirmFor("/api/wifi/connect") === null, "another network, no CarPlay to lose")
+                a.wifiMode = "ap"
+                check(a.confirmFor("/api/wifi/connect") !== null, "another network while the hotspot is on")
+                a.runAction("", "/api/wifi/forget", "ssid=Home"); a.answerConfirm(true)
+                check(a.confirmAsk === null && a.busy, "yes: it runs")
+            } else if (step === 2) {
+                a.runAction("", "/api/mute_pause", "extra=on")
+                check(a.confirmAsk === null && a.busy, "a plain switch does not ask")
+            } else if (step === 3) {
+                Qt.quit()
+            }
+        }
+    }
+}
+EOF2
+show "Control, are you sure" 6
+[ "$(grep -c . "$TMP/posts")" = 2 ] && grep -q '^/api/wifi/forget ssid=Home$' "$TMP/posts" && ! grep -q live-off "$TMP/posts" || fail "sent: $(cat "$TMP/posts")"
+mv "$TMP/posts.before" "$TMP/posts"
+
 # ---- IONIQ Control: the car's hotspot, also a width set with a USB marker, and a backend that does not know it ----
 sed "s|127\.0\.0\.1:8787|127.0.0.1:1|g" "$UI/IoniqControlApp.qml" > "$TMP/app/IoniqControlApp.qml"
 cat > "$TMP/app/main.qml" <<'EOF2'
