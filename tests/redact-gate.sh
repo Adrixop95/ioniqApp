@@ -44,6 +44,7 @@ node dev_02_11_22_33_44_55 up
 id 02-11-22-33-44-55 seen
 wpa: P2P: hexdump(len=6): 02 11 22 33 44 55
 peer 02 11 22 33 44 55
+ring ID 40 for peer ffffffde:ffffff9d:3:2f:62:4d prio 7
 bt_mac=021122334455
 mac=0x021122334455
 bssid=021122334455

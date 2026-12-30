@@ -128,7 +128,7 @@ redact_stream() {
         if (s ~ /[Pp][Aa][Ss][Ss]|[Pp][Ss][Kk]|vendor_elements|_ie[[:space:]]|ssh-|[Ss][Ss][Ii][Dd]|chars |uuid|identifier|Serial|ATD|\+C|len=|len:|ch=|hexdump|bplist|MMUS|wifi_connect/) return 0
         if (s ~ /[Rr]oad|[Ss]treet|toward|[Dd]est|[Mm]aneuver|[Dd]esc|instruction|Some\(/) return 0
         if (s ~ /[0-9A-Fa-f][0-9A-Fa-f][-:_ ][0-9A-Fa-f][0-9A-Fa-f][-:_ ][0-9A-Fa-f][0-9A-Fa-f][-:_ ][0-9A-Fa-f][0-9A-Fa-f][-:_ ][0-9A-Fa-f][0-9A-Fa-f][-:_ ][0-9A-Fa-f][0-9A-Fa-f]/) return 0
-        if (s ~ /[Mm][Aa][Cc]|evice|ID: |[Bb][Dd]_?[Aa][Dd]|:[Ff][Ee][0-9A-Fa-f][0-9A-Fa-f]:|000080FE/) return 0
+        if (s ~ /[Mm][Aa][Cc]|evice|ID: |for peer |[Bb][Dd]_?[Aa][Dd]|:[Ff][Ee][0-9A-Fa-f][0-9A-Fa-f]:|000080FE/) return 0
         if (s ~ /[0-9][[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,/) return 0
         if (s ~ /[A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9][A-Z0-9]/) return 0
         return 1
@@ -250,7 +250,16 @@ redact_stream() {
         gsub(vin_re, "<VIN-REDACTED>", str)
         return str
     }
+    # The Wi-Fi driver writes each byte as a signed number: "for peer ffffffde:ffffff9d:3:2f:62:4d"
+    function mask_peer(str,    m, b) {
+        if (!match(str, /for peer [0-9A-Fa-f]+:[0-9A-Fa-f]+:[0-9A-Fa-f]+:[0-9A-Fa-f]+:[0-9A-Fa-f]+:[0-9A-Fa-f]+/)) return str
+        m = substr(str, RSTART + 9, RLENGTH - 9)
+        if (m ~ /^[Ff:]+$/) return str
+        split(m, b, ":")
+        return substr(str, 1, RSTART + 8) b[1] ":" b[2] ":" b[3] ":xx:xx:" b[6] substr(str, RSTART + RLENGTH)
+    }
     function mask_macs(str) {
+        str = mask_peer(str)
         str = mask_eui64(str)
         str = mask_joined_macs(str)
         if (str ~ /(P2P|Beacon|Probe|Action|EAPOL)/ && str ~ /hexdump\(len=[0-9]+\):/) {

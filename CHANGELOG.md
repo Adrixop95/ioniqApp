@@ -2,6 +2,12 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## Unreleased
+
+- The message on Home while CarPlay connects again (**The connection broke off...**) could stay in English in every language: the words are now asked for again when the first question gets no answer.
+- Reports mask the phone's Wi-Fi address also in the form the Wi-Fi driver writes it (`for peer ffffffde:...`).
+- Settings guide: what **Automatic** means for **Car Hotspot Wi-Fi** in Europe since addioCable v1.2.105-beta6.
+
 ## v2.9.0-beta6 (2026-12-29)
 
 - Split-screen EV charging dashboard (`#62`): unified the `evchg` `CAN_RAW_FILTER` whitelist with a single `kEvchgIds[]` table so live BMS charging demand (`0x0C832003` / `0x323`), EVSE current and power limits (`0x0CC33A01` / `0x33B`), and plug status (`0x0C030A01` / `0x30B`) reach user space instead of being filtered out in kernel space.
