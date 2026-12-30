@@ -126,25 +126,29 @@ EOF
 }
 
 # Case-insensitive marker helpers (supports Windows 'New -> Text Document' saving <marker>.txt)
+# Is this file the marker (any case, also with ".txt")? basename and tr for every file and marker were some 3000 processes
+# for a stick with nothing to do, 2 minutes in the car while CarPlay connects: only a name in capitals needs them.
+is_marker() {    # <file> <marker>
+    _im_b=${1##*/}
+    case "$_im_b" in "$2"|"$2.txt") return 0 ;; esac
+    [ ${#_im_b} -eq ${#2} ] || [ ${#_im_b} -eq $((${#2} + 4)) ] || return 1
+    case "$_im_b" in *.[tT][xX][tT]) ;; *.*) return 1 ;; esac
+    case "$_im_b" in *[ABCDEFGHIJKLMNOPQRSTUVWXYZ]*) ;; *) return 1 ;; esac
+    _im_b=$(printf '%s' "$_im_b" | tr 'A-Z' 'a-z')
+    [ "$_im_b" = "$2" ] || [ "$_im_b" = "$2.txt" ]
+}
 find_marker() {
-    _fm_want=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
     for _fm_f in "$usb_root"/*; do
-        [ -f "$_fm_f" ] || continue
-        _fm_b=$(basename "$_fm_f" | tr 'A-Z' 'a-z')
-        if [ "$_fm_b" = "$_fm_want" ] || [ "$_fm_b" = "${_fm_want}.txt" ]; then
-            printf '%s\n' "$_fm_f"
-            return 0
-        fi
+        is_marker "$_fm_f" "$1" && [ -f "$_fm_f" ] || continue
+        printf '%s\n' "$_fm_f"
+        return 0
     done
     return 1
 }
-has_marker() { [ -n "$(find_marker "$1")" ]; }
+has_marker() { find_marker "$1" > /dev/null; }
 consume_marker() {
-    _cm_want=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
     for _cm_f in "$usb_root"/*; do
-        [ -f "$_cm_f" ] || continue
-        _cm_b=$(basename "$_cm_f" | tr 'A-Z' 'a-z')
-        if [ "$_cm_b" = "$_cm_want" ] || [ "$_cm_b" = "${_cm_want}.txt" ]; then
+        if is_marker "$_cm_f" "$1" && [ -f "$_cm_f" ]; then
             mv -f "$_cm_f" "$usb_root/$1.done" 2>/dev/null || rm -f "$_cm_f" 2>/dev/null || true
             if [ -f "$_cm_f" ]; then
                 MARKER_RO=1
@@ -184,6 +188,22 @@ chain_next() {
 
 has_carplay_payload() {
     [ -f "$usb_root/payload.carplay.sh" ] || [ -f "$usb_root/iap2/payload.sh" ]
+}
+
+# A marker of addioCable, from the list in its own payload.sh on this stick
+addio_setting() {
+    for _as_p in "$usb_root/iap2/payload.sh" "$usb_root/payload.carplay.sh"; do
+        [ -f "$_as_p" ] || continue
+        for _as_m in $(sed -n 's/^MARKERS="\(.*\)"$/\1/p' "$_as_p"); do
+            case "$_as_m" in collect|collect-keep|logs) continue ;; esac
+            has_marker "$_as_m" && return 0
+        done
+        for _as_m in "$usb_root"/aa-dpi-[0-9]* "$usb_root"/aa-precond-soc-[0-9]*; do
+            case "$_as_m" in *.done) ;; *) [ -f "$_as_m" ] && return 0 ;; esac
+        done
+        return 1
+    done
+    return 1
 }
 
 # ---- 1. UNINSTALL (top priority: live, instant rollback, zero reboot) ------------------------
@@ -306,7 +326,12 @@ if ! has_marker deploy && ! has_marker deploy-all && ! has_marker deploy-ioniqap
             _iq_ckf=$(find_marker collect-keep || true)
             _iq_ckv=""
             [ -n "$_iq_ckf" ] && _iq_ckv=$(tr -d '\r\n ' < "$_iq_ckf" 2>/dev/null || true)
-            if [ "$_iq_ckv" = "auto-post-deploy" ]; then
+            # Armed by an install, not by a person: not at a start of the car with the stick in it (see addioCable), and
+            # not when the stick is there for a setting of addioCable, which must not wait for a report
+            if [ "$_iq_ckv" = "auto" ] && addio_setting; then
+                WANT_IQ_COLLECT=0
+                GENERIC_COLLECT=0
+            elif [ "$_iq_ckv" = "auto-post-deploy" ] || [ "$_iq_ckv" = "auto" ]; then
                 _iq_up=$(awk '{print int($1)}' "${UPTIME_FILE:-/proc/uptime}" 2>/dev/null || echo 999)
                 case "$_iq_up" in ''|*[!0-9]*) _iq_up=999 ;; esac
                 if [ "$_iq_up" -lt 75 ]; then

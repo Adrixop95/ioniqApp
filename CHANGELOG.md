@@ -2,6 +2,11 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
+## Unreleased
+
+- A USB stick left in the car no longer collects logs at every start after an install, and looking for markers no longer starts programs for every file on it.
+- All-in-One stick: a setting for addioCable is applied at once and no longer waits for a log report that nobody asked for.
+
 ## v2.9.0-beta7 (2026-12-30)
 
 - Split-screen EV dashboard on 2D M-CAN vehicles (`#132`, Hyundai Kona Electric `OS_E_PE` and Hyundai Inster): decodes signed traction/regen power (`0x57D`), PTC cabin heater (`0x56B`), A/C compressor and extra climate-off range (`0x56A`), and battery heater/chiller care power (`0x57E` + `0x135`).
