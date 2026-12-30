@@ -415,6 +415,7 @@ Rectangle {
     property string kbFlow: ""
     property string pendingSsid: ""
     property bool rebootModalVisible: false
+    property var confirmAsk: null      // the action that waits for a yes, see confirmFor
     property var rebootUndo: []   // settings that wait for a restart, newest last: { name, label, path, body }, body "" = no way back
     property bool rebootNeeded: cpRebootPending || rebootUndo.length > 0
     property bool drivesModalVisible: false
@@ -976,7 +977,46 @@ Rectangle {
         xhr.send("extra=" + encodeURIComponent(labelText || "marker"));
     }
 
+    // One wrong tap must not cut the connection, delete something or change what is only noticed much later. These
+    // ask first; a switch that a second tap simply sets back does not.
+    function confirmFor(path) {
+        if (path === "/api/carplay/live-off")
+            return { title: tr("Stop wireless CarPlay?"), text: tr("CarPlay and Android Auto disconnect, and the car's hotspot is switched off."), yes: tr("Stop") };
+        if (path === "/api/wifi/connect" && (cpApActive || wifiMode === "ap"))
+            return { title: tr("Stop wireless CarPlay?"), text: tr("To join another network, the car's hotspot is switched off. CarPlay and Android Auto disconnect."), yes: tr("Connect") };
+        if (path === "/api/carplay/autostart-off")
+            return { title: tr("Turn off CarPlay auto-start?"), text: tr("The next time you start the car, your phone will not connect by itself."), yes: tr("Turn off") };
+        if (path === "/api/wifi/disconnect")
+            return { title: tr("Disconnect Wi-Fi?"), text: tr("The head unit leaves the current Wi-Fi network."), yes: tr("Disconnect") };
+        if (path === "/api/wifi/forget")
+            return { title: tr("Forget this network?"), text: tr("Its saved password is deleted."), yes: tr("Forget") };
+        if (path === "/api/ota/disable")
+            return { title: tr("Allow OTA updates?"), text: tr("A firmware update can remove root access from the head unit."), yes: tr("Allow") };
+        if (path === "/api/logs/delete")
+            return { title: tr("Delete this log?"), text: tr("It is removed from the head unit."), yes: tr("Delete") };
+        if (path === "/api/usb/run")
+            return { title: tr("Run this script as root?"), text: tr("It can change anything in the head unit. Run only scripts that you trust."), yes: tr("Run as root") };
+        return null;
+    }
+
     function runAction(label, path, body, afterCb, customSuccessMsg) {
+        if (busy || isDestroyed) return;
+        var ask = confirmFor(path);
+        if (ask) {
+            ask.run = function() { startAction(label, path, body, afterCb, customSuccessMsg); };
+            confirmAsk = ask;
+            return;
+        }
+        startAction(label, path, body, afterCb, customSuccessMsg);
+    }
+
+    function answerConfirm(yes) {
+        var ask = confirmAsk;
+        confirmAsk = null;
+        if (yes && ask) ask.run();
+    }
+
+    function startAction(label, path, body, afterCb, customSuccessMsg) {
         if (busy || isDestroyed) return;
         busy = true;
         busyLabel = label;
@@ -12837,6 +12877,77 @@ Rectangle {
                                 else runAction(tr("Deleting drives..."), "/api/drives/clear", "", fetchDrives);
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // "ARE YOU SURE?" POPUP (confirmFor)
+    // =========================================================================
+    Rectangle {
+        visible: confirmAsk !== null
+        anchors.fill: parent
+        color: th.scrimModal
+        z: 260
+
+        MouseArea { anchors.fill: parent; onClicked: {} }
+
+        Rectangle {
+            width: 820; height: askCol.height + 68; radius: 18
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: 35
+            color: cBg
+            border.color: cDividerStrong
+            border.width: 2
+
+            Column {
+                id: askCol
+                anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+                anchors.margins: 34
+                spacing: 18
+
+                Text {
+                    width: parent.width
+                    text: confirmAsk ? confirmAsk.title : ""
+                    color: cTextStrong
+                    font.family: "HKMC_FONT_B"; font.pixelSize: 34
+                    height: 46; verticalAlignment: Text.AlignVCenter
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 22
+                    elide: Text.ElideRight
+                }
+                Text {
+                    width: parent.width
+                    text: confirmAsk ? confirmAsk.text : ""
+                    color: cText
+                    font.family: "HKMC_FONT_R"; font.pixelSize: fs(25)
+                    lineHeightMode: Text.FixedHeight; lineHeight: 38
+                    wrapMode: Text.WordWrap
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: 18
+
+                    Rectangle {
+                        width: (parent.width - 18) / 2; height: 74; radius: 14
+                        color: askNoMa.pressed ? cBtnPressed : cBtnBg
+                        border.color: cBtnBorder; border.width: 1
+                        Text { anchors.centerIn: parent; text: tr("Cancel"); color: cText; font.family: "HKMC_FONT_R"; font.pixelSize: 28 }
+                        MouseArea { id: askNoMa; anchors.fill: parent; onClicked: { playBeep(); answerConfirm(false); } }
+                    }
+
+                    Rectangle {
+                        width: (parent.width - 18) / 2; height: 74; radius: 14
+                        color: askYesMa.pressed ? "#A62E2E" : cDanger
+                        Text {
+                            anchors.centerIn: parent; text: confirmAsk ? confirmAsk.yes : ""; color: "#FFFFFF"
+                            font.family: "HKMC_FONT_B"; font.pixelSize: 28
+                            width: parent.width - 24; horizontalAlignment: Text.AlignHCenter
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 20
+                        }
+                        MouseArea { id: askYesMa; anchors.fill: parent; onClicked: { playBeep(); answerConfirm(true); } }
                     }
                 }
             }
