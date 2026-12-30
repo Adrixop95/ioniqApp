@@ -4,6 +4,7 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+- Fast Boot (`#129`): when reversing right after startup, the rear/front camera (`APP_CAMERA` / `APP_CAMERAFRONT`) no longer counts as the Home screen being drawn and extends the Home paint wait cap (up to +30 s), preventing `AppNavi` from launching during the Confirm-to-Home transition.
 - The app asks "are you sure?" before an action that disconnects CarPlay or Wi-Fi, turns off the auto-start, allows OTA updates, deletes a network or a log, or runs a script from USB.
 - System Information (at the end of the app's settings) shows the installed version of addioCable too, next to the one of IONIQ Tools.
 - Settings: "Auto-detected: ..." no longer runs into the language next to it.

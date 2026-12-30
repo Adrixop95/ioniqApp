@@ -399,4 +399,102 @@ grep -q ' home3 ' "$TMP/run9/om_bootstat" || {
     exit 1
 }
 
+# 10. Regression test for #129 (camera-at-boot): front_app_drawn() must accept ONLY int32 11 (APP_HOME)
+#     as the latest front_drawing_application, never APP_CAMERA (12), APP_CAMERAFRONT (25), APP_STANDBY (10), or 110.
+sh -c '
+    . "'"$TMP/fb_funcs.sh"'"
+    MON="'"$TMP/mon10"'"
+    printf "signal member=front_drawing_application\n   int32 12\n" > "$MON"
+    front_app_drawn && { echo "FAIL 10a: camera 12 counted as Home" >&2; exit 1; }
+    camera_front_active || { echo "FAIL 10b: camera 12 not detected" >&2; exit 1; }
+
+    printf "signal member=front_drawing_application\n   int32 25\n" >> "$MON"
+    front_app_drawn && { echo "FAIL 10c: front camera 25 counted as Home" >&2; exit 1; }
+    camera_front_active || { echo "FAIL 10d: front camera 25 not detected" >&2; exit 1; }
+
+    printf "signal member=front_drawing_application\n   int32 10\n" >> "$MON"
+    front_app_drawn && { echo "FAIL 10e: standby 10 after camera counted as Home" >&2; exit 1; }
+    camera_front_active && { echo "FAIL 10f: standby 10 still flagged as camera" >&2; exit 1; }
+
+    printf "signal member=front_drawing_application\n   int32 110\n" >> "$MON"
+    front_app_drawn && { echo "FAIL 10g: app 110 matched 11 prefix" >&2; exit 1; }
+
+    printf "signal member=front_drawing_application\n   int32 11\n" >> "$MON"
+    front_app_drawn || { echo "FAIL 10h: APP_HOME 11 not accepted" >&2; exit 1; }
+
+    printf "signal member=front_drawing_application\n   int32 12\n" >> "$MON"
+    front_app_drawn && { echo "FAIL 10i: returning to camera 12 still counted as Home" >&2; exit 1; }
+    :
+'
+
+# 11. Regression test for #129 (reverse camera at boot):
+#     - Rear/front camera (12 -> 25 -> 10) during boot extends the 60s Home paint cap instead of
+#       firing prematurely at 60s while Home is still painting.
+#     - Stale int32 12/25 in $MON does NOT trigger "Home screen drawn in front" after preloadcomplete;
+#       AppNavi waits until APP_HOME (int32 11) is actually drawn in front.
+echo 0 > "$TMP/tick11"
+: > "$TMP/events11.log"
+DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/fake" \
+    IONIQAPP_BASE="$TMP/base" IONIQAPP_ACTIVE_NAVI_FILE="$TMP/update/activeNaviPath" \
+    IONIQAPP_NAVI_SLOTS="$TMP/navi/Bin/AppNavi $TMP/navi2/Bin/AppNavi" \
+    sh -c '
+        . "'"$TMP/fb_funcs.sh"'"
+        PATH="'"$TMP/bin5"':$PATH"; export PATH
+        RUNDIR="'"$TMP/run5"'"
+        MON="$RUNDIR/fastboot11.mon"
+        PIDF="$RUNDIR/fastboot11.pid"
+        HOMEUP="$RUNDIR/homeup11"
+        ALT_HOMEUP="$RUNDIR/alt_homeup11"
+        HELD="$RUNDIR/held11"
+        LOG="'"$TMP/base/logs/fast-boot11.log"'"
+        active_sign_bound() { return 0; }
+        any_navi_bound() { return 0; }
+        navi_pid() { echo ""; }
+        unmount_navi_binds() { :; }
+        setprio() { :; }
+        launcher_call() {
+            echo "LAUNCHED_AT=$(cat "'"$TMP/cur_up11"'")" >> "'"$TMP/events11.log"'"
+            printf "signal member=preloadcomplete\n" >> "$MON"
+            echo "method return"
+        }
+        upn() {
+            _t=$(cat "'"$TMP/tick11"'")
+            _t=$((_t + 1))
+            echo "$_t" > "'"$TMP/tick11"'"
+            case "$_t" in
+                1) printf "signal member=front_drawing_application\n   int32 12\n" >> "$MON"; _u=26 ;;
+                2) printf "signal member=front_drawing_application\n   int32 25\n" >> "$MON"; _u=32 ;;
+                3) _u=38 ;;
+                4) printf "signal member=front_drawing_application\n   int32 10\n" >> "$MON"; _u=39 ;;
+                5) _u=60 ;;
+                6) printf "3 64\n" > "$HOMEUP"; _u=64 ;;
+                7) _u=65 ;;
+                8) _u=66 ;;
+                9) printf "signal member=front_drawing_application\n   int32 11\n" >> "$MON"; _u=67 ;;
+                *) _u=68 ;;
+            esac
+            echo "$_u" > "'"$TMP/cur_up11"'"
+            echo "$_u"
+        }
+        release_navi_and_launch() {
+            echo "RELEASED_AT=$(cat "'"$TMP/cur_up11"'")" >> "'"$TMP/events11.log"'"
+        }
+        run_late
+    '
+grep -qx 'LAUNCHED_AT=64' "$TMP/events11.log" || {
+    echo "FAIL 11a: camera boot hit 60s cap prematurely instead of extending past 60s:" >&2
+    cat "$TMP/events11.log" "$TMP/base/logs/fast-boot11.log" >&2
+    exit 1
+}
+grep -qx 'RELEASED_AT=67' "$TMP/events11.log" || {
+    echo "FAIL 11b: AppNavi released before APP_HOME (11) was drawn in front (stale camera match?):" >&2
+    cat "$TMP/events11.log" "$TMP/base/logs/fast-boot11.log" >&2
+    exit 1
+}
+grep -q 'Home screen drawn in front at 67s' "$TMP/base/logs/fast-boot11.log" || {
+    echo "FAIL 11c: expected Home screen drawn in front at 67s:" >&2
+    cat "$TMP/base/logs/fast-boot11.log" >&2
+    exit 1
+}
+
 echo "fastboot A/B navigation slot + priority + #129 tests passed"

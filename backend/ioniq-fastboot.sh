@@ -294,7 +294,8 @@ home_painted_3() {
     grep -q '^3 ' "$HOMEUP" 2>/dev/null || grep -q '^3 ' "$ALT_HOMEUP" 2>/dev/null
 }
 
-front_app_drawn() {
+front_app_id() {
+    FRONT_APP=""
     [ -f "$MON" ] || return 1
     _w=""
     while IFS= read -r _l; do
@@ -302,16 +303,27 @@ front_app_drawn() {
             *member=front_drawing_application*) _w=1 ;;
             *int32*)
                 if [ -n "$_w" ]; then
-                    case "$_l" in
-                        *"int32 10"*) ;;
-                        *) return 0 ;;
-                    esac
+                    set -- $_l
+                    [ "${1:-}" = "int32" ] && FRONT_APP="${2:-}"
                 fi
                 _w=""
                 ;;
             *) _w="" ;;
         esac
     done < "$MON" 2>/dev/null
+    [ -n "$FRONT_APP" ]
+}
+
+front_app_drawn() {
+    front_app_id || return 1
+    [ "$FRONT_APP" = "11" ]
+}
+
+camera_front_active() {
+    front_app_id || return 1
+    case "$FRONT_APP" in
+        12|25) return 0 ;;
+    esac
     return 1
 }
 
@@ -415,6 +427,9 @@ run_late() {
     _told_navi=0
     _pre_at=""
     _cap=60
+    _hard_cap=75
+    _cam_ext=0
+    _cam_last_u=""
 
     while :; do
         _now=$(upn)
@@ -470,15 +485,33 @@ run_late() {
                 log_fb "AppNavi already running - releasing fast-boot hold"
                 break
             fi
+            if camera_front_active; then
+                if [ "$_cam_last_u" != "$_now" ]; then
+                    if [ -n "$_cam_last_u" ] && [ "$_now" -gt "$_cam_last_u" ]; then
+                        _d=$((_now - _cam_last_u))
+                        [ "$_d" -gt 10 ] && _d=10
+                        _cam_ext=$((_cam_ext + _d))
+                    else
+                        _cam_ext=$((_cam_ext + 1))
+                    fi
+                    [ "$_cam_ext" -gt 30 ] && _cam_ext=30
+                    _cam_last_u="$_now"
+                fi
+            else
+                _cam_last_u=""
+            fi
+            _eff_cap=$((_cap + _cam_ext))
             _h3=0
             home_painted_3 && _h3=1
-            if [ "$_h3" = "1" ] || [ "$_now" -ge "$_cap" ]; then
+            if [ "$_h3" = "1" ] || [ "$_now" -ge "$_eff_cap" ]; then
                 restore_home_prio
                 _restored_home=1
                 restore_later_prios
                 _restored_later=1
                 if [ "$_h3" = "1" ]; then
                     _why="Home painted 3x (up=${_now}s)"
+                elif [ "$_cam_ext" -gt 0 ]; then
+                    _why="Home paint cap (${_eff_cap}s, +${_cam_ext}s camera) reached (up=${_now}s)"
                 else
                     _why="Home paint cap (${_cap}s) reached (up=${_now}s)"
                 fi
@@ -495,6 +528,8 @@ run_late() {
                     log_fb "$_why -> restored $HOME_APP & background priorities (session bus not ready)"
                 fi
                 _told_navi=1
+                _now=$(upn)
+                case "$_now" in ''|*[!0-9]*) _now=0 ;; esac
             fi
         fi
 
@@ -517,8 +552,9 @@ run_late() {
                 log_fb "3s elapsed since preloadcomplete (Home painted 3x) -> releasing AppNavi"
                 break
             fi
-            if [ "$_now" -ge 75 ]; then
-                log_fb "75s uptime cap reached -> releasing AppNavi"
+            _eff_hard=$((_hard_cap + _cam_ext))
+            if [ "$_now" -ge "$_eff_hard" ]; then
+                log_fb "${_eff_hard}s uptime cap reached -> releasing AppNavi"
                 break
             fi
         fi
