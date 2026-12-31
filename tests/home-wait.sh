@@ -21,6 +21,18 @@ for l in de en es fr it pl sk sv tr; do
     [ "$(grep -c '^opening_[a-z_]*=.' "$ROOT/backend/lang_$l.txt")" = 10 ] || fail "words in $l"
 done
 
+# in one go they are the same as one by one, in every language; a text that needs msg goes to msg
+cp "$BASE/bin/ioniq-lang.sh" "$TMP/lang.sh"
+for l in da de en es fr it pl sk sv tr; do
+    echo "LANG_MODE=$l" > "$BASE/settings.conf"; fast=$(ask 100)
+    printf 'msgs_json() { return 1; }\n' >> "$BASE/bin/ioniq-lang.sh"; slow=$(ask 100); cp "$TMP/lang.sh" "$BASE/bin/ioniq-lang.sh"
+    [ "$fast" = "$slow" ] || fail "words in $l: $fast / $slow"
+    case "$fast" in *"\"phone\":\"$(sed -n 's/^opening_phone=//p' "$ROOT/backend/lang_$l.txt")\""*) ;; *) fail "not in $l: $fast" ;; esac
+done
+sed 's/^opening_phone=.*/opening_phone=@BRAND@ "x"/; /^opening_link=/d' "$ROOT/backend/lang_pl.txt" > "$BASE/bin/lang_pl.txt"; echo LANG_MODE=pl > "$BASE/settings.conf"
+case "$(ask 100)" in '{"ok":true,"texts":{"phone":"Hyundai \"x\"",'*'"link":"Connecting over Wi-Fi"'*'"close":"Zamknij"}}') ;; *) fail "brand, quote, missing text: $(ask 100)" ;; esac
+cp "$ROOT/backend/lang_pl.txt" "$BASE/bin/"; rm "$BASE/settings.conf"
+
 # ---- a tap that still shows Home ----
 printf '#!/bin/sh\necho "$1 ${2:-}${3:+ $3}" >> "%s/opened"\n' "$TMP" > "$BASE/bin/ioniq-autoproj.sh"; chmod +x "$BASE/bin/ioniq-autoproj.sh"
 opens() { sleep 0.4 2>/dev/null || sleep 1; [ "$(cat "$TMP/opened" 2>/dev/null || true)" = "$1" ] || fail "$2: got '$(cat "$TMP/opened" 2>/dev/null)'"; rm -f "$TMP/opened"; }

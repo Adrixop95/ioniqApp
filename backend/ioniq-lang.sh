@@ -443,6 +443,24 @@ run_detect_and_sync() {
     sync_lang_mirror "$_al"
 }
 
+# msgs_json <prefix> <key...>: "key":"text",... of the messages <prefix><key>, in one go. Fails when one of them is not in
+# the current language or needs more than copying (a brand token, a format, an escape): then msg has to do it.
+msgs_json() {
+    MP=$1; shift
+    MP="$MP" MK="$*" awk '
+        BEGIN { p = ENVIRON["MP"]; n = split(ENVIRON["MK"], k, " "); for (i = 1; i <= n; i++) want[p k[i]] = 1 }
+        { e = index($0, "="); key = substr($0, 1, e - 1) }
+        e && (key in want) && !(key in text) { text[key] = substr($0, e + 1) }
+        END {
+            for (i = 1; i <= n; i++) {
+                v = text[p k[i]]
+                if (v == "" || v ~ /[@%\\"\t\r]/) exit 1
+                out = out sep "\"" k[i] "\":\"" v "\""; sep = ","
+            }
+            printf "%s", out
+        }' "$LANG_DIR/lang_$(get_lang).txt" 2>/dev/null
+}
+
 # msg <key> [printf args...]: look up message in current language (fallback: English),
 # expand brand tokens (@BRAND_S@, @BRAND@, @CONNECT@, @APP@, @TOOLS@) using cached get_brand(),
 # then printf the format arguments.
@@ -450,21 +468,23 @@ msg() {
     _k=$1; shift
     _t=$(sed -n "s/^$_k=//p" "$LANG_DIR/lang_$(get_lang).txt" 2>/dev/null)
     [ -n "$_t" ] || _t=$(sed -n "s/^$_k=//p" "$LANG_DIR/lang_en.txt" 2>/dev/null)
-    _ab=$(get_brand)
-    if is_kia_brand "$_ab"; then
-        _bn="Kia"; _bs="Kias"; _cn="Kia Connect"; _tn="Kia Tools"
-    elif is_genesis_brand "$_ab"; then
-        _bn="Genesis"; _bs="Genesis vehicles"; _cn="Genesis Connected Services"; _tn="Genesis Tools"
-    else
-        _bn="Hyundai"; _bs="Hyundais"; _cn="Bluelink"; _tn="IONIQ Tools"
-    fi
-    _an=$(brand_app_name)
-    _t=$(printf '%s' "$_t" | sed \
-        -e "s/@BRAND_S@/$_bs/g" \
-        -e "s/@BRAND@/$_bn/g" \
-        -e "s/@CONNECT@/$_cn/g" \
-        -e "s/@APP@/$_an/g" \
-        -e "s/@TOOLS@/$_tn/g")
+    case "$_t" in *@*)     # brand and app name take some 30 processes, and few texts have them
+        _ab=$(get_brand)
+        if is_kia_brand "$_ab"; then
+            _bn="Kia"; _bs="Kias"; _cn="Kia Connect"; _tn="Kia Tools"
+        elif is_genesis_brand "$_ab"; then
+            _bn="Genesis"; _bs="Genesis vehicles"; _cn="Genesis Connected Services"; _tn="Genesis Tools"
+        else
+            _bn="Hyundai"; _bs="Hyundais"; _cn="Bluelink"; _tn="IONIQ Tools"
+        fi
+        _an=$(brand_app_name)
+        _t=$(printf '%s' "$_t" | sed \
+            -e "s/@BRAND_S@/$_bs/g" \
+            -e "s/@BRAND@/$_bn/g" \
+            -e "s/@CONNECT@/$_cn/g" \
+            -e "s/@APP@/$_an/g" \
+            -e "s/@TOOLS@/$_tn/g")
+    ;; esac
     # shellcheck disable=SC2059
     printf "${_t:-$_k}" "$@"
 }
