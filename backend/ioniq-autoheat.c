@@ -161,6 +161,7 @@ typedef struct {
 
     int saw_3dhigh;
     int saw_2d;
+    int saw_29bit;
     int frames_total;
 } CanSnapshot;
 
@@ -682,6 +683,49 @@ static void build_wheel_4ca_frames(uint8_t press_out[11], uint8_t rel_out[11]) {
 }
 
 /*
+ * AppVH HU_CNTL_E_01 (0x04A1) OEM voice-recognition steering-wheel heater command (IGN ON):
+ *   - 3DHigh   (11-bit CAN, e.g. Kia EV6 MY22-24 / IONIQ 5/6): d[1] bits 5:4 (0xDF=ON, 0xCF=OFF)
+ *   - 3DExtend (29-bit CAN-FD):                                d[1] bits 3:2 (0xF7=ON, 0xF3=OFF)
+ *   All other payload bytes MUST remain 0xFF so window/sunroof fields are never touched.
+ *   Followed 200 ms later by neutral all-0xFF release frame.
+ */
+static void build_wheel_4a1_frames(int enable, int is_3d_extend,
+                                   uint8_t press_out[11], uint8_t rel_out[11]) {
+    memset(press_out, 0xFF, 11);
+    press_out[0] = 0x04;
+    press_out[1] = 0xA1;
+    press_out[2] = 0x08;
+    if (is_3d_extend) {
+        press_out[3 + 1] = enable ? 0xF7u : 0xF3u;
+    } else {
+        press_out[3 + 1] = enable ? 0xDFu : 0xCFu;
+    }
+
+    memset(rel_out, 0xFF, 11);
+    rel_out[0] = 0x04;
+    rel_out[1] = 0xA1;
+    rel_out[2] = 0x08;
+}
+
+/*
+ * TmsRemoteApp TMU_01_200ms (0x04A2) heating1=3 steering-wheel-only fallback:
+ *   d[2] = 0xDF (bit 5 cleared = steering wheel ON; bit 7 stays 1 so rear defogger is never touched).
+ *   Followed 300 ms later by neutral all-0xFF release frame.
+ */
+static void build_wheel_4a2_frames(uint8_t press_out[11], uint8_t rel_out[11]) {
+    memset(press_out, 0xFF, 11);
+    press_out[0] = 0x04;
+    press_out[1] = 0xA2;
+    press_out[2] = 0x08;
+    press_out[3 + 2] = 0xDFu;
+
+    memset(rel_out, 0xFF, 11);
+    rel_out[0] = 0x04;
+    rel_out[1] = 0xA2;
+    rel_out[2] = 0x08;
+}
+
+/*
  * AppHomeScreen HU_DATC_PE_02 (0x041D) "Driver Only" command:
  *   enable = 1 (ON):  d[4] = 0xFD, followed 150 ms later by neutral d[4] = 0xFF
  *   enable = 0 (OFF): d[4] = 0xFC, followed 150 ms later by neutral d[4] = 0xFF
@@ -829,6 +873,7 @@ static void parse_can_frame_bus(uint32_t raw_id, int is_eff, int is_can1, uint8_
 
     /* Outside temperature: DATC_04 (0x31C / 29-bit 0x0C431A02), 0.5 C resolution */
     if (id == 0x31Cu || id == 0x0C431A02u) {
+        if (id > 0x7FFu) snap->saw_29bit = 1;
         if (dlc >= 1) {
             if (d[0] >= 3 && d[0] <= 202) {
                 snap->has_31c = 1;
@@ -841,6 +886,7 @@ static void parse_can_frame_bus(uint32_t raw_id, int is_eff, int is_can1, uint8_
 
     /* Outside temperature fallback: CLU_02 (0x226 / 29-bit 0x08822501), 1.0 C resolution */
     if (id == 0x226u || id == 0x08822501u) {
+        if (id > 0x7FFu) snap->saw_29bit = 1;
         if (dlc >= 4 && d[3] >= 1 && d[3] <= 140) {
             snap->has_226 = 1;
             snap->temp_226 = (double)d[3] - 40.0;
@@ -939,16 +985,19 @@ static void parse_can_frame_bus(uint32_t raw_id, int is_eff, int is_can1, uint8_
     /* 3DHigh / 3DExtend DATC climate frames (0x380..0x384 and 29-bit 0x0E038001..0x0E038401) */
     if ((id == 0x380u || id == 0x0E038001u) && dlc >= 8) {
         snap->has_380 = 1;
+        if (id > 0x7FFu) snap->saw_29bit = 1;
         memcpy(snap->d380, d, 8);
         snap->saw_3dhigh = 1;
     } else if ((id == 0x382u || id == 0x0E038201u) && dlc >= 8) {
         snap->has_382 = 1;
+        if (id > 0x7FFu) snap->saw_29bit = 1;
         memcpy(snap->d382, d, 8);
         snap->saw_3dhigh = 1;
     } else if ((id == 0x383u || id == 0x0E038301u) && dlc >= 8) {
         snap->has_383 = 1;
         if (id > 0x7FFu) {
             snap->is_29bit_383 = 1;
+            snap->saw_29bit = 1;
             snap->saw_3dhigh = 1;
         }
         memcpy(snap->d383, d, 8);
@@ -956,6 +1005,7 @@ static void parse_can_frame_bus(uint32_t raw_id, int is_eff, int is_can1, uint8_
         snap->has_384 = 1;
         if (id > 0x7FFu) {
             snap->is_29bit_384 = 1;
+            snap->saw_29bit = 1;
             snap->saw_3dhigh = 1;
         }
         memcpy(snap->d384, d, 8);
@@ -1765,11 +1815,35 @@ static int micom_prime_initial(DbusConn *sys_bus) {
 }
 #endif
 
-static int micom_send_can_11(DbusConn *sys_bus, const uint8_t frame[11]) {
-    /* Closed safety whitelist: ONLY 0x04A2 (SHVU seat heat), 0x04CA (wheel heat), 0x041D (Driver Only) */
+static int micom_validate_can_11(const uint8_t frame[11]) {
+    if (!frame) return -EINVAL;
+    /* Closed safety whitelist:
+     *   - 0x04A2: SHVU seat heat/vent (d[4..5]) or TmsRemoteApp wheel-only (d[2]=0xDF) + release
+     *   - 0x04CA: AppHomeScreen wheel toggle (d[6]=0x7F/0x3F)
+     *   - 0x041D: AppHomeScreen Driver Only (d[4]=0xFD/0xFC/0xFF)
+     *   - 0x04A1: AppVH HU_CNTL_E_01 steering-wheel heat ONLY: d[0],d[2..7] MUST be 0xFF and
+     *             d[1] MUST be in { 0xDF, 0xCF, 0xF7, 0xF3, 0xFF } (never touches window bits!) */
     uint16_t id = (uint16_t)(((uint16_t)frame[0] << 8) | frame[1]);
     if (frame[2] != 8) return -EPERM;
-    if (id != 0x04A2u && id != 0x04CAu && id != 0x041Du) return -EPERM;
+    if (id == 0x04A2u || id == 0x04CAu || id == 0x041Du) return 0;
+    if (id == 0x04A1u) {
+        const uint8_t *d = frame + 3;
+        if (d[0] != 0xFFu || d[2] != 0xFFu || d[3] != 0xFFu ||
+            d[4] != 0xFFu || d[5] != 0xFFu || d[6] != 0xFFu || d[7] != 0xFFu) {
+            return -EPERM;
+        }
+        if (d[1] != 0xDFu && d[1] != 0xCFu && d[1] != 0xF7u && d[1] != 0xF3u && d[1] != 0xFFu) {
+            return -EPERM;
+        }
+        return 0;
+    }
+    return -EPERM;
+}
+
+static int micom_send_can_11(DbusConn *sys_bus, const uint8_t frame[11]) {
+    int vrc = micom_validate_can_11(frame);
+    if (vrc != 0) return vrc;
+    if (!sys_bus) return -EINVAL;
 
     uint8_t body[15];
     put_u32_le(body, 11);
@@ -2007,6 +2081,183 @@ static int prime_and_read_can_snapshot(DbusConn *prime_bus, const AutoHeatConfig
  * ============================================================================ */
 
 static const char *const kZoneShort[NUM_SEATS] = { "Drv", "Pas", "RL", "RR" };
+
+/* ============================================================================
+ * Staged Steering-Wheel Heater TX (#183 Kia EV6 / 3DHigh / 3DExtend)
+ * ============================================================================ */
+
+typedef struct {
+    int (*send_11)(void *ctx, const uint8_t frame[11]);
+    int (*read_wheel)(void *ctx, int *seen_out, int *on_out);
+    void (*delay_ms)(void *ctx, int ms);
+    void *ctx;
+} WheelTxOps;
+
+typedef struct {
+    DbusConn *bus;
+    const AutoHeatConfig *cfg;
+} LiveWheelTxCtx;
+
+static int live_wheel_send_11(void *ctx, const uint8_t frame[11]) {
+    LiveWheelTxCtx *lc = (LiveWheelTxCtx *)ctx;
+    return micom_send_can_11(lc->bus, frame);
+}
+
+static int live_wheel_read(void *ctx, int *seen_out, int *on_out) {
+    LiveWheelTxCtx *lc = (LiveWheelTxCtx *)ctx;
+    CanSnapshot rb;
+    int rc = prime_and_read_can_snapshot(lc->bus, lc->cfg, &rb, 700);
+    if (rc != 0) return rc;
+    *seen_out = rb.wheel_seen;
+    *on_out = rb.wheel_on;
+    return 0;
+}
+
+static void live_wheel_delay_ms(void *ctx, int ms) {
+    (void)ctx;
+    sleep_ms(ms);
+}
+
+/*
+ * Staged steering-wheel activation (returns 1 if readback confirmed wheel_on == 1, 0 otherwise):
+ *   Stage 1 (unless skip_4ca != 0): AppHomeScreen 0x04CA toggle (7F -> 300ms -> 3F)
+ *   Stage 2: AppVH HU_CNTL_E_01 0x04A1 explicit ON (d[1]=0xDF on 11-bit; on saw_29bit tries
+ *            0xF7 first and falls back to 0xDF if still off), 200ms pulse -> neutral 0xFF
+ *   Stage 3: TmsRemoteApp TMU_01_200ms 0x04A2 wheel-only (heating1=3, d[2]=0xDF), 300ms -> 0xFF
+ */
+static int wheel_staged_on(const WheelTxOps *ops, int saw_29bit, const char *reason,
+                           double temp_c, int skip_4ca) {
+    int seen = 0, on = 0;
+
+    if (!skip_4ca) {
+        uint8_t wp[11], wr[11];
+        build_wheel_4ca_frames(wp, wr);
+        int rc1 = ops->send_11(ops->ctx, wp);
+        ops->delay_ms(ops->ctx, 300);
+        int rc2 = ops->send_11(ops->ctx, wr);
+        ops->delay_ms(ops->ctx, 150);
+        if (rc1 == 0 && rc2 == 0) {
+            log_msg("TX WHEEL [%s]: temp=%.1f C -> 0x04CA 7F/3F OK", reason, temp_c);
+        } else {
+            log_msg("WARN WHEEL [%s]: SetCANMicomRecv 0x04CA failed (%d/%d)", reason, rc1, rc2);
+        }
+        ops->delay_ms(ops->ctx, 400);
+        if (ops->read_wheel(ops->ctx, &seen, &on) == 0 && seen && on) {
+            return 1;
+        }
+    }
+
+    /* Stage 2: AppVH HU_CNTL_E_01 (0x04A1) explicit ON */
+    int ext_order[2];
+    int n_ext = 0;
+    if (saw_29bit) {
+        ext_order[n_ext++] = 1; /* 3DExtend d[1]=0xF7 first */
+        ext_order[n_ext++] = 0; /* 3DHigh   d[1]=0xDF fallback */
+    } else {
+        ext_order[n_ext++] = 0; /* 3DHigh   d[1]=0xDF */
+    }
+    for (int i = 0; i < n_ext && !g_stop_flag; i++) {
+        uint8_t fp[11], fr[11];
+        build_wheel_4a1_frames(1, ext_order[i], fp, fr);
+        int rc1 = ops->send_11(ops->ctx, fp);
+        ops->delay_ms(ops->ctx, 200);
+        int rc2 = ops->send_11(ops->ctx, fr);
+        ops->delay_ms(ops->ctx, 400);
+        seen = 0; on = 0;
+        int rrc = ops->read_wheel(ops->ctx, &seen, &on);
+        if (rc1 == 0 && rc2 == 0) {
+            log_msg("TX WHEEL_4A1 [%s]: temp=%.1f C -> 0x04A1 d1=0x%02X OK, readback wheel_on=%d",
+                    reason, temp_c, (unsigned)fp[4], (rrc == 0 && seen) ? on : -1);
+        } else {
+            log_msg("WARN WHEEL_4A1 [%s]: SetCANMicomRecv 0x04A1 d1=0x%02X failed (%d/%d)",
+                    reason, (unsigned)fp[4], rc1, rc2);
+        }
+        if (rrc == 0 && seen && on) {
+            return 1;
+        }
+    }
+
+    /* Stage 3: TmsRemoteApp TMU_01_200ms (0x04A2) heating1=3 wheel-only (d[2]=0xDF) */
+    if (!g_stop_flag) {
+        uint8_t fp[11], fr[11];
+        build_wheel_4a2_frames(fp, fr);
+        int rc1 = ops->send_11(ops->ctx, fp);
+        ops->delay_ms(ops->ctx, 300);
+        int rc2 = ops->send_11(ops->ctx, fr);
+        ops->delay_ms(ops->ctx, 400);
+        seen = 0; on = 0;
+        int rrc = ops->read_wheel(ops->ctx, &seen, &on);
+        if (rc1 == 0 && rc2 == 0) {
+            log_msg("TX WHEEL_4A2 [%s]: temp=%.1f C -> 0x04A2 d2=0xDF OK, readback wheel_on=%d",
+                    reason, temp_c, (rrc == 0 && seen) ? on : -1);
+        } else {
+            log_msg("WARN WHEEL_4A2 [%s]: SetCANMicomRecv 0x04A2 d2=0xDF failed (%d/%d)",
+                    reason, rc1, rc2);
+        }
+        if (rrc == 0 && seen && on) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * Staged steering-wheel auto-off (#167 + #183, returns 1 if confirmed OFF or TX succeeded):
+ *   Stage 1: AppHomeScreen 0x04CA toggle (7F -> 300ms -> 3F)
+ *   Stage 2 (if 0x418 readback is still wheel_on == 1): AppVH 0x04A1 explicit OFF
+ *            (d[1]=0xCF on 11-bit; on saw_29bit tries 0xF3 then 0xCF), 200ms -> 0xFF
+ */
+static int wheel_staged_off(const WheelTxOps *ops, int saw_29bit) {
+    uint8_t wp[11], wr[11];
+    build_wheel_4ca_frames(wp, wr);
+    int rc1 = ops->send_11(ops->ctx, wp);
+    ops->delay_ms(ops->ctx, 300);
+    int rc2 = ops->send_11(ops->ctx, wr);
+    ops->delay_ms(ops->ctx, 150);
+    if (rc1 == 0 && rc2 == 0) {
+        log_msg("AUTO-OFF TX WHEEL: still ON (0x418) -> 0x04CA toggle Off OK");
+    } else {
+        log_msg("AUTO-OFF WARN WHEEL: SetCANMicomRecv 0x04CA Off failed (%d/%d)", rc1, rc2);
+    }
+
+    ops->delay_ms(ops->ctx, 400);
+    int seen = 0, on = 1;
+    if (ops->read_wheel(ops->ctx, &seen, &on) == 0 && seen && !on) {
+        return 1;
+    }
+
+    int ext_order[2];
+    int n_ext = 0;
+    if (saw_29bit) {
+        ext_order[n_ext++] = 1; /* 3DExtend d[1]=0xF3 first */
+        ext_order[n_ext++] = 0; /* 3DHigh   d[1]=0xCF fallback */
+    } else {
+        ext_order[n_ext++] = 0; /* 3DHigh   d[1]=0xCF */
+    }
+    int any_ok = (rc1 == 0 && rc2 == 0) ? 1 : 0;
+    for (int i = 0; i < n_ext && !g_stop_flag; i++) {
+        uint8_t fp[11], fr[11];
+        build_wheel_4a1_frames(0, ext_order[i], fp, fr);
+        int a1 = ops->send_11(ops->ctx, fp);
+        ops->delay_ms(ops->ctx, 200);
+        int a2 = ops->send_11(ops->ctx, fr);
+        ops->delay_ms(ops->ctx, 400);
+        seen = 0; on = 1;
+        int rrc = ops->read_wheel(ops->ctx, &seen, &on);
+        if (a1 == 0 && a2 == 0) {
+            any_ok = 1;
+            log_msg("AUTO-OFF TX WHEEL_4A1: still ON (0x418) -> 0x04A1 d1=0x%02X OK, readback wheel_on=%d",
+                    (unsigned)fp[4], (rrc == 0 && seen) ? on : -1);
+        } else {
+            log_msg("AUTO-OFF WARN WHEEL_4A1: SetCANMicomRecv 0x04A1 d1=0x%02X failed (%d/%d)",
+                    (unsigned)fp[4], a1, a2);
+        }
+        if (rrc == 0 && seen && !on) {
+            return 1;
+        }
+    }
+    return any_ok;
+}
 
 static int run_autoheat_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg,
                              DoorTracker *dt, const char *reason, int is_manual_test,
@@ -2370,13 +2621,11 @@ static int run_autoheat_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg,
                 }
             }
             if (wheel_sent && ack.wheel_seen && !ack.wheel_on) {
-                uint8_t wp[11], wr[11];
-                build_wheel_4ca_frames(wp, wr);
-                log_msg("RETRY WHEEL [%s]: still Off on 0x418 -> 1 bounded retry", reason);
-                (void)micom_send_can_11(bus, wp);
-                sleep_ms(300);
-                (void)micom_send_can_11(bus, wr);
-                sleep_ms(150);
+                LiveWheelTxCtx lctx = { bus, cfg };
+                WheelTxOps wops = { live_wheel_send_11, live_wheel_read, live_wheel_delay_ms, &lctx };
+                log_msg("FALLBACK WHEEL [%s]: still Off on 0x418 after 0x04CA -> trying 0x04A1 / 0x04A2", reason);
+                (void)wheel_staged_on(&wops, (snap.saw_29bit || ack.saw_29bit) ? 1 : 0,
+                                      reason, snap.temp_c, 1);
             }
             if (drv_only_sent && ack.driver_only_seen && ack.driver_only_on != drv_only_want) {
                 uint8_t dp[11], dr[11];
@@ -2536,6 +2785,13 @@ static void run_autooff_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg, A
         return;
     }
 
+    if (!mock && (detect_oem_2d_proc() || (snap.saw_2d && !snap.saw_3dhigh))) {
+        log_msg("AUTO-OFF: 2D CAN platform detected -> disarming without TX");
+        autooff_reset(ao);
+        dbus_conn_close(&local_bus);
+        return;
+    }
+
     autooff_observe_snapshot(ao, &snap);
     int seat_off[NUM_SEATS] = {0, 0, 0, 0};
     int wheel_off = 0;
@@ -2572,21 +2828,17 @@ static void run_autooff_pass(DbusConn *sys_bus_opt, const AutoHeatConfig *cfg, A
         }
     }
     if (wheel_off) {
-        uint8_t wp[11], wr[11];
-        build_wheel_4ca_frames(wp, wr);
-        int rc1 = 0, rc2 = 0;
-        if (!mock) {
-            rc1 = micom_send_can_11(bus, wp);
-            sleep_ms(300);
-            rc2 = micom_send_can_11(bus, wr);
-            sleep_ms(150);
-        }
-        if (rc1 == 0 && rc2 == 0) {
+        if (mock) {
             apos += (size_t)snprintf(actions + apos, sizeof(actions) - apos, "%sWhl Off",
                                      apos > 0 ? ", " : "");
             log_msg("AUTO-OFF TX WHEEL: still ON (0x418) -> 0x04CA toggle Off OK");
         } else {
-            log_msg("AUTO-OFF WARN WHEEL: SetCANMicomRecv 0x04CA Off failed (%d/%d)", rc1, rc2);
+            LiveWheelTxCtx lctx = { bus, cfg };
+            WheelTxOps wops = { live_wheel_send_11, live_wheel_read, live_wheel_delay_ms, &lctx };
+            if (wheel_staged_off(&wops, snap.saw_29bit)) {
+                apos += (size_t)snprintf(actions + apos, sizeof(actions) - apos, "%sWhl Off",
+                                         apos > 0 ? ", " : "");
+            }
         }
     }
 
@@ -3630,6 +3882,51 @@ static int cmd_evchg(int window_ms) {
     } \
 } while (0)
 
+typedef struct {
+    int wheel_on;
+    int accept_4ca;
+    uint8_t accept_4a1_on_d1;   /* 0 = ignore 0x04A1 ON, else match d[1] (0xDF or 0xF7) */
+    uint8_t accept_4a1_off_d1;  /* 0 = ignore 0x04A1 OFF, else match d[1] (0xCF or 0xF3) */
+    int accept_4a2;
+    int tx_count;
+    uint8_t tx_frames[16][11];
+} WheelSimCtx;
+
+static int sim_wheel_send_11(void *ctx, const uint8_t frame[11]) {
+    WheelSimCtx *sc = (WheelSimCtx *)ctx;
+    int vrc = micom_validate_can_11(frame);
+    if (vrc != 0) return vrc;
+    if (sc->tx_count < 16) {
+        memcpy(sc->tx_frames[sc->tx_count], frame, 11);
+    }
+    sc->tx_count++;
+    uint16_t id = (uint16_t)(((uint16_t)frame[0] << 8) | frame[1]);
+    if (id == 0x04CAu && frame[3 + 6] == 0x7Fu && sc->accept_4ca) {
+        sc->wheel_on = sc->wheel_on ? 0 : 1;
+    } else if (id == 0x04A1u) {
+        if (sc->accept_4a1_on_d1 != 0 && frame[3 + 1] == sc->accept_4a1_on_d1) {
+            sc->wheel_on = 1;
+        } else if (sc->accept_4a1_off_d1 != 0 && frame[3 + 1] == sc->accept_4a1_off_d1) {
+            sc->wheel_on = 0;
+        }
+    } else if (id == 0x04A2u && frame[3 + 2] == 0xDFu && sc->accept_4a2) {
+        sc->wheel_on = 1;
+    }
+    return 0;
+}
+
+static int sim_wheel_read(void *ctx, int *seen_out, int *on_out) {
+    WheelSimCtx *sc = (WheelSimCtx *)ctx;
+    *seen_out = 1;
+    *on_out = sc->wheel_on;
+    return 0;
+}
+
+static void sim_wheel_delay(void *ctx, int ms) {
+    (void)ctx;
+    (void)ms;
+}
+
 static int run_selftest(void) {
     /* 1. Config parsing & monotonic threshold clamping (t_lvl3 <= t_lvl2 <= t_lvl1) */
     AutoHeatConfig cfg;
@@ -3765,6 +4062,105 @@ static int run_selftest(void) {
     CHECK(fp[0] == 0x04 && fp[1] == 0xCA && fp[2] == 0x08 && fp[9] == 0x7F, "wheel press 04 CA .. 7F FF");
     CHECK(fr[0] == 0x04 && fr[1] == 0xCA && fr[2] == 0x08 && fr[9] == 0x3F, "wheel rel 04 CA .. 3F FF");
 
+    /* 3c. #183 Kia EV6 0x04A1 / 0x04A2 wheel builders + strict closed safety whitelist */
+    const uint8_t want_4a1_rel[11] = { 0x04, 0xA1, 0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+    build_wheel_4a1_frames(1, 0, fp, fr);
+    CHECK(fp[0] == 0x04 && fp[1] == 0xA1 && fp[2] == 0x08 && fp[3] == 0xFF && fp[4] == 0xDF &&
+          fp[5] == 0xFF && fp[6] == 0xFF && fp[7] == 0xFF && fp[8] == 0xFF && fp[9] == 0xFF && fp[10] == 0xFF,
+          "4a1 3DHigh ON d1=0xDF");
+    CHECK(memcmp(fr, want_4a1_rel, 11) == 0, "4a1 3DHigh ON release all FF");
+    CHECK(micom_validate_can_11(fp) == 0 && micom_validate_can_11(fr) == 0, "4a1 3DHigh ON/rel whitelisted");
+
+    build_wheel_4a1_frames(0, 0, fp, fr);
+    CHECK(fp[4] == 0xCF && memcmp(fr, want_4a1_rel, 11) == 0, "4a1 3DHigh OFF d1=0xCF");
+    CHECK(micom_validate_can_11(fp) == 0, "4a1 3DHigh OFF whitelisted");
+
+    build_wheel_4a1_frames(1, 1, fp, fr);
+    CHECK(fp[4] == 0xF7 && memcmp(fr, want_4a1_rel, 11) == 0, "4a1 3DExtend ON d1=0xF7");
+    CHECK(micom_validate_can_11(fp) == 0, "4a1 3DExtend ON whitelisted");
+
+    build_wheel_4a1_frames(0, 1, fp, fr);
+    CHECK(fp[4] == 0xF3 && memcmp(fr, want_4a1_rel, 11) == 0, "4a1 3DExtend OFF d1=0xF3");
+    CHECK(micom_validate_can_11(fp) == 0, "4a1 3DExtend OFF whitelisted");
+
+    build_wheel_4a2_frames(fp, fr);
+    CHECK(fp[0] == 0x04 && fp[1] == 0xA2 && fp[2] == 0x08 && fp[3] == 0xFF && fp[4] == 0xFF &&
+          fp[5] == 0xDF && fp[6] == 0xFF && fp[7] == 0xFF && fp[8] == 0xFF && fp[9] == 0xFF && fp[10] == 0xFF,
+          "4a2 wheel-only heating1=3 d2=0xDF (bit7=1 rear defogger untouched)");
+    CHECK(memcmp(fr, want_rel, 11) == 0, "4a2 wheel release all FF");
+    CHECK(micom_validate_can_11(fp) == 0 && micom_validate_can_11(fr) == 0, "4a2 wheel whitelisted");
+
+    /* Strict closed whitelist rejection checks: non-whitelisted 0x04A1 patterns MUST return -EPERM */
+    const uint8_t bad_4a1_d0[11]  = { 0x04, 0xA1, 0x08, 0xDF, 0xDF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+    const uint8_t bad_4a1_d3[11]  = { 0x04, 0xA1, 0x08, 0xFF, 0xDF, 0xFF, 0xDF, 0xFF, 0xFF, 0xFF, 0xFF };
+    const uint8_t bad_4a1_d1a[11] = { 0x04, 0xA1, 0x08, 0xFF, 0x3F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+    const uint8_t bad_4a1_d1b[11] = { 0x04, 0xA1, 0x08, 0xFF, 0xEF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+    const uint8_t bad_4a1_dlc[11] = { 0x04, 0xA1, 0x07, 0xFF, 0xDF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+    const uint8_t bad_4a0_id[11]  = { 0x04, 0xA0, 0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+    CHECK(micom_send_can_11(NULL, bad_4a1_d0)  == -EPERM, "reject 0x04A1 with d[0] != 0xFF");
+    CHECK(micom_send_can_11(NULL, bad_4a1_d3)  == -EPERM, "reject 0x04A1 with d[3] != 0xFF");
+    CHECK(micom_send_can_11(NULL, bad_4a1_d1a) == -EPERM, "reject 0x04A1 with d[1]=0x3F");
+    CHECK(micom_send_can_11(NULL, bad_4a1_d1b) == -EPERM, "reject 0x04A1 with d[1]=0xEF");
+    CHECK(micom_send_can_11(NULL, bad_4a1_dlc) == -EPERM, "reject 0x04A1 with dlc != 8");
+    CHECK(micom_send_can_11(NULL, bad_4a0_id)  == -EPERM, "reject non-whitelisted 0x04A0");
+
+    /* 3d. Staged wheel fallback simulations (#183 ON & #167 Auto-Off) */
+    {
+        WheelSimCtx sim;
+        WheelTxOps ops = { sim_wheel_send_11, sim_wheel_read, sim_wheel_delay, &sim };
+
+        /* Case A: 0x04CA succeeds immediately (IONIQ 5/6) -> neither 0x04A1 nor 0x04A2 sent */
+        memset(&sim, 0, sizeof(sim));
+        sim.accept_4ca = 1;
+        CHECK(wheel_staged_on(&ops, 0, "selftest_4ca", 2.0, 0) == 1, "staged ON: 0x04CA succeeds");
+        CHECK(sim.wheel_on == 1 && sim.tx_count == 2 && sim.tx_frames[0][1] == 0xCA && sim.tx_frames[1][1] == 0xCA,
+              "staged ON: 0x04CA only (no 0x04A1/0x04A2)");
+
+        /* Case B: 0x04CA ignored -> 0x04A1 3DHigh (d1=0xDF) succeeds (Kia EV6) -> no 0x04A2 sent */
+        memset(&sim, 0, sizeof(sim));
+        sim.accept_4a1_on_d1 = 0xDFu;
+        CHECK(wheel_staged_on(&ops, 0, "selftest_4a1", 2.0, 0) == 1, "staged ON: 0x04A1 succeeds");
+        CHECK(sim.wheel_on == 1 && sim.tx_count == 4 &&
+              sim.tx_frames[0][1] == 0xCA && sim.tx_frames[2][1] == 0xA1 && sim.tx_frames[2][4] == 0xDF &&
+              sim.tx_frames[3][1] == 0xA1 && sim.tx_frames[3][4] == 0xFF,
+              "staged ON: 0x04CA then 0x04A1 d1=0xDF/0xFF (no 0x04A2)");
+
+        /* Case C: 0x04CA + 0x04A1 ignored -> 0x04A2 wheel-only (d2=0xDF) succeeds */
+        memset(&sim, 0, sizeof(sim));
+        sim.accept_4a2 = 1;
+        CHECK(wheel_staged_on(&ops, 0, "selftest_4a2", 2.0, 0) == 1, "staged ON: 0x04A2 succeeds");
+        CHECK(sim.wheel_on == 1 && sim.tx_count == 6 &&
+              sim.tx_frames[0][1] == 0xCA && sim.tx_frames[2][1] == 0xA1 &&
+              sim.tx_frames[4][1] == 0xA2 && sim.tx_frames[4][5] == 0xDF &&
+              sim.tx_frames[5][1] == 0xA2 && sim.tx_frames[5][5] == 0xFF,
+              "staged ON: 0x04CA -> 0x04A1 -> 0x04A2 d2=0xDF/0xFF");
+
+        /* Case D: saw_29bit=1 tries 0xF7 first, then 0xDF if 0xF7 ignored */
+        memset(&sim, 0, sizeof(sim));
+        sim.accept_4a1_on_d1 = 0xDFu;
+        CHECK(wheel_staged_on(&ops, 1, "selftest_29bit", 2.0, 0) == 1, "staged ON 29-bit: 0xF7 -> 0xDF succeeds");
+        CHECK(sim.wheel_on == 1 && sim.tx_count == 6 &&
+              sim.tx_frames[2][1] == 0xA1 && sim.tx_frames[2][4] == 0xF7 &&
+              sim.tx_frames[4][1] == 0xA1 && sim.tx_frames[4][4] == 0xDF,
+              "staged ON 29-bit: tries 0xF7 then 0xDF (no 0x04A2)");
+
+        /* Case E: Auto-Off (#167): 0x04CA succeeds -> no 0x04A1 OFF */
+        memset(&sim, 0, sizeof(sim));
+        sim.wheel_on = 1;
+        sim.accept_4ca = 1;
+        CHECK(wheel_staged_off(&ops, 0) == 1 && sim.wheel_on == 0 && sim.tx_count == 2,
+              "staged OFF: 0x04CA only when accepted");
+
+        /* Case F: Auto-Off (#167 + #183): 0x04CA ignored -> 0x04A1 explicit OFF (0xCF) turns wheel off */
+        memset(&sim, 0, sizeof(sim));
+        sim.wheel_on = 1;
+        sim.accept_4a1_off_d1 = 0xCFu;
+        CHECK(wheel_staged_off(&ops, 0) == 1 && sim.wheel_on == 0 && sim.tx_count == 4 &&
+              sim.tx_frames[2][1] == 0xA1 && sim.tx_frames[2][4] == 0xCF &&
+              sim.tx_frames[3][1] == 0xA1 && sim.tx_frames[3][4] == 0xFF,
+              "staged OFF: 0x04CA ignored -> 0x04A1 d1=0xCF/0xFF turns wheel OFF");
+    }
+
     const uint8_t want_41d_rel[11] = { 0x04, 0x1D, 0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
     build_driver_only_41d_frames(1, fp, fr);
     CHECK(fp[0] == 0x04 && fp[1] == 0x1D && fp[2] == 0x08 && fp[7] == 0xFD && fp[8] == 0xFF, "41d ON d4=0xFD");
@@ -3805,6 +4201,7 @@ static int run_selftest(void) {
     parse_can_frame(0x80000384u, 1, 8, datc_384, &s);
     can_snapshot_finalize(&s);
     CHECK(s.has_31c && fabs(s.temp_31c - 4.5) < 0.01, "EFF-tagged 11-bit 0x8000031C -> 4.5 C");
+    CHECK(s.saw_29bit == 0, "EFF-tagged 11-bit frames do NOT set saw_29bit");
     CHECK(s.has_226 && fabs(s.temp_226 - 4.0) < 0.01, "EFF-tagged 11-bit 0x80000226 -> 4.0 C");
     CHECK(s.has_temp && fabs(s.temp_c - 4.0) < 0.01, "prefers cluster 0x226 (4.0 C) when within 2.0 C of 0x31C (4.5 C)");
 
@@ -3846,6 +4243,7 @@ static int run_selftest(void) {
     parse_can_frame(0x0E038401u, 1, 8, datc_384_off, &s);
     can_snapshot_finalize(&s);
     CHECK(s.has_temp && fabs(s.temp_c - 3.5) < 0.01, "29-bit 0x0C431A02 -> 3.5 C");
+    CHECK(s.saw_29bit == 1, "29-bit CAN-FD frames set saw_29bit=1");
     CHECK(s.hvac_seen && s.hvac_active == 0, "29-bit 0x0E038301 HVAC Off");
     CHECK(s.driver_only_seen && s.driver_only_on == 0, "29-bit 0x0E038401 Driver Only Off");
 

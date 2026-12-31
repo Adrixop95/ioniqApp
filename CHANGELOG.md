@@ -4,6 +4,10 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+## v2.9.0-beta13 (2026-12-31)
+
+- Kia EV6 heated steering wheel fallback (`#183`): when the standard `AppHomeScreen` `0x04CA` toggle leaves `0x418` (`d[1] & 0x04`) off on vehicles with a physical console steering-wheel heater switch, `ioniq-autoheat` falls back to `AppVH` voice-control `0x04A1` (`d[1]=0xDF` / `0xF7` ON and `0xCF` / `0xF3` OFF for Auto-Off `#167`, strictly whitelisted with all window bytes `0xFF`) and then `TmsRemoteApp` `0x04A2` wheel-only (`d[2]=0xDF`), verifying live `0x418` readback after each stage.
+
 ## v2.9.0-beta12 (2026-12-31)
 
 - Terminal scrollback & ERIS Dropbear SSH (`#136`): adds a 300-row scrollback ring buffer to `ioniqtermd` (`POST /api/term/scroll`) with vertical touch-drag scrolling and `PgUp` / `PgDn` / `Bottom` controls in `IoniqTerminalApp.qml`, and probes `dropbear -h` before passing `-e` or `-m` (plus ERIS `authorized_keys` paths) so SSH starts cleanly on ERIS as well as SINON.
