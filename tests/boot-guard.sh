@@ -34,6 +34,66 @@ sync() { :; }
 )
 : > "$LOG"
 
+# 000. The launcher waits for the start: a script whose feature is off is not run, one with settings or with something
+# left of an earlier start is, in the old order
+(
+    for f in restart_watcher start_watchers; do grab systemd/ioniqapp-boot.sh $f; done > "$tmp/watch.sh"
+    [ "$(grep -c '() {' "$tmp/watch.sh")" = 2 ] || fail "start_watchers not found"
+    . "$tmp/watch.sh"
+    BASE=$tmp/w; IONIQAPP_RUNDIR=$tmp/w/run; SETTINGS_FILE=$BASE/settings.conf; ran=$tmp/ran
+    IONIQ_EVSTATS_TMP=$tmp/w/evstats; IONIQ_PANELBOX=$tmp/w/box
+    ALL="ota starkey rclimate sli autoheat autoproj evpanel carinfo drivedata"
+    fresh() {
+        rm -rf "$BASE"; mkdir -p "$BASE/bin" "$IONIQAPP_RUNDIR"; ev=1
+        for n in $ALL; do printf '#!/bin/sh\necho "%s $1" >> "%s"\n' "$n" "$ran" > "$BASE/bin/ioniq-$n.sh"; chmod +x "$BASE/bin/ioniq-$n.sh"; done
+    }
+    has_ev_features() { return $ev; }
+    look() { : > "$ran"; start_watchers || fail "start_watchers failed"; tr '\n' ' ' < "$ran" | sed 's/ restart//g; s/ $//'; }
+    is() { got=$(look); [ "$got" = "$1" ] || fail "started with $2: [$got], not [$1]"; }
+    fresh; is "" "nothing on, no settings.conf"
+    printf 'BRAND=auto\nSERVICE_KM=off\nDRIVE_LOG=off\nDRIVE_DATA=off\n' > "$SETTINGS_FILE"; is "" "everything off"
+    ev=0; is evpanel "an electric car"
+    while read -r w f; do
+        fresh; mkdir -p "$BASE/${f%/*}" 2>/dev/null || true; rm -f "$BASE/$f"; : > "$BASE/$f"; is "$w" "$f"
+    done <<'E'
+ota ./ota_block
+starkey ./starkey_mode
+starkey ./starkey_mode.ev
+starkey ./wheelkey_mode
+starkey ./mapkey_mode
+starkey ./navkey_mode.ev
+starkey ./mediakey_mode
+starkey ./modekey_mode
+rclimate ./rclimate.conf
+rclimate ./rclimate_log
+rclimate ./rclimate_seats
+rclimate ./rclimate_extend
+sli ./sli_mode
+sli ./faw_off
+sli ./lka_mode
+sli ./hud_mode
+sli run/sli.topbar_live
+autoheat ./autoheat.conf
+autoproj ./auto_projection
+evpanel evstats/pid
+evpanel box/line
+carinfo ./fuelpanel_slot
+carinfo run/carinfo.pid
+drivedata run/drivedata.pid
+E
+    for w in ota starkey rclimate sli autoheat autoproj evpanel; do fresh; : > "$IONIQAPP_RUNDIR/$w.pgid"; is $w "$w.pgid"; done
+    for l in "carinfo SERVICE_KM=500" "carinfo DRIVE_LOG=on" "drivedata DRIVE_DATA=on"; do
+        fresh; printf 'BRAND=auto\n%s' "${l#* }" > "$SETTINGS_FILE"; is "${l%% *}" "${l#* }"
+    done
+    fresh; ev=0; for w in $ALL; do : > "$IONIQAPP_RUNDIR/$w.pgid"; : > "$IONIQAPP_RUNDIR/$w.pid"; done
+    is "$ALL" "everything"
+    # every settings file the scripts know is known here too
+    for f in $(sed -n 's/^[A-Z_]*FLAG="$BASE\/\([a-z_]*\)".*/\1/p' backend/ioniq-ota.sh backend/ioniq-starkey.sh backend/ioniq-rclimate.sh backend/ioniq-autoproj.sh); do
+        case $f in star_toggle|swrc_swap) continue ;; esac     # how a key works, arms nothing by itself
+        grep -q "BASE[\"]*/$f" "$tmp/watch.sh" || fail "start_watchers does not know $f"
+    done
+)
+
 # 0. a log line has the clock and the uptime, and a step its duration
 for f in uptime_s log log_took; do grab systemd/ioniqapp-boot.sh $f; done > "$tmp/log.sh"
 (

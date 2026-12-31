@@ -582,6 +582,47 @@ unbind_all_home() {
     done
 }
 
+# The launcher waits for this unit, and each of these scripts takes some 10 processes only to find that its feature is
+# off. So one is run only when something says that it has work: a file with its settings, or something left of an
+# earlier start (its pid file, a panel box). The scripts themselves still decide whether it is on.
+restart_watcher() {	# <script> <files, one of them is enough>
+    _rw=$BASE/bin/$1; shift
+    [ -x "$_rw" ] || return 0
+    for _rf in "$@"; do
+        [ -e "$_rf" ] || continue
+        /bin/sh "$_rw" restart >/dev/null 2>&1 || true
+        return 0
+    done
+    return 0
+}
+start_watchers() {
+    _rd=${IONIQAPP_RUNDIR:-/run/ioniqapp}
+    _reader=/nonexistent; _drive=/nonexistent; _ev=/nonexistent
+    [ ! -r "$SETTINGS_FILE" ] || while IFS= read -r _sl || [ -n "$_sl" ]; do
+        case "$_sl" in
+            SERVICE_KM=|SERVICE_KM=0|SERVICE_KM=off|DRIVE_LOG=|DRIVE_LOG=off|DRIVE_DATA=|DRIVE_DATA=off) ;;
+            SERVICE_KM=*|DRIVE_LOG=*) _reader=$SETTINGS_FILE ;;
+            DRIVE_DATA=*) _drive=$SETTINGS_FILE ;;
+        esac
+    done < "$SETTINGS_FILE"
+    ! has_ev_features || _ev=$BASE
+    restart_watcher ioniq-ota.sh "$BASE/ota_block" "$_rd/ota.pgid"
+    # .ev = put aside on a car without electric features, see park_precond
+    restart_watcher ioniq-starkey.sh "$BASE"/starkey_mode* "$BASE"/wheelkey_mode* "$BASE"/mapkey_mode* \
+        "$BASE"/navkey_mode* "$BASE"/mediakey_mode* "$BASE"/modekey_mode* "$_rd/starkey.pgid"
+    restart_watcher ioniq-rclimate.sh "$BASE/rclimate.conf" "$BASE/rclimate_log" "$BASE/rclimate_seats" \
+        "$BASE/rclimate_extend" "$_rd/rclimate.pgid"
+    restart_watcher ioniq-sli.sh "$BASE/sli_mode" "$BASE/faw_off" "$BASE/lka_mode" "$BASE/hud_mode" \
+        "$_rd/sli.pgid" "$_rd/sli.topbar_live"
+    restart_watcher ioniq-autoheat.sh "$BASE/autoheat.conf" "$_rd/autoheat.pgid"
+    restart_watcher ioniq-autoproj.sh "$BASE/auto_projection" "$_rd/autoproj.pgid"
+    restart_watcher ioniq-evpanel.sh "$_ev" "$_rd/evpanel.pgid" "${IONIQ_EVSTATS_TMP:-/tmp/ioniq_evstats}" \
+        "${IONIQ_PANELBOX:-/tmp/ioniq_panel}"
+    # After ioniq-evpanel.sh, whose restart clears /tmp/ioniq_panel
+    restart_watcher ioniq-carinfo.sh "$BASE/fuelpanel_slot" "$_reader" "$_rd/carinfo.pid"
+    restart_watcher ioniq-drivedata.sh "$_drive" "$_rd/drivedata.pid"
+}
+
 do_start() {
     if [ -f "$BASE/disabled" ]; then
         log "disabled marker present - skipping"
@@ -858,16 +899,7 @@ do_start() {
 
     # Start persistent Tier 1 background watchers if armed
     [ -f "$BASE/mock" ] && export IONIQAPP_MOCK=1
-    [ -x "$BASE/bin/ioniq-ota.sh" ] && /bin/sh "$BASE/bin/ioniq-ota.sh" restart >/dev/null 2>&1 || true
-    [ -x "$BASE/bin/ioniq-starkey.sh" ] && /bin/sh "$BASE/bin/ioniq-starkey.sh" restart >/dev/null 2>&1 || true
-    [ -x "$BASE/bin/ioniq-rclimate.sh" ] && /bin/sh "$BASE/bin/ioniq-rclimate.sh" restart >/dev/null 2>&1 || true
-    [ -x "$BASE/bin/ioniq-sli.sh" ] && /bin/sh "$BASE/bin/ioniq-sli.sh" restart >/dev/null 2>&1 || true
-    [ -x "$BASE/bin/ioniq-autoheat.sh" ] && /bin/sh "$BASE/bin/ioniq-autoheat.sh" restart >/dev/null 2>&1 || true
-    [ -x "$BASE/bin/ioniq-autoproj.sh" ] && /bin/sh "$BASE/bin/ioniq-autoproj.sh" restart >/dev/null 2>&1 || true
-    [ -x "$BASE/bin/ioniq-evpanel.sh" ] && /bin/sh "$BASE/bin/ioniq-evpanel.sh" restart >/dev/null 2>&1 || true
-    # After ioniq-evpanel.sh, whose restart clears /tmp/ioniq_panel on every car
-    [ -x "$BASE/bin/ioniq-carinfo.sh" ] && /bin/sh "$BASE/bin/ioniq-carinfo.sh" restart >/dev/null 2>&1 || true
-    [ -x "$BASE/bin/ioniq-drivedata.sh" ] && /bin/sh "$BASE/bin/ioniq-drivedata.sh" restart >/dev/null 2>&1 || true
+    start_watchers
     start_keeper
     log_took "$_start_up" "start done, the launcher can go on"
     return 0
