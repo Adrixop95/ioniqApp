@@ -1035,5 +1035,17 @@ var strings = {
     "Updating Home screen graphic...": "Ana ekran grafiği güncelleniyor...",
     "Updating seat memory popup setting...": "Koltuk hafızası uyarı ayarı güncelleniyor...",
     "Uses the factory Home screen battery widget illustration.": "Standart ana ekran batarya bileşeni görselini kullanır.",
-    "%1 Control": "%1 Kontrol"
+    "%1 Control": "%1 Kontrol",
+    "Home": "Ana Sayfa",
+    "Reset": "Sıfırla",
+    "Terminal": "Terminal",
+    "PgUp": "Yukarı",
+    "PgDn": "Aşağı",
+    "Hide Keys": "Klavyeyi gizle",
+    "Keyboard": "Klavye",
+    "Connecting to terminal daemon (127.0.0.1:8788)...": "Terminal hizmetine bağlanılıyor (127.0.0.1:8788)...",
+    "Backspace": "Geri sil",
+    "Enter": "Enter",
+    "Stock — Hyundai E New": "Fabrika — Hyundai E New",
+    "Password": "Parola"
 };

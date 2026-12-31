@@ -1035,5 +1035,17 @@ var strings = {
     "Updating Home screen graphic...": "Startbildschirm-Grafik wird aktualisiert...",
     "Updating seat memory popup setting...": "Sitzspeicher-Hinweis-Einstellung wird aktualisiert...",
     "Uses the factory Home screen battery widget illustration.": "Verwendet die serienmäßige Grafik des Startbildschirm-Batteriewidgets.",
-    "%1 Control": "%1 Steuerung"
+    "%1 Control": "%1 Steuerung",
+    "Home": "Start",
+    "Reset": "Zurücksetzen",
+    "Terminal": "Terminal",
+    "PgUp": "Bild auf",
+    "PgDn": "Bild ab",
+    "Hide Keys": "Tastatur ausbl.",
+    "Keyboard": "Tastatur",
+    "Connecting to terminal daemon (127.0.0.1:8788)...": "Verbindung zum Terminal-Dienst (127.0.0.1:8788)...",
+    "Backspace": "Rücktaste",
+    "Enter": "Eingabe",
+    "Stock — Hyundai E New": "Standard — Hyundai E New",
+    "Password": "Passwort"
 };

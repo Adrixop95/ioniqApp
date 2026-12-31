@@ -53,11 +53,12 @@ def load_txt(path):
 # UI: the English texts are the keys
 qml = "".join(p.read_text("utf-8") for p in sorted((ROOT / "ui").glob("*.qml")))
 qml = re.sub(r"^\s*//.*$", "", qml, flags=re.M)  # examples in comments are not texts
-ui = {json.loads(s) for s in re.findall(r'\bt(?:r)?\(\s*("(?:[^"\\]|\\.)*")', qml)}
-ui |= {json.loads(s) for s in re.findall(r'\blabel: ("(?:[^"\\]|\\.)*"), +sub:', qml)}
+explicit_tr = {json.loads(s) for s in re.findall(r'\bt(?:r)?\(\s*("(?:[^"\\]|\\.)*")', qml)}
+boot_labels = {json.loads(s) for s in re.findall(r'\blabel: ("(?:[^"\\]|\\.)*"), +sub:', qml)}
+ui = explicit_tr | boot_labels
 ui_files = {p.stem[5:]: load_js(p) for p in sorted((ROOT / "ui").glob("lang_*.js"))}
-# Boot logo names are optional in catalogs (brand names stay as they are)
-optional = {json.loads(s) for s in re.findall(r'\blabel: ("(?:[^"\\]|\\.)*"), +sub:', qml)}
+# Boot logo brand names are optional unless explicitly passed to tr()/t()
+optional = boot_labels - explicit_tr
 for code, catalog in ui_files.items():
     reference = {k: k for k in ui if k not in optional or k in catalog}
     compare(f"ui/lang_{code}.js", reference, catalog, lambda t: sorted(re.findall(r"%[1-9]", t)))

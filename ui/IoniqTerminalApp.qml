@@ -1,5 +1,6 @@
 import QtQuick 2.3
 import HMIEVENTS 1.0
+import "I18n.js" as I18n
 import "Vehicle.js" as Vehicle
 import "Theme.js" as Theme
 
@@ -16,6 +17,11 @@ Rectangle {
     height: 720
 
     property bool isDay: (typeof AppHomeModel !== "undefined" && AppHomeModel.dayLightSuffix === "#GUI_DAY")
+
+    property string appLang: "en"
+    function t(text) {
+        return I18n.translate(appLang, text, Array.prototype.slice.call(arguments, 1));
+    }
 
     property bool smallScreen: Vehicle.isSmallScreen(Qt.application.arguments)
     function fs(px) { return Vehicle.fontSize(px, smallScreen); }
@@ -61,7 +67,7 @@ Rectangle {
     property bool daemonOnline: false
     property bool shellAlive: false
     property int lastSeq: 0
-    property string screenHtml: "<span style=\"color:" + th.termConnecting + ";\">Connecting to terminal daemon (127.0.0.1:8788)...</span>"
+    property string screenHtml: ""
     property int termCols: 120
     property int termRows: 20
     property int scrollOff: 0
@@ -323,6 +329,22 @@ Rectangle {
         onTriggered: pollScreen(false)
     }
 
+    function readLangOnce() {
+        var xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            var txt = "" + xhr.responseText;
+            var m = /(^|\n)LANG=([a-z]+)/.exec(txt);
+            if (m && I18n.isSupported(m[2])) {
+                appLang = m[2];
+                return;
+            }
+            var dm = /(^|\n)DETECTED_LANG=([a-z]+)/.exec(txt);
+            if (dm && I18n.isSupported(dm[2])) appLang = dm[2];
+        };
+        try { xhr.open("GET", "file:///rw_data/ioniqapp/settings.conf", true); xhr.send(null); } catch (e) {}
+    }
+
     function readBrandOnce() {
         var xhr = new XMLHttpRequest();
         xhr.onreadystatechange = function() {
@@ -333,7 +355,15 @@ Rectangle {
         try { xhr.open("GET", "file:///rw_data/ioniqapp/brand", true); xhr.send(null); } catch (e) {}
     }
 
+    onVisibleChanged: {
+        if (visible) {
+            readLangOnce();
+            readBrandOnce();
+        }
+    }
+
     Component.onCompleted: {
+        readLangOnce();
         readBrandOnce();
         resizePty();
         pollScreen(true);
@@ -375,10 +405,13 @@ Rectangle {
                 border.width: 1
                 Text {
                     anchors.centerIn: parent
-                    text: "<  Home"
+                    text: "<  " + t("Home")
                     color: homeMa.pressed ? cAccent : cText
                     font.family: "HKMC_FONT_R"
                     font.pixelSize: 32
+                    width: parent.width - 16; height: parent.height
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
                 }
                 MouseArea {
                     id: homeMa; anchors.fill: parent
@@ -393,10 +426,13 @@ Rectangle {
                 border.width: 1
                 Text {
                     anchors.centerIn: parent
-                    text: "Reset"
+                    text: t("Reset")
                     color: rstMa.pressed ? cAccent : cText
                     font.family: "HKMC_FONT_R"
                     font.pixelSize: 30
+                    width: parent.width - 16; height: parent.height
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
                 }
                 MouseArea {
                     id: rstMa; anchors.fill: parent
@@ -410,7 +446,7 @@ Rectangle {
             anchors.centerIn: parent
             spacing: 14
             Text {
-                text: "Terminal"
+                text: t("Terminal")
                 color: cText
                 font.family: "HKMC_FONT_B"
                 font.pixelSize: 42
@@ -435,10 +471,13 @@ Rectangle {
                 color: botMa.pressed ? cAccentPressed : cAccent
                 Text {
                     anchors.centerIn: parent
-                    text: "Bottom (-" + scrollOff + ")"
+                    text: t("Bottom") + " (-" + scrollOff + ")"
                     color: "#FFFFFF"
                     font.family: "HKMC_FONT_B"
                     font.pixelSize: 24
+                    width: parent.width - 16; height: parent.height
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
                 }
                 MouseArea {
                     id: botMa; anchors.fill: parent
@@ -457,10 +496,13 @@ Rectangle {
                 border.width: 1
                 Text {
                     anchors.centerIn: parent
-                    text: "PgUp"
+                    text: t("PgUp")
                     color: pgUpMa.pressed ? cAccent : cText
                     font.family: "HKMC_FONT_R"
                     font.pixelSize: 26
+                    width: parent.width - 12; height: parent.height
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
                 }
                 MouseArea {
                     id: pgUpMa; anchors.fill: parent
@@ -480,10 +522,13 @@ Rectangle {
                 border.width: 1
                 Text {
                     anchors.centerIn: parent
-                    text: "PgDn"
+                    text: t("PgDn")
                     color: pgDnMa.pressed ? cAccent : cText
                     font.family: "HKMC_FONT_R"
                     font.pixelSize: 26
+                    width: parent.width - 12; height: parent.height
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
                 }
                 MouseArea {
                     id: pgDnMa; anchors.fill: parent
@@ -502,10 +547,13 @@ Rectangle {
                 border.width: kbOpen ? 2 : 1
                 Text {
                     anchors.centerIn: parent
-                    text: kbOpen ? "Hide Keys" : "Keyboard"
+                    text: kbOpen ? t("Hide Keys") : t("Keyboard")
                     color: kbOpen ? cAccent : cText
                     font.family: "HKMC_FONT_R"
                     font.pixelSize: 28
+                    width: parent.width - 16; height: parent.height
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
                 }
                 MouseArea {
                     id: kbTogMa; anchors.fill: parent
@@ -547,7 +595,7 @@ Rectangle {
             anchors.topMargin: 8
             anchors.bottomMargin: 8
             textFormat: Text.RichText
-            text: screenHtml
+            text: screenHtml.length > 0 ? screenHtml : ("<span style=\"color:" + th.termConnecting + ";\">" + t("Connecting to terminal daemon (127.0.0.1:8788)...") + "</span>")
             color: cTermFg
             font.family: monoFont.status === FontLoader.Ready ? monoFont.name : "monospace"
             font.pixelSize: 18
@@ -632,7 +680,7 @@ Rectangle {
                 border.width: 1
                 Text {
                     anchors.centerIn: parent
-                    text: modelData.lbl
+                    text: modelData.lbl === "Enter" ? t("Enter") : modelData.lbl
                     color: modelData.accent ? "#FFFFFF" : cText
                     font.family: modelData.accent ? "HKMC_FONT_B" : "HKMC_FONT_R"
                     font.pixelSize: fs(22)
@@ -769,7 +817,7 @@ Rectangle {
                     border.width: 1
                     Text {
                         anchors.centerIn: parent
-                        text: "Space"
+                        text: t("Space")
                         color: cTextSub
                         font.family: "HKMC_FONT_R"; font.pixelSize: fs(22); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 19
                     }
@@ -786,7 +834,7 @@ Rectangle {
                     border.width: 1
                     Text {
                         anchors.centerIn: parent
-                        text: "Backspace"
+                        text: t("Backspace")
                         color: cText
                         font.family: "HKMC_FONT_R"; font.pixelSize: fs(22); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 19
                     }
@@ -801,7 +849,7 @@ Rectangle {
                     color: entMa.pressed ? cAccentPressed : cAccent
                     Text {
                         anchors.centerIn: parent
-                        text: "Enter"
+                        text: t("Enter")
                         color: "#FFFFFF"
                         font.family: "HKMC_FONT_B"; font.pixelSize: fs(24); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 21
                     }

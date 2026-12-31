@@ -2950,11 +2950,14 @@ Rectangle {
                 border.width: 1
                 Text {
                     anchors.centerIn: parent
-                    text: "<  Home"
+                    text: "<  " + tr("Home")
                     color: backMa.pressed ? cAccent : cText
                     font.family: "HKMC_FONT_R"
                     font.bold: false
                     font.pixelSize: 28
+                    width: parent.width - 16; height: parent.height
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
                 }
                 MouseArea {
                     id: backMa; anchors.fill: parent
@@ -3220,7 +3223,7 @@ Rectangle {
                         Text {
                             width: parent.width; elide: Text.ElideRight
                             fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
-                            text: "CarPlay Wireless"
+                            text: tr("CarPlay Wireless")
                             color: cTextStrong
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: 32
@@ -11308,7 +11311,7 @@ Rectangle {
                                 color: pwdMa.pressed ? cBtnPressed : cBtnBg
                                 border.color: pwdMa.pressed ? cAccent : cBtnBorder
                                 border.width: 1
-                                Text { anchors.centerIn: parent; text: "Password"; color: cText; font.family: "HKMC_FONT_R"; font.pixelSize: fs(22); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 19 }
+                                Text { anchors.centerIn: parent; text: tr("Password"); color: cText; font.family: "HKMC_FONT_R"; font.pixelSize: fs(22); width: parent.width - 16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 19 }
                                 MouseArea {
                                     id: pwdMa; anchors.fill: parent
                                     onClicked: { playBeep(); openPasswordKeyboard(model.ssid); }

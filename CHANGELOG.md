@@ -4,6 +4,11 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+## v2.9.0-beta15 (2026-12-31)
+
+- Complete localization of Terminal, TouchKeyboard, and remaining Control labels (`#195`, reported with Danish strings by `@The-Exterminator`): localizes `TouchKeyboard.qml` (`Wi-Fi Password`, `Connect`, placeholders), `IoniqTerminalApp.qml` (`Home`, `Reset`, `Terminal`, `Bottom`, `PgUp`, `PgDn`, `Hide Keys`, `Keyboard`, `Space`, `Backspace`, `Enter`, and daemon status text), and the remaining unwrapped labels in `IoniqControlApp.qml` (`< Home`, `CarPlay Wireless`, `Password`, `Stock - Hyundai E New`) across all 10 languages.
+- Home polling resilience and idle terminal CPU (`#193`, `#194`, contributed by `@Adrixop95`): keeps at most one `/api/starkey/poll` request in flight from `AppHomeScreen` (`QMLPATCH_VER=13`, aborting after 4.5 s if unanswered) and blocks `select()` without a 100 ms periodic timeout in `ioniqtermd` so the idle terminal daemon generates zero wakeups.
+
 ## v2.9.0-beta14 (2026-12-31)
 
 - Faster `ioniqapp.service` startup (`#188`, `#189`, contributed by `@Adrixop95`): skips spawning the nine watcher scripts while `AppLauncher` waits whenever their options are off and no runtime state exists (~92 fewer processes at boot), and bind-mounts `mainOSD.qml` over `AppOSDManager` only when `mute_ims_osd` (`#175`) is enabled so cars with the option off skip both the mount and its 5 s background poll.

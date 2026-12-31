@@ -155,7 +155,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 0
                 Text {
-                    text: kbRoot.title
+                    text: t(kbRoot.title)
                     color: cText
                     font.family: "HKMC_FONT_B"
                     font.pixelSize: 28
@@ -194,7 +194,7 @@ Rectangle {
                     anchors.leftMargin: 18
                     anchors.rightMargin: 10
                     textFormat: Text.PlainText
-                    text: kbRoot.text.length > 0 ? kbRoot.maskedText() : (kbRoot.placeholderText.length > 0 ? kbRoot.placeholderText : (kbRoot.passwordMode ? t("Enter password...") : t("Enter network name (SSID)...")))
+                    text: kbRoot.text.length > 0 ? kbRoot.maskedText() : (kbRoot.placeholderText.length > 0 ? t(kbRoot.placeholderText) : (kbRoot.passwordMode ? t("Enter password...") : t("Enter network name (SSID)...")))
                     color: kbRoot.text.length > 0 ? cText : cTextSub
                     font.family: "HKMC_FONT_R"
                     font.pixelSize: 30
@@ -484,7 +484,7 @@ Rectangle {
                 border.width: 1
                 Text {
                     anchors.centerIn: parent
-                    text: kbRoot.confirmLabel
+                    text: t(kbRoot.confirmLabel)
                     color: parent.canOk ? "#FFFFFF" : cTextSub
                     font.family: "HKMC_FONT_B"
                     font.pixelSize: fs(27)

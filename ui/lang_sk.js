@@ -1035,5 +1035,17 @@ var strings = {
     "Updating Home screen graphic...": "Aktualizuje sa grafika domovskej obrazovky...",
     "Updating seat memory popup setting...": "Aktualizuje sa nastavenie upozornenia sedadla...",
     "Uses the factory Home screen battery widget illustration.": "Používa pôvodnú ilustráciu batériového widgetu na domovskej obrazovke.",
-    "%1 Control": "Ovládanie %1"
+    "%1 Control": "Ovládanie %1",
+    "Home": "Domov",
+    "Reset": "Obnoviť",
+    "Terminal": "Terminál",
+    "PgUp": "Str. hore",
+    "PgDn": "Str. dole",
+    "Hide Keys": "Skryť klávesnicu",
+    "Keyboard": "Klávesnica",
+    "Connecting to terminal daemon (127.0.0.1:8788)...": "Pripájanie k službe terminálu (127.0.0.1:8788)...",
+    "Backspace": "Späť",
+    "Enter": "Enter",
+    "Stock — Hyundai E New": "Pôvodné — Hyundai E New",
+    "Password": "Heslo"
 };

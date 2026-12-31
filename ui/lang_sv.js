@@ -1035,5 +1035,17 @@ var strings = {
     "Updating Home screen graphic...": "Uppdaterar hemskärmsgrafik...",
     "Updating seat memory popup setting...": "Uppdaterar inställning för sätesminne-popup...",
     "Uses the factory Home screen battery widget illustration.": "Använder standardillustrationen i hemskärmens batteriwidget.",
-    "%1 Control": "%1 Kontroll"
+    "%1 Control": "%1 Kontroll",
+    "Home": "Hem",
+    "Reset": "Återställ",
+    "Terminal": "Terminal",
+    "PgUp": "Sida upp",
+    "PgDn": "Sida ned",
+    "Hide Keys": "Dölj tangentbord",
+    "Keyboard": "Tangentbord",
+    "Connecting to terminal daemon (127.0.0.1:8788)...": "Ansluter till terminaltjänsten (127.0.0.1:8788)...",
+    "Backspace": "Backsteg",
+    "Enter": "Retur",
+    "Stock — Hyundai E New": "Standard — Hyundai E New",
+    "Password": "Lösenord"
 };
