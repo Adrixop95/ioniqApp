@@ -355,3 +355,6 @@ mute_ims_next=El aviso de memoria del asiento se silenciará tras el próximo in
 mute_ims_off=Aviso de memoria de asiento restaurado de serie.
 ev6_home_on=Gráfico Kia EV6 de pantalla de inicio activado.
 ev6_home_off=Gráfico de pantalla de inicio de serie restaurado.
+tunekey_off=Interruptor TUNE restaurado a la sintonización de radio de fábrica.
+tunekey_up_next=Interruptor TUNE: Arriba = Siguiente pista, Abajo = Anterior, Pulsar = Reproducir/Pausa (activo).
+tunekey_up_prev=Interruptor TUNE: Arriba = Pista anterior, Abajo = Siguiente, Pulsar = Reproducir/Pausa (activo).

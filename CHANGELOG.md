@@ -4,6 +4,11 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+## v2.9.0-beta16 (2026-12-31)
+
+- Console Tune switch in CarPlay and Android Auto (`#128`, requested by `@acn128` with live faceplate key capture from `@blfarkas`): adds an opt-in **Console Tune Switch** selector (`Off` / `Up = Next` / `Up = Previous`, with `Press = Play/Pause`) under **Controls** across all 10 languages, plus `ioniq-starkey tunekey` / `ioniqapp-ctl.sh tunekey` CLI and `/api/tunekey_mode` daemon support (`tunekey_mode` mirrored to `/rw_data/om/iap2/tunekey_mode` for `libcpaac.so`).
+- Danish UI refinements (`#196`, contributed by `@The-Exterminator`): applies native Danish wording refinements across `ui/lang_da.js`.
+
 ## v2.9.0-beta15 (2026-12-31)
 
 - Complete localization of Terminal, TouchKeyboard, and remaining Control labels (`#195`, reported with Danish strings by `@The-Exterminator`): localizes `TouchKeyboard.qml` (`Wi-Fi Password`, `Connect`, placeholders), `IoniqTerminalApp.qml` (`Home`, `Reset`, `Terminal`, `Bottom`, `PgUp`, `PgDn`, `Hide Keys`, `Keyboard`, `Space`, `Backspace`, `Enter`, and daemon status text), and the remaining unwrapped labels in `IoniqControlApp.qml` (`< Home`, `CarPlay Wireless`, `Password`, `Stock - Hyundai E New`) across all 10 languages.

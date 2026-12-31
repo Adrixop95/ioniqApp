@@ -1047,5 +1047,18 @@ var strings = {
     "Backspace": "Geri sil",
     "Enter": "Enter",
     "Stock — Hyundai E New": "Fabrika — Hyundai E New",
-    "Password": "Parola"
+    "Password": "Parola",
+    "Console Tune Switch": "Konsol TUNE Anahtarı",
+    "Up = Next Track, Down = Previous, Press = Play/Pause": "Yukarı = Sonraki parça, Aşağı = Önceki, Basma = Oynat/Duraklat",
+    "Up = Previous Track, Down = Next, Press = Play/Pause": "Yukarı = Önceki parça, Aşağı = Sonraki, Basma = Oynat/Duraklat",
+    "Saved (requires addioCable active)": "Kaydedildi (etkin addioCable gerekir)",
+    "Off (stock radio tuning only)": "Kapalı (yalnızca fabrika radyo ayarı)",
+    "Up = Next": "Yukarı = Sonraki",
+    "Up = Previous": "Yukarı = Önceki",
+    "Configuring Tune switch...": "TUNE anahtarı ayarlanıyor...",
+    "Uses the center-console TUNE switch to skip tracks and toggle Play/Pause while CarPlay or Android Auto owns media playback, without affecting FM/DAB radio when radio is playing.": "CarPlay veya Android Auto medya oynatırken orta konsoldaki TUNE anahtarını parça değiştirmek ve Oynat/Duraklat için kullanır; radyo çalarken FM/DAB radyoyu etkilemez.",
+    "Keeps the factory TUNE switch behavior (radio tuning only).": "TUNE anahtarının fabrika davranışını korur (yalnızca radyo ayarı).",
+    "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Sonraki parça için yukarı, önceki parça için aşağı itin; Oynat/Duraklat için anahtara basın.",
+    "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Önceki parça için yukarı, sonraki parça için aşağı itin; Oynat/Duraklat için anahtara basın.",
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "addioCable etkinken kablolu ve kablosuz CarPlay ile Android Auto için yeniden başlatmadan 1 saniye içinde canlı uygulanır."
 };

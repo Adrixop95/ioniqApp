@@ -1047,5 +1047,18 @@ var strings = {
     "Backspace": "Backsteg",
     "Enter": "Retur",
     "Stock — Hyundai E New": "Standard — Hyundai E New",
-    "Password": "Lösenord"
+    "Password": "Lösenord",
+    "Console Tune Switch": "TUNE-reglage i mittkonsolen",
+    "Up = Next Track, Down = Previous, Press = Play/Pause": "Upp = Nästa spår, Ner = Föregående, Tryck = Spela/Pausa",
+    "Up = Previous Track, Down = Next, Press = Play/Pause": "Upp = Föregående spår, Ner = Nästa, Tryck = Spela/Pausa",
+    "Saved (requires addioCable active)": "Sparat (kräver aktiv addioCable)",
+    "Off (stock radio tuning only)": "Av (endast standard radioinställning)",
+    "Up = Next": "Upp = Nästa",
+    "Up = Previous": "Upp = Föregående",
+    "Configuring Tune switch...": "Konfigurerar TUNE-reglage...",
+    "Uses the center-console TUNE switch to skip tracks and toggle Play/Pause while CarPlay or Android Auto owns media playback, without affecting FM/DAB radio when radio is playing.": "Använder mittkonsolens TUNE-reglage för att byta spår och växla Spela/Pausa när CarPlay eller Android Auto styr medieuppspelningen, utan att påverka FM/DAB-radio när radion spelar.",
+    "Keeps the factory TUNE switch behavior (radio tuning only).": "Behåller fabrikens funktion för TUNE-reglaget (endast radioinställning).",
+    "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Tryck uppåt för nästa spår, nedåt för föregående spår och tryck in reglaget för Spela/Pausa.",
+    "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Tryck uppåt för föregående spår, nedåt för nästa spår och tryck in reglaget för Spela/Pausa.",
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Börjar gälla direkt inom 1 sekund (utan omstart) när addioCable är aktiv, för både trådbunden och trådlös CarPlay och Android Auto."
 };

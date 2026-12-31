@@ -355,3 +355,6 @@ mute_ims_next=Komunikat pamięci fotela będzie wyciszony po następnym uruchomi
 mute_ims_off=Przywrócono fabryczny komunikat pamięci fotela.
 ev6_home_on=Włączono grafikę Kia EV6 na ekranie głównym.
 ev6_home_off=Przywrócono fabryczną grafikę ekranu głównego.
+tunekey_off=Przełącznik TUNE przywrócony do fabrycznego strojenia radia.
+tunekey_up_next=Przełącznik TUNE: Góra = Następny utwór, Dół = Poprzedni, Naciśnięcie = Odtwórz/Pauza (aktywne).
+tunekey_up_prev=Przełącznik TUNE: Góra = Poprzedni utwór, Dół = Następny, Naciśnięcie = Odtwórz/Pauza (aktywne).

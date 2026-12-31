@@ -355,3 +355,6 @@ mute_ims_next=Meddelandet om sätesminnet tystas efter nästa start av skärmen.
 mute_ims_off=Popup för sätesminne återställd till standard.
 ev6_home_on=Kia EV6-grafik på hemskärmen aktiverad.
 ev6_home_off=Standardgrafik på hemskärmen återställd.
+tunekey_off=TUNE-reglaget återställt till standard radioinställning.
+tunekey_up_next=TUNE-reglage: Upp = Nästa spår, Ner = Föregående, Tryck = Spela/Pausa (aktivt).
+tunekey_up_prev=TUNE-reglage: Upp = Föregående spår, Ner = Nästa, Tryck = Spela/Pausa (aktivt).

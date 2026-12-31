@@ -40,7 +40,7 @@ cp backend/ioniq-sli.sh backend/ioniq-ota.sh "$tmp/base/bin/"
 
 # storage: normal, then not writable, then normal again
 
-set_all='starkey_mode=control swrc_swap=on dual_nav=on tbt_source=onboard aa_dpi=200 autoproj_enable= confirm_enable= precond_auto=on ota_enable= lka_set=warn'
+set_all='starkey_mode=control swrc_swap=on tunekey_mode=up_next dual_nav=on tbt_source=onboard aa_dpi=200 autoproj_enable= confirm_enable= precond_auto=on ota_enable= lka_set=warn'
 for a in $set_all; do
     case "$(ctl "${a%%=*}" "${a#*=}")" in *'"ok":true'*) ;; *) fail "$a on a normal storage" ;; esac
 done
@@ -67,6 +67,7 @@ mediakey_mode mediakey_mode off
 modekey_mode modekey_mode off
 star_toggle starkey_toggle off
 swrc_swap swrc_swap off
+tunekey_mode tunekey_mode off
 dual_nav dual_nav off
 tbt_onboard tbt_source phone
 aa_dpi aa_dpi 0

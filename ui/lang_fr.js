@@ -1047,5 +1047,18 @@ var strings = {
     "Backspace": "Retour arr.",
     "Enter": "Entrée",
     "Stock — Hyundai E New": "Origine — Hyundai E New",
-    "Password": "Mot de passe"
+    "Password": "Mot de passe",
+    "Console Tune Switch": "Bouton TUNE de la console",
+    "Up = Next Track, Down = Previous, Press = Play/Pause": "Haut = Piste suivante, Bas = Précédente, Appui = Lecture/Pause",
+    "Up = Previous Track, Down = Next, Press = Play/Pause": "Haut = Piste précédente, Bas = Suivante, Appui = Lecture/Pause",
+    "Saved (requires addioCable active)": "Enregistré (nécessite addioCable actif)",
+    "Off (stock radio tuning only)": "Désactivé (réglage radio d'origine uniquement)",
+    "Up = Next": "Haut = Suivante",
+    "Up = Previous": "Haut = Précédente",
+    "Configuring Tune switch...": "Configuration du bouton TUNE...",
+    "Uses the center-console TUNE switch to skip tracks and toggle Play/Pause while CarPlay or Android Auto owns media playback, without affecting FM/DAB radio when radio is playing.": "Utilise le bouton TUNE de la console centrale pour changer de piste et basculer Lecture/Pause lorsque CarPlay ou Android Auto gère la lecture média, sans affecter la radio FM/DAB quand la radio fonctionne.",
+    "Keeps the factory TUNE switch behavior (radio tuning only).": "Conserve le comportement d'origine du bouton TUNE (réglage radio uniquement).",
+    "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Poussez vers le haut pour la piste suivante, vers le bas pour la précédente et appuyez pour Lecture/Pause.",
+    "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Poussez vers le haut pour la piste précédente, vers le bas pour la suivante et appuyez pour Lecture/Pause.",
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "S'applique en direct en moins d'une seconde (sans redémarrage) lorsque addioCable est actif, en CarPlay et Android Auto filaires ou sans fil."
 };

@@ -1047,5 +1047,18 @@ var strings = {
     "Backspace": "Cancella",
     "Enter": "Invio",
     "Stock — Hyundai E New": "Originale — Hyundai E New",
-    "Password": "Password"
+    "Password": "Password",
+    "Console Tune Switch": "Selettore TUNE della console",
+    "Up = Next Track, Down = Previous, Press = Play/Pause": "Su = Brano successivo, Giù = Precedente, Premi = Play/Pausa",
+    "Up = Previous Track, Down = Next, Press = Play/Pause": "Su = Brano precedente, Giù = Successivo, Premi = Play/Pausa",
+    "Saved (requires addioCable active)": "Salvato (richiede addioCable attivo)",
+    "Off (stock radio tuning only)": "Disattivato (solo sintonia radio di serie)",
+    "Up = Next": "Su = Successivo",
+    "Up = Previous": "Su = Precedente",
+    "Configuring Tune switch...": "Configurazione selettore TUNE...",
+    "Uses the center-console TUNE switch to skip tracks and toggle Play/Pause while CarPlay or Android Auto owns media playback, without affecting FM/DAB radio when radio is playing.": "Usa il selettore TUNE sulla console centrale per cambiare brano e attivare Play/Pausa mentre CarPlay o Android Auto controlla la riproduzione, senza influire sulla radio FM/DAB quando la radio è in ascolto.",
+    "Keeps the factory TUNE switch behavior (radio tuning only).": "Mantiene il comportamento originale del selettore TUNE (solo sintonia radio).",
+    "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Spingi su per il brano successivo, giù per il precedente e premi il selettore per Play/Pausa.",
+    "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Spingi su per il brano precedente, giù per il successivo e premi il selettore per Play/Pausa.",
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Si applica dal vivo entro 1 secondo (senza riavvio) quando addioCable è attivo, sia in CarPlay e Android Auto cablati che wireless."
 };

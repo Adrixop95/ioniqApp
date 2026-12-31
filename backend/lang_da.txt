@@ -355,3 +355,6 @@ mute_ims_next=Beskeden om sædehukommelse skjules efter næste start af skærmen
 mute_ims_off=Sædehukommelses-popup gendannet til standard.
 ev6_home_on=Kia EV6 startskærmsgrafik aktiveret.
 ev6_home_off=Standard startskærmsgrafik gendannet.
+tunekey_off=TUNE-kontakt i midterkonsollen gendannet til standard radioindstilling.
+tunekey_up_next=TUNE-kontakt: Op = Næste nummer, Ned = Forrige, Tryk = Afspil/Pause (aktiv nu).
+tunekey_up_prev=TUNE-kontakt: Op = Forrige nummer, Ned = Næste, Tryk = Afspil/Pause (aktiv nu).

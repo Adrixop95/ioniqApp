@@ -293,6 +293,26 @@ sk swrc_swap off
 [ ! -e "$BASE/swrc_swap" ] || fail "swrc_swap file not removed"
 if sk swrc_swap bogus 2>/dev/null; then fail "bad swrc_swap accepted"; fi
 
+# ---- #128: Console TUNE switch mode ----
+ADDIO_TUNE="$TMP/addio_tunekey_mode"
+export IONIQAPP_ADDIO_TUNEKEY_MODE="$ADDIO_TUNE"
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" tunekey state)" = "off" ] || fail "tunekey initial state"
+sk tunekey up_next
+[ "$(cat "$BASE/tunekey_mode")" = "up_next" ] || fail "tunekey up_next file"
+[ "$(cat "$ADDIO_TUNE")" = "up_next" ] || fail "tunekey up_next mirror file"
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" tunekey state)" = "up_next" ] || fail "tunekey up_next state"
+sk tunekey up_prev
+[ "$(cat "$BASE/tunekey_mode")" = "up_prev" ] || fail "tunekey up_prev file"
+[ "$(cat "$ADDIO_TUNE")" = "up_prev" ] || fail "tunekey up_prev mirror file"
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" tunekey state)" = "up_prev" ] || fail "tunekey up_prev state"
+sk tunekey off
+[ ! -e "$BASE/tunekey_mode" ] && [ ! -e "$ADDIO_TUNE" ] || fail "tunekey files not removed on off"
+printf 'up_prev\n' > "$ADDIO_TUNE"
+[ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" tunekey state)" = "up_prev" ] || fail "tunekey USB mirror fallback"
+sk tunekey off
+if sk tunekey bogus 2>/dev/null; then fail "bad tunekey accepted"; fi
+unset IONIQAPP_ADDIO_TUNEKEY_MODE
+
 # ---- #121: carplay_next (Switch Phone) across all 6 buttons + fallback + offline ----
 sk carplay_next
 [ "$(/bin/sh "$BASE/bin/ioniq-starkey.sh" state)" = "carplay_next" ] || fail "panel carplay_next state"

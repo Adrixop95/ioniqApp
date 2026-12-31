@@ -1213,6 +1213,18 @@ build_tier12_status_json() {
     sk_tg=false; [ -f "$BASE/star_toggle" ] && sk_tg=true
     sk_w=false; pidfile_running "$RUN_IQ/starkey.pgid" "ioniq-starkey" && sk_w=true
     sk_swap=false; if [ -f "$BASE/swrc_swap" ] || [ -f "$ADDIO_SWRC_SWAP" ]; then sk_swap=true; fi
+    sk_tune="off"
+    _tk_raw=""
+    if [ -f "$BASE/tunekey_mode" ]; then
+        _tk_raw=$(tr -d ' \t\r\n' < "$BASE/tunekey_mode" 2>/dev/null)
+    elif [ -f "$ADDIO_TUNEKEY_MODE" ]; then
+        _tk_raw=$(tr -d ' \t\r\n' < "$ADDIO_TUNEKEY_MODE" 2>/dev/null)
+    fi
+    case "$_tk_raw" in
+        up_next|1|on) sk_tune="up_next" ;;
+        up_prev|2)    sk_tune="up_prev" ;;
+        *)            sk_tune="off" ;;
+    esac
     dual_nav=false; if [ -f "$BASE/dual_nav" ] || [ -f "$ADDIO_DUAL_NAV" ]; then dual_nav=true; fi
     tbt_onboard=false; if [ -f "$BASE/tbt_onboard" ] || [ -f "$ADDIO_TBT_ONBOARD" ]; then tbt_onboard=true; fi
     mute_pause=false; [ -f "$(mute_pause_file)" ] && mute_pause=true
@@ -1470,13 +1482,13 @@ build_tier12_status_json() {
     jesc_var bl_usb
     jesc_var bl_target
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"multitouch":%s,"mute_ims_osd":%s,"ev6_home":%s,"aa_dhu":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s","target":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"tunekey_mode":"%s","dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"multitouch":%s,"mute_ims_osd":%s,"ev6_home":%s,"aa_dhu":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s","target":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_max_min" "$pc_el" "$pc_max_s" \
         "$fb_en" "$fb_act" \
         "$ap_en" "$ap_w" \
         "$ota_en" "$ota_w" "$ota_cl" "$ota_last" \
-        "$hudshim_active" "$sk_swap" "$dual_nav" "$tbt_onboard" "$mute_pause" "$multitouch" "$mute_ims_osd" "$ev6_home" "$aa_dhu" "$aa_dpi" \
+        "$hudshim_active" "$sk_swap" "$sk_tune" "$dual_nav" "$tbt_onboard" "$mute_pause" "$multitouch" "$mute_ims_osd" "$ev6_home" "$aa_dhu" "$aa_dpi" \
         "$sk_mode" "$sk_wheel" "$sk_map" "$sk_nav" "$sk_media" "$sk_modekey" "$sk_w" "$sk_tg" \
         "$sli_mode" "$sli_w" "$sli_last" \
         "$faw_en" "$faw_last" \
@@ -3237,8 +3249,39 @@ cmd_swrc_swap() {
     esac
 }
 
+cmd_tunekey_mode() {
+    _h=$(helper_path ioniq-starkey.sh)
+    case "${IQ_EXTRA:-}" in
+        up_next|up_prev)
+            keep "$BASE/tunekey_mode" "$IQ_EXTRA" || { save_failed; return; }
+            chmod 644 "$BASE/tunekey_mode" 2>/dev/null || true
+            chsmack -a '_' "$BASE/tunekey_mode" 2>/dev/null || true
+            _ad=$(dirname "$ADDIO_TUNEKEY_MODE")
+            if [ -d "$_ad" ]; then
+                if keep "$ADDIO_TUNEKEY_MODE" "$IQ_EXTRA"; then
+                    chmod 644 "$ADDIO_TUNEKEY_MODE" 2>/dev/null || true
+                    chsmack -a '*' "$ADDIO_TUNEKEY_MODE" 2>/dev/null || true
+                fi
+            fi
+            /bin/sh "$_h" tunekey "$IQ_EXTRA" >/dev/null 2>&1 || true
+            if [ "$IQ_EXTRA" = "up_next" ]; then
+                printf '{"ok":true,"tunekey_mode":"up_next","message":"%s"}\n' "$(msg tunekey_up_next)"
+            else
+                printf '{"ok":true,"tunekey_mode":"up_prev","message":"%s"}\n' "$(msg tunekey_up_prev)"
+            fi
+            ;;
+        off)
+            gone "$BASE/tunekey_mode" && gone "$ADDIO_TUNEKEY_MODE" || { save_failed; return; }
+            /bin/sh "$_h" tunekey off >/dev/null 2>&1 || true
+            printf '{"ok":true,"tunekey_mode":"off","message":"%s"}\n' "$(msg tunekey_off)"
+            ;;
+        *)   printf '{"ok":false,"error":"invalid_mode"}\n' ;;
+    esac
+}
+
 ADDIO_DUAL_NAV=${IONIQAPP_ADDIO_DUAL_NAV:-/rw_data/om/iap2/dual_nav}
 ADDIO_SWRC_SWAP=${IONIQAPP_ADDIO_SWRC_SWAP:-/rw_data/om/iap2/swrc_swap}
+ADDIO_TUNEKEY_MODE=${IONIQAPP_ADDIO_TUNEKEY_MODE:-/rw_data/om/iap2/tunekey_mode}
 ADDIO_TBT_ONBOARD=${IONIQAPP_ADDIO_TBT_ONBOARD:-/rw_data/om/iap2/tbt_onboard}
 sync_nav_flags() {
     _ir=${IONIQAPP_IAP2_RUN:-/run/iap2bt}
@@ -5048,6 +5091,7 @@ run_mock() {
         mediakey_mode)     cmd_mediakey_mode ;;
         modekey_mode)      cmd_modekey_mode ;;
         swrc_swap)         cmd_swrc_swap ;;
+        tunekey_mode)      cmd_tunekey_mode ;;
         dual_nav)          cmd_dual_nav ;;
         tbt_source)        cmd_tbt_source ;;
         aa_dpi)            cmd_aa_dpi ;;
@@ -6671,7 +6715,7 @@ cmd_system_reboot() {
 case "$ACTION" in
     set_lang|set_brand|set_vehicle|wifi_forget|carplay_autostart_on|carplay_switch|carplay_mode|carplay_ev|carplay_ultra|carplay_ultra_style|carplay_radio|carplay_dock|carplay_corners|carplay_theme|carplay_hotspot|carplay_scale|\
     confirm_enable|fastboot_enable|autoproj_enable|precond_auto|precond_min_soc|precond_max_min|mute_ims_osd|ev6_home|starkey_*|wheelkey_mode|mapkey_mode|navkey_mode|mediakey_mode|\
-    modekey_mode|swrc_swap|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|lka_set|ota_enable|avatar_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero|drivedata_*)
+    modekey_mode|swrc_swap|tunekey_mode|dual_nav|tbt_source|aa_dpi|sli_mode|faw_set|lka_set|ota_enable|avatar_set|autoheat_set|rclimate_*|statusbar_disable|evpanel_disable|evpanel_slot|evpanel_hero|drivedata_*)
         can_save || { log "$ACTION: cannot write to $BASE"; save_failed; exit 0; } ;;
 esac
 
@@ -6740,6 +6784,7 @@ case "$ACTION" in
     mediakey_mode)         cmd_mediakey_mode ;;
     modekey_mode)          cmd_modekey_mode ;;
     swrc_swap)             cmd_swrc_swap ;;
+    tunekey_mode)          cmd_tunekey_mode ;;
     dual_nav)              cmd_dual_nav ;;
     tbt_source)            cmd_tbt_source ;;
     aa_dpi)                cmd_aa_dpi ;;

@@ -1047,5 +1047,18 @@ var strings = {
     "Backspace": "Cofnij",
     "Enter": "Enter",
     "Stock — Hyundai E New": "Fabryczne — Hyundai E New",
-    "Password": "Hasło"
+    "Password": "Hasło",
+    "Console Tune Switch": "Przełącznik TUNE na konsoli",
+    "Up = Next Track, Down = Previous, Press = Play/Pause": "Góra = Następny utwór, Dół = Poprzedni, Naciśnięcie = Odtwórz/Pauza",
+    "Up = Previous Track, Down = Next, Press = Play/Pause": "Góra = Poprzedni utwór, Dół = Następny, Naciśnięcie = Odtwórz/Pauza",
+    "Saved (requires addioCable active)": "Zapisano (wymaga aktywnego addioCable)",
+    "Off (stock radio tuning only)": "Wyłączone (tylko fabryczne strojenie radia)",
+    "Up = Next": "Góra = Następny",
+    "Up = Previous": "Góra = Poprzedni",
+    "Configuring Tune switch...": "Konfigurowanie przełącznika TUNE...",
+    "Uses the center-console TUNE switch to skip tracks and toggle Play/Pause while CarPlay or Android Auto owns media playback, without affecting FM/DAB radio when radio is playing.": "Używa przełącznika TUNE na konsoli środkowej do przełączania utworów i Odtwórz/Pauza, gdy CarPlay lub Android Auto odtwarza multimedia, bez wpływu na radio FM/DAB podczas słuchania radia.",
+    "Keeps the factory TUNE switch behavior (radio tuning only).": "Zachowuje fabryczne działanie przełącznika TUNE (tylko strojenie radia).",
+    "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Naciśnij w górę dla następnego utworu, w dół dla poprzedniego, a wciśnięcie przełącza Odtwórz/Pauza.",
+    "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Naciśnij w górę dla poprzedniego utworu, w dół dla następnego, a wciśnięcie przełącza Odtwórz/Pauza.",
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Działa na żywo w ciągu 1 sekundy (bez restartu), gdy addioCable jest aktywne, w przewodowym i bezprzewodowym CarPlay oraz Android Auto."
 };

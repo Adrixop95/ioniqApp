@@ -31,6 +31,7 @@
 #   ioniq-starkey.sh {control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off|state|wheel_state|map_state|nav_state|media_state|mode_state|watcher_state|watch|restart|simulate [panel|wheel|map|nav|media|mode]}
 #   ioniq-starkey.sh {wheel|map|nav|media|mode} <mode>
 #   ioniq-starkey.sh {toggle|swrc_swap} {on|off|state}
+#   ioniq-starkey.sh tunekey {off|up_next|up_prev|state}
 set -u
 
 PATH=/usr/sbin:/sbin:/usr/bin:/bin:$PATH
@@ -60,6 +61,8 @@ EFLAG="$BASE/mediakey_mode"
 KFLAG="$BASE/modekey_mode"
 TFLAG="$BASE/star_toggle"
 SWAPFLAG="$BASE/swrc_swap"
+TUNEFLAG="$BASE/tunekey_mode"
+ADDIO_TUNEFLAG=${IONIQAPP_ADDIO_TUNEKEY_MODE:-/rw_data/om/iap2/tunekey_mode}
 IAP2_RUN="${IONIQAPP_IAP2_RUN:-/run/iap2bt}"
 IAP2_SWITCH_URL="${IONIQ_IAP2_URL:-http://127.0.0.1:7099}"
 LAST_SWITCH_MAC_FILE="${IONIQ_LAST_SWITCH_MAC:-/tmp/ioniqapp_last_switch_mac}"
@@ -785,6 +788,48 @@ case "${1:-state}" in
             *) echo "invalid" >&2; exit 2 ;;
         esac
         ;;
+    tunekey)
+        case "${2:-state}" in
+            up_next|up_prev)
+                mkdir -p "$BASE" 2>/dev/null || true
+                printf '%s\n' "$2" > "$TUNEFLAG.tmp"
+                chmod 644 "$TUNEFLAG.tmp" 2>/dev/null || true
+                chsmack -a '_' "$TUNEFLAG.tmp" 2>/dev/null || true
+                mv -f "$TUNEFLAG.tmp" "$TUNEFLAG"
+                _ad=$(dirname "$ADDIO_TUNEFLAG")
+                if [ -d "$_ad" ]; then
+                    if printf '%s\n' "$2" > "$ADDIO_TUNEFLAG.tmp" 2>/dev/null; then
+                        chmod 644 "$ADDIO_TUNEFLAG.tmp" 2>/dev/null || true
+                        chsmack -a '*' "$ADDIO_TUNEFLAG.tmp" 2>/dev/null || true
+                        mv -f "$ADDIO_TUNEFLAG.tmp" "$ADDIO_TUNEFLAG" 2>/dev/null || true
+                    fi
+                fi
+                sync 2>/dev/null || true
+                log_sk "tunekey set to: $2"
+                echo "$2"
+                ;;
+            off)
+                rm -f "$TUNEFLAG" "$ADDIO_TUNEFLAG" 2>/dev/null || true
+                sync 2>/dev/null || true
+                log_sk "tunekey set to: off"
+                echo "off"
+                ;;
+            state)
+                _tk=""
+                if [ -f "$TUNEFLAG" ]; then
+                    _tk=$(tr -d ' \t\r\n' < "$TUNEFLAG" 2>/dev/null)
+                elif [ -f "$ADDIO_TUNEFLAG" ]; then
+                    _tk=$(tr -d ' \t\r\n' < "$ADDIO_TUNEFLAG" 2>/dev/null)
+                fi
+                case "$_tk" in
+                    up_next|1|on) echo "up_next" ;;
+                    up_prev|2)    echo "up_prev" ;;
+                    *)            echo "off" ;;
+                esac
+                ;;
+            *) echo "invalid" >&2; exit 2 ;;
+        esac
+        ;;
     toggle)
         case "${2:-}" in
             on) : > "$TFLAG"; chmod 644 "$TFLAG" 2>/dev/null || true; chsmack -a '_' "$TFLAG" 2>/dev/null || true ;;
@@ -907,7 +952,7 @@ case "${1:-state}" in
         trap '' TERM; kill -TERM "-$$" 2>/dev/null || true   # child dbus-monitor + hwkey.fifo reader
         ;;
     *)
-        echo "Usage: $0 {control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off|wheel <mode>|map <mode>|nav <mode>|media <mode>|mode <mode>|toggle {on,off}|swrc_swap {on,off,state}|state|wheel_state|map_state|nav_state|media_state|mode_state|watcher_state|watch|restart|simulate [panel|wheel|map|nav|media|mode]}" >&2
+        echo "Usage: $0 {control|carplay|carplay_home|carplay_maps|carplay_music|carplay_nowplaying|carplay_next|climate|precond|sli|script|off|wheel <mode>|map <mode>|nav <mode>|media <mode>|mode <mode>|toggle {on,off}|swrc_swap {on,off,state}|tunekey {off,up_next,up_prev,state}|state|wheel_state|map_state|nav_state|media_state|mode_state|watcher_state|watch|restart|simulate [panel|wheel|map|nav|media|mode]}" >&2
         exit 2
         ;;
 esac

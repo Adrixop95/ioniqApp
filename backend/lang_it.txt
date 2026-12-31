@@ -355,3 +355,6 @@ mute_ims_next=L'avviso della memoria del sedile sarà disattivato dopo il prossi
 mute_ims_off=Avviso memoria sedile ripristinato di serie.
 ev6_home_on=Grafica schermata Home Kia EV6 attivata.
 ev6_home_off=Grafica schermata Home originale ripristinata.
+tunekey_off=Selettore TUNE ripristinato alla sintonia radio di serie.
+tunekey_up_next=Selettore TUNE: Su = Brano successivo, Giù = Precedente, Premi = Play/Pausa (attivo).
+tunekey_up_prev=Selettore TUNE: Su = Brano precedente, Giù = Successivo, Premi = Play/Pausa (attivo).

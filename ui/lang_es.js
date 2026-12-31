@@ -1047,5 +1047,18 @@ var strings = {
     "Backspace": "Retroceso",
     "Enter": "Intro",
     "Stock — Hyundai E New": "Original — Hyundai E New",
-    "Password": "Contraseña"
+    "Password": "Contraseña",
+    "Console Tune Switch": "Interruptor TUNE de la consola",
+    "Up = Next Track, Down = Previous, Press = Play/Pause": "Arriba = Siguiente pista, Abajo = Anterior, Pulsar = Reproducir/Pausa",
+    "Up = Previous Track, Down = Next, Press = Play/Pause": "Arriba = Pista anterior, Abajo = Siguiente, Pulsar = Reproducir/Pausa",
+    "Saved (requires addioCable active)": "Guardado (requiere addioCable activo)",
+    "Off (stock radio tuning only)": "Desactivado (solo sintonización de radio)",
+    "Up = Next": "Arriba = Siguiente",
+    "Up = Previous": "Arriba = Anterior",
+    "Configuring Tune switch...": "Configurando interruptor TUNE...",
+    "Uses the center-console TUNE switch to skip tracks and toggle Play/Pause while CarPlay or Android Auto owns media playback, without affecting FM/DAB radio when radio is playing.": "Usa el interruptor TUNE de la consola central para cambiar de pista y alternar Reproducir/Pausa mientras CarPlay o Android Auto controla el audio, sin afectar la radio FM/DAB cuando suena la radio.",
+    "Keeps the factory TUNE switch behavior (radio tuning only).": "Mantiene el comportamiento de fábrica del interruptor TUNE (solo sintonización de radio).",
+    "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Sube para la pista siguiente, baja para la anterior y pulsa el interruptor para Reproducir/Pausa.",
+    "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Sube para la pista anterior, baja para la siguiente y pulsa el interruptor para Reproducir/Pausa.",
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Se aplica al instante en 1 segundo (sin reiniciar) cuando addioCable está activo, tanto en CarPlay y Android Auto por cable como inalámbricos."
 };

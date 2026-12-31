@@ -1047,5 +1047,18 @@ var strings = {
     "Backspace": "Rücktaste",
     "Enter": "Eingabe",
     "Stock — Hyundai E New": "Standard — Hyundai E New",
-    "Password": "Passwort"
+    "Password": "Passwort",
+    "Console Tune Switch": "TUNE-Schalter in der Mittelkonsole",
+    "Up = Next Track, Down = Previous, Press = Play/Pause": "Hoch = Nächster Titel, Runter = Vorheriger, Drücken = Wiedergabe/Pause",
+    "Up = Previous Track, Down = Next, Press = Play/Pause": "Hoch = Vorheriger Titel, Runter = Nächster, Drücken = Wiedergabe/Pause",
+    "Saved (requires addioCable active)": "Gespeichert (erfordert aktives addioCable)",
+    "Off (stock radio tuning only)": "Aus (nur Standard-Radioabstimmung)",
+    "Up = Next": "Hoch = Weiter",
+    "Up = Previous": "Hoch = Zurück",
+    "Configuring Tune switch...": "Konfiguriere TUNE-Schalter...",
+    "Uses the center-console TUNE switch to skip tracks and toggle Play/Pause while CarPlay or Android Auto owns media playback, without affecting FM/DAB radio when radio is playing.": "Nutzt den TUNE-Schalter in der Mittelkonsole zum Überspringen von Titeln und für Wiedergabe/Pause, solange CarPlay oder Android Auto die Medienwiedergabe steuert, ohne FM/DAB-Radio im Radiobetrieb zu beeinflussen.",
+    "Keeps the factory TUNE switch behavior (radio tuning only).": "Behält das Werksverhalten des TUNE-Schalters bei (nur Radioabstimmung).",
+    "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Nach oben für den nächsten Titel, nach unten für den vorherigen Titel und drücken für Wiedergabe/Pause.",
+    "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Nach oben für den vorherigen Titel, nach unten für den nächsten Titel und drücken für Wiedergabe/Pause.",
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Wird innerhalb von 1 Sekunde ohne Neustart aktiv, sobald addioCable läuft, für kabelgebundenes und kabelloses CarPlay und Android Auto."
 };

@@ -355,3 +355,6 @@ mute_ims_next=Koltuk hafızası uyarısı, ekranın bir sonraki açılışından
 mute_ims_off=Koltuk hafızası uyarısı varsayılana döndürüldü.
 ev6_home_on=Kia EV6 ana ekran grafiği etkinleştirildi.
 ev6_home_off=Varsayılan ana ekran grafiği geri yüklendi.
+tunekey_off=TUNE anahtarı fabrika radyo ayarına döndürüldü.
+tunekey_up_next=TUNE anahtarı: Yukarı = Sonraki parça, Aşağı = Önceki, Basma = Oynat/Duraklat (etkin).
+tunekey_up_prev=TUNE anahtarı: Yukarı = Önceki parça, Aşağı = Sonraki, Basma = Oynat/Duraklat (etkin).

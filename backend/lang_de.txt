@@ -355,3 +355,6 @@ mute_ims_next=Der Sitzspeicher-Hinweis wird nach dem nächsten Start des Bildsch
 mute_ims_off=Sitzspeicher-Hinweis auf Werkseinstellung zurückgesetzt.
 ev6_home_on=Kia EV6 Startbildschirm-Grafik aktiviert.
 ev6_home_off=Originale Startbildschirm-Grafik wiederhergestellt.
+tunekey_off=TUNE-Schalter auf Standard-Radioabstimmung zurückgesetzt.
+tunekey_up_next=TUNE-Schalter: Hoch = Nächster Titel, Runter = Vorheriger, Drücken = Wiedergabe/Pause (aktiv).
+tunekey_up_prev=TUNE-Schalter: Hoch = Vorheriger Titel, Runter = Nächster, Drücken = Wiedergabe/Pause (aktiv).

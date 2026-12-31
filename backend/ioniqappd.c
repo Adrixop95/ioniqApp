@@ -1062,6 +1062,8 @@ static void handle_client(int cfd) {
         action = "modekey_mode";
     } else if (strcmp(path, "/api/swrc_swap") == 0) {
         action = "swrc_swap";
+    } else if (strcmp(path, "/api/tunekey_mode") == 0) {
+        action = "tunekey_mode";
     } else if (strcmp(path, "/api/dual_nav") == 0) {
         action = "dual_nav";
     } else if (strcmp(path, "/api/tbt_source") == 0) {

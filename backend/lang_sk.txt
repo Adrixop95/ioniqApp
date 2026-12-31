@@ -355,3 +355,6 @@ mute_ims_next=Hlásenie pamäte sedadla bude stlmené po ďalšom spustení obra
 mute_ims_off=Upozornenie pamäte sedadla obnovené na pôvodné.
 ev6_home_on=Grafika Kia EV6 na domovskej obrazovke zapnutá.
 ev6_home_off=Pôvodná grafika domovskej obrazovky obnovená.
+tunekey_off=Prepínač TUNE obnovený na pôvodné ladenie rádia.
+tunekey_up_next=Prepínač TUNE: Hore = Ďalšia skladba, Dole = Predchádzajúca, Stlačenie = Prehrať/Pauza (aktívne).
+tunekey_up_prev=Prepínač TUNE: Hore = Predchádzajúca skladba, Dole = Ďalšia, Stlačenie = Prehrať/Pauza (aktívne).

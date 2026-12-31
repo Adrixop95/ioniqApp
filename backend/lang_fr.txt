@@ -355,3 +355,6 @@ mute_ims_next=Le message de mémoire du siège sera masqué après le prochain d
 mute_ims_off=Alerte mémoire de siège rétablie d'origine.
 ev6_home_on=Illustration Kia EV6 de l'écran d'accueil activée.
 ev6_home_off=Illustration d'origine de l'écran d'accueil rétablie.
+tunekey_off=Bouton TUNE rétabli sur le réglage radio d'origine.
+tunekey_up_next=Bouton TUNE : Haut = Piste suivante, Bas = Précédente, Appui = Lecture/Pause (actif).
+tunekey_up_prev=Bouton TUNE : Haut = Piste précédente, Bas = Suivante, Appui = Lecture/Pause (actif).

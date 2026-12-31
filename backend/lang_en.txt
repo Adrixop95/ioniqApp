@@ -355,3 +355,6 @@ mute_ims_next=Seat memory driving popup will be muted after the next start of th
 mute_ims_off=Seat memory driving popup restored to stock.
 ev6_home_on=Kia EV6 Home screen graphic enabled.
 ev6_home_off=Stock Home screen graphic restored.
+tunekey_off=Console Tune switch restored to stock radio tuning.
+tunekey_up_next=Console Tune switch: Up = Next Track, Down = Previous, Press = Play/Pause (live).
+tunekey_up_prev=Console Tune switch: Up = Previous Track, Down = Next, Press = Play/Pause (live).

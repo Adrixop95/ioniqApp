@@ -1047,5 +1047,18 @@ var strings = {
     "Backspace": "Späť",
     "Enter": "Enter",
     "Stock — Hyundai E New": "Pôvodné — Hyundai E New",
-    "Password": "Heslo"
+    "Password": "Heslo",
+    "Console Tune Switch": "Prepínač TUNE na konzole",
+    "Up = Next Track, Down = Previous, Press = Play/Pause": "Hore = Ďalšia skladba, Dole = Predchádzajúca, Stlačenie = Prehrať/Pauza",
+    "Up = Previous Track, Down = Next, Press = Play/Pause": "Hore = Predchádzajúca skladba, Dole = Ďalšia, Stlačenie = Prehrať/Pauza",
+    "Saved (requires addioCable active)": "Uložené (vyžaduje aktívny addioCable)",
+    "Off (stock radio tuning only)": "Vypnuté (len pôvodné ladenie rádia)",
+    "Up = Next": "Hore = Ďalšia",
+    "Up = Previous": "Hore = Predchádz.",
+    "Configuring Tune switch...": "Nastavujem prepínač TUNE...",
+    "Uses the center-console TUNE switch to skip tracks and toggle Play/Pause while CarPlay or Android Auto owns media playback, without affecting FM/DAB radio when radio is playing.": "Používa prepínač TUNE na stredovej konzole na preskakovanie skladieb a Prehrať/Pauza, keď médiá prehráva CarPlay alebo Android Auto, bez vplyvu na FM/DAB rádio pri jeho počúvaní.",
+    "Keeps the factory TUNE switch behavior (radio tuning only).": "Zachová pôvodné správanie prepínača TUNE (len ladenie rádia).",
+    "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Posunutím nahor ďalšia skladba, nadol predchádzajúca a stlačením prepínač spustí alebo pozastaví prehrávanie.",
+    "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Posunutím nahor predchádzajúca skladba, nadol ďalšia a stlačením prepínač spustí alebo pozastaví prehrávanie.",
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Prejaví sa okamžite do 1 sekundy (bez reštartu), keď je addioCable aktívny, pre káblový aj bezdrôtový CarPlay a Android Auto."
 };

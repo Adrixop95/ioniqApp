@@ -211,6 +211,7 @@ Rectangle {
     property string modeKeyMode: "off"
     property bool starKeyWatcher: false
     property bool swrcSwap: false
+    property string tunekeyMode: "off"
     property bool hudshimActive: false
     property bool dualNavEnabled: false
     property bool mutePause: false
@@ -750,6 +751,7 @@ Rectangle {
             }
             if (typeof d.hudshim_active === "boolean") hudshimActive = d.hudshim_active;
             if (typeof d.swrc_swap === "boolean") swrcSwap = d.swrc_swap;
+            if (typeof d.tunekey_mode === "string") tunekeyMode = d.tunekey_mode;
             if (typeof d.dual_nav === "boolean") dualNavEnabled = d.dual_nav;
             if (typeof d.mute_pause === "boolean") mutePause = d.mute_pause;
             if (typeof d.multitouch === "boolean") multitouch = d.multitouch;
@@ -2534,6 +2536,18 @@ Rectangle {
                     { name: tr("Disabled"), desc: tr("Keeps Hyundai/Kia's factory rocker direction (Up = Previous, Down = Next).") }
                 ],
                 note: tr("Takes effect live with no reboot when addioCable is installed (reboot once after upgrading addioCable).")
+            };
+        }
+        if (key === "tunekey_mode") {
+            return {
+                title: tr("Console Tune Switch"),
+                summary: tr("Uses the center-console TUNE switch to skip tracks and toggle Play/Pause while CarPlay or Android Auto owns media playback, without affecting FM/DAB radio when radio is playing."),
+                options: [
+                    { name: tr("Off"), desc: tr("Keeps the factory TUNE switch behavior (radio tuning only).") },
+                    { name: tr("Up = Next"), desc: tr("Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.") },
+                    { name: tr("Up = Previous"), desc: tr("Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.") }
+                ],
+                note: tr("Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.")
             };
         }
         if (key === "statusbar") {
@@ -8637,6 +8651,115 @@ Rectangle {
                                 playBeep();
                                 runAction(tr("Configuring track controls..."), "/api/swrc_swap", "extra=" + (swrcSwap ? "off" : "on"));
                             }
+                        }
+                    }
+
+                    // Row 4g: Console Tune Switch (CarPlay & Android Auto, #128)
+                    Rectangle {
+                        width: parent.width; height: 152
+                        color: appRoot.helpTopic === "tunekey_mode" ? cRailActiveBg : (rowTuneHelpMa.pressed ? cRowPressed : "transparent")
+                        Rectangle { visible: appRoot.helpTopic === "tunekey_mode"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+
+                        Column {
+                            x: 28; y: 12
+                            width: parent.width - 116
+                            spacing: 0
+
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
+                                text: tr("Console Tune Switch")
+                                color: cTextStrong
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: 29
+                                height: 38; verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                text: tunekeyMode === "off"
+                                      ? tr("Off (stock radio tuning only)")
+                                      : ((!cpInstalled && !cpShimLoaded && !hudshimActive)
+                                         ? tr("Saved (requires addioCable active)")
+                                         : (tunekeyMode === "up_prev"
+                                            ? tr("Up = Previous Track, Down = Next, Press = Play/Pause")
+                                            : tr("Up = Next Track, Down = Previous, Press = Play/Pause")))
+                                color: tunekeyMode !== "off" ? cAccent : cTextSub
+                                font.family: "HKMC_FONT_R"
+                                font.pixelSize: fs(20)
+                                height: 30; verticalAlignment: Text.AlignVCenter
+                                fontSizeMode: Text.HorizontalFit
+                                minimumPixelSize: 16
+                                elide: Text.ElideRight
+                                width: parent.width
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.right: parent.right; anchors.rightMargin: 24
+                            y: 26; width: 38; height: 38; radius: 19; z: 2
+                            color: rowTuneHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "tunekey_mode" ? cAccent : cBtnBg)
+                            border.color: appRoot.helpTopic === "tunekey_mode" ? cAccent : cBtnBorder
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: "i"
+                                color: appRoot.helpTopic === "tunekey_mode" ? "#FFFFFF" : cTextSub
+                                font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                            }
+                        }
+                        MouseArea {
+                            id: rowTuneHelpMa
+                            width: 84; anchors.right: parent.right
+                            y: 0; height: 84; z: 3
+                            onClicked: { playBeep(); appRoot.selectHelp("tunekey_mode"); }
+                        }
+
+                        Row {
+                            id: tuneSegRow
+                            x: 28; y: 88
+                            width: parent.width - 56
+                            height: 48
+                            spacing: 8
+
+                            Repeater {
+                                model: [
+                                    { val: "off",     label: tr("Off") },
+                                    { val: "up_next", label: tr("Up = Next") },
+                                    { val: "up_prev", label: tr("Up = Previous") }
+                                ]
+                                delegate: Rectangle {
+                                    width: Math.floor((tuneSegRow.width - 16) / 3)
+                                    height: 48; radius: 12
+                                    property bool sel: appRoot.tunekeyMode === modelData.val
+                                    color: sel ? cAccent : (tuneMa.pressed ? cBtnPressed : cBtnBg)
+                                    border.color: sel ? cAccent : cBtnBorder
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: parent.sel ? "#FFFFFF" : cText
+                                        font.family: parent.sel ? "HKMC_FONT_B" : "HKMC_FONT_R"
+                                        font.pixelSize: fs(21)
+                                        width: parent.width - 16; height: parent.height
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        fontSizeMode: Text.HorizontalFit
+                                        minimumPixelSize: 16
+                                    }
+                                    MouseArea {
+                                        id: tuneMa; anchors.fill: parent
+                                        onClicked: {
+                                            playBeep();
+                                            appRoot.selectHelp("tunekey_mode");
+                                            runAction(tr("Configuring Tune switch..."), "/api/tunekey_mode", "extra=" + modelData.val);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                            anchors.leftMargin: 32; anchors.rightMargin: 32
+                            height: 1; color: cDivider
                         }
                     }
 
