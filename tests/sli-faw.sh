@@ -403,5 +403,23 @@ case "$RLOFF" in
     *) fail "lka_trigger while off should return off error: $RLOFF" ;;
 esac
 
+# 10e. Cold-boot LKA & manual Test resilience (#212)
+# - sawIgnOff = !lastIgnOn across SLI, FAW, and LKA bridges
+[ "$(grep -c 'sawIgnOff = !lastIgnOn' "$SLI")" -ge 3 ] || fail "expected sawIgnOff = !lastIgnOn in SLI, FAW, and LKA bridges"
+grep -q 'property int cfgMaxRetries: 5' "$SLI" || fail "LKA cfgMaxRetries should be 5"
+grep -q 'property int cfgMaxBusyRetries: 12' "$SLI" || fail "LKA cfgMaxBusyRetries should be 12"
+grep -q 'id: ioniqLkaSeqPollTimer' "$SLI" || fail "missing ioniqLkaSeqPollTimer in ioniqLkaBridge"
+grep -q 'lka_enabled && apply_lka "boot_confirm"' "$SLI" || fail "missing apply_lka boot_confirm in watch pass"
+grep -q 'manual_test|enable|boot_confirm) _lbump=1' "$SLI" || fail "boot_confirm must bump lka_seq"
+sh "$SLI" lka_config disable >/dev/null
+grep -q '"lka_max_retries":5' "$IONIQAPP_RUNDIR/sli.json" || fail "sli.json missing lka_max_retries:5"
+_seq1=$(sed -n 's/.*"lka_seq":\([0-9]*\).*/\1/p' "$IONIQAPP_RUNDIR/sli.json")
+printf '1\n' > "$IONIQAPP_RUNDIR/sli.topbar_live"
+echo "$TB" > "$IONIQAPP_MOUNTS_FILE"
+IONIQAPP_ALLOW_MOCK_CAN=1 sh "$SLI" lka_trigger >/dev/null
+_seq2=$(sed -n 's/.*"lka_seq":\([0-9]*\).*/\1/p' "$IONIQAPP_RUNDIR/sli.json")
+[ "$_seq2" -gt "$_seq1" ] || fail "lka_trigger did not bump lka_seq ($_seq1 -> $_seq2)"
+sh "$SLI" lka_config off >/dev/null
+
 sh "$SLI" stop >/dev/null 2>&1 || true
 echo "sli-faw.sh: ALL PASS"

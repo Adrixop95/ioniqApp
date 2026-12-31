@@ -490,6 +490,7 @@ Rectangle {
     property bool isDestroyed: false
     readonly property var page: ({ gone: false })      // for answers that come when nothing else here can be read any more
     property bool statusInFlight: false
+    property int statusFailStreak: 0
     property int statusGen: 0
     property bool statusAgain: false    // something changed while a status was on its way: ask once more
     property var statusDone: null
@@ -593,19 +594,27 @@ Rectangle {
         interval: 12000
         repeat: false
         onTriggered: {
+            if (busy) return;
             var fn = statusCbRef;
             statusCbRef = null;
             var req = statusXhr;
             statusXhr = null;
             statusInFlight = false;
-            initialLoadPending = false;
-            backendOnline = false;
-            if (fn) fn("timeout", null, null);
+            if (!backendOnline) initialLoadPending = false;
+            if (fn) {
+                fn("timeout", null, null);
+            } else {
+                statusFailStreak += 1;
+                if (statusFailStreak >= 3) {
+                    initialLoadPending = false;
+                    backendOnline = false;
+                }
+            }
             if (req) { try { req.abort(); } catch (e) {} }
         }
     }
 
-    // ioniqappd may only be starting: every 600 ms there is a new question. This is the limit for all of them.
+    // ioniqappd may only be starting: retry every 600 ms during initial startup, then 3000 ms if offline later.
     Timer {
         interval: 12000
         running: initialLoadPending
@@ -685,9 +694,13 @@ Rectangle {
             statusDone = null;
             if (done) done(failed);
             if (failed) {
-                backendOnline = false;
+                statusFailStreak += 1;
+                if (statusFailStreak >= 3) {
+                    backendOnline = false;
+                }
                 return;
             }
+            statusFailStreak = 0;
             initialLoadPending = false;
             backendOnline = true;
             if (fastOpen && xhrObj) {
@@ -1036,6 +1049,14 @@ Rectangle {
         busy = true;
         busyLabel = label;
         statusGen += 1;
+        statusWatchdog.stop();
+        if (statusXhr) {
+            var staleStatusReq = statusXhr;
+            statusXhr = null;
+            statusCbRef = null;
+            statusInFlight = false;
+            try { staleStatusReq.abort(); } catch (e) {}
+        }
         var tmo = (path === "/api/wifi/connect") ? 50000
                 : (path === "/api/logs/export") ? 310000
                 : 35000;
@@ -1946,7 +1967,7 @@ Rectangle {
     }
     Timer {
         id: pollTimer
-        interval: backendOnline ? 5000 : 600
+        interval: initialLoadPending ? 600 : (backendOnline ? 5000 : 3000)
         repeat: true
         // Pause periodic status polling on Settings (Tab 6) while online; keep polling offline to auto-reconnect
         running: appRoot.visible && (currentTab !== 6 || !backendOnline) && !(typeof AppHomeModel !== "undefined" && AppHomeModel.isAtOtherApp)

@@ -528,4 +528,52 @@ EOF
 IONIQAPP_SIM_TEMP_C=8.0 /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
 grep -q 'TX \[4 162 8\] 255 255 255 255 119 255 255 255' "$BASE/logs/remote-climate.log" || fail "mixed seats_heat=7 + seats_vent=auto did not arm Seat Heat Med (119) on cold normal start (8.0 C)"
 
+# 14. Experimental opt-in Remote Climate battery preconditioning (#206, off by default)
+/bin/sh "$BASE/bin/ioniq-rclimate.sh" set seats_heat=off seats_vent=off vent_only=off recirc=stock extend=0 log=off >/dev/null
+grep -q '^precond=off$' "$BASE/rclimate.conf" || fail "precond should default to off"
+cat > "$TMP/mock-precond.sh" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$TMP/precond.calls"
+case "\${1:-}:\${IONIQ_PC_MODE:-ev}" in
+    start:ev)      echo "started" ;;
+    start:already) echo "already_on" ;;
+    start:nonev)   echo "unavailable" ;;
+    stop:*)        echo "stopped" ;;
+esac
+EOF
+chmod 755 "$TMP/mock-precond.sh"
+/bin/sh "$BASE/bin/ioniq-rclimate.sh" set precond=on >/dev/null
+grep -q '^precond=on$' "$BASE/rclimate.conf" || fail "set precond=on not saved"
+: > "$TMP/precond.calls"
+rm -f "$RUNDIR/rclimate.idx" "$RUNDIR/rclimate.st" "$RUNDIR/rclimate.req" "$RUNDIR/rclimate.sim_mem" "$RUNDIR/rclimate.precond_started"
+echo 14000 > "$IONIQAPP_NOW_FILE"
+cat > "$FEED" <<'EOF'
+[RSC] Remote Start URI[/evc/startFATC]
+[POWER]0x8340 ACC[0] IGN[0] IGN3[1] Moving[0] EvRdy[0]
+EOF
+IONIQAPP_PRECOND_SH="$TMP/mock-precond.sh" IONIQ_PC_MODE=ev /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+grep -qx 'start rclimate' "$TMP/precond.calls" || fail "IG3 active did not start precond: $(cat "$TMP/precond.calls")"
+[ -f "$RUNDIR/rclimate.precond_started" ] || fail "rclimate.precond_started flag missing"
+echo 14500 > "$IONIQAPP_NOW_FILE"
+cat > "$FEED" <<'EOF'
+[POWER]0x8340 ACC[0] IGN[0] IGN3[0] Moving[0] EvRdy[0]
+EOF
+IONIQAPP_PRECOND_SH="$TMP/mock-precond.sh" IONIQ_PC_MODE=ev /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+grep -qx 'stop' "$TMP/precond.calls" || fail "IG3 off did not stop rclimate-owned precond: $(cat "$TMP/precond.calls")"
+[ ! -f "$RUNDIR/rclimate.precond_started" ] || fail "rclimate.precond_started flag not cleared"
+
+# Already-running precond (user/maps owned) must NOT be stopped when IG3 ends
+: > "$TMP/precond.calls"
+rm -f "$RUNDIR/rclimate.idx" "$RUNDIR/rclimate.st" "$RUNDIR/rclimate.req" "$RUNDIR/rclimate.sim_mem" "$RUNDIR/rclimate.precond_started"
+cat > "$FEED" <<'EOF'
+[RSC] Remote Start URI[/evc/startFATC]
+[POWER]0x8340 ACC[0] IGN[0] IGN3[1] Moving[0] EvRdy[0]
+[POWER]0x8340 ACC[0] IGN[0] IGN3[0] Moving[0] EvRdy[0]
+EOF
+IONIQAPP_PRECOND_SH="$TMP/mock-precond.sh" IONIQ_PC_MODE=already /bin/sh "$BASE/bin/ioniq-rclimate.sh" sim_once
+if grep -qx 'stop' "$TMP/precond.calls"; then
+    fail "rclimate stopped a precond session it did not start"
+fi
+/bin/sh "$BASE/bin/ioniq-rclimate.sh" set precond=off >/dev/null
+
 echo "rclimate + autoproj: ok"

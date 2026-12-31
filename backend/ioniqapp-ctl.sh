@@ -5423,6 +5423,7 @@ stop_udhcpc() {
         rm -f "/run/udhcpc.$_if.pid" 2>/dev/null || true
     fi
     [ -n "$_if" ] && pkill -f "udhcpc.*$_if" 2>/dev/null || true
+    [ -n "$_if" ] && pkill -f "ioniq-dhcpc.*$_if" 2>/dev/null || true
 }
 ap_wpa_pids() {
     for p in $(pidof wpa_supplicant 2>/dev/null); do
@@ -5590,6 +5591,8 @@ ensure_firewall_wlan() {
             iptables -C INPUT -i "$W" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || \
             iptables -I INPUT 1 -i "$W" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || true
         fi
+        iptables -C INPUT -i "$W" -p udp --sport 67 --dport 68 -j ACCEPT 2>/dev/null || \
+        iptables -I INPUT 1 -i "$W" -p udp --sport 67 --dport 68 -j ACCEPT 2>/dev/null || true
         iptables -C OUTPUT -o "$W" -j ACCEPT 2>/dev/null || iptables -I OUTPUT 1 -o "$W" -j ACCEPT 2>/dev/null || true
     fi
 }
@@ -6685,22 +6688,36 @@ EOF
     ip4=""
     DHCP_SCRIPT="$BASE/bin/udhcpc.script"
     DHCP_PID="/run/udhcpc.$W.pid"
-    # Use background renewal (-b -R -p) so DHCP leases stay alive across long sessions
-    if [ -x "$BASE/bin/busybox" ] && [ -x "$DHCP_SCRIPT" ]; then
+    # Use background renewal (-b -R -p) so DHCP leases stay alive across long sessions.
+    # Fall back automatically to built-in ioniq-dhcpc when udhcpc is absent (e.g. Rust SINON v1.0+, #208).
+    _dhcp_tried=0
+    if [ -x "$BASE/bin/busybox" ] && [ -x "$DHCP_SCRIPT" ] && "$BASE/bin/busybox" --list 2>/dev/null | grep -qx udhcpc; then
+        _dhcp_tried=1
         "$BASE/bin/busybox" udhcpc -i "$W" -s "$DHCP_SCRIPT" -b -R -p "$DHCP_PID" -t 5 -T 2 >> "$LOG_FILE" 2>&1 || true
         ip4=$(ip -o -4 addr show dev "$W" 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | sed -n '1p')
     elif command -v udhcpc >/dev/null 2>&1; then
+        _dhcp_tried=1
         if [ -x "$DHCP_SCRIPT" ]; then
             udhcpc -i "$W" -s "$DHCP_SCRIPT" -b -R -p "$DHCP_PID" -t 5 -T 2 >> "$LOG_FILE" 2>&1 || true
         else
             udhcpc -i "$W" -b -R -p "$DHCP_PID" -t 5 -T 2 >> "$LOG_FILE" 2>&1 || true
         fi
         ip4=$(ip -o -4 addr show dev "$W" 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | sed -n '1p')
-    elif [ -x /bin/busybox ]; then
+    elif [ -x /bin/busybox ] && /bin/busybox --list 2>/dev/null | grep -qx udhcpc; then
+        _dhcp_tried=1
         if [ -x "$DHCP_SCRIPT" ]; then
             /bin/busybox udhcpc -i "$W" -s "$DHCP_SCRIPT" -b -R -p "$DHCP_PID" -t 5 -T 2 >> "$LOG_FILE" 2>&1 || true
         else
             /bin/busybox udhcpc -i "$W" -b -R -p "$DHCP_PID" -t 5 -T 2 >> "$LOG_FILE" 2>&1 || true
+        fi
+        ip4=$(ip -o -4 addr show dev "$W" 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | sed -n '1p')
+    fi
+    if [ -z "$ip4" ] && [ -x "$BASE/bin/ioniq-dhcpc" ]; then
+        [ "$_dhcp_tried" = "1" ] && stop_udhcpc "$W"
+        if [ -x "$DHCP_SCRIPT" ]; then
+            "$BASE/bin/ioniq-dhcpc" -i "$W" -s "$DHCP_SCRIPT" -b -R -p "$DHCP_PID" -t 5 -T 2 >> "$LOG_FILE" 2>&1 || true
+        else
+            "$BASE/bin/ioniq-dhcpc" -i "$W" -b -R -p "$DHCP_PID" -t 5 -T 2 >> "$LOG_FILE" 2>&1 || true
         fi
         ip4=$(ip -o -4 addr show dev "$W" 2>/dev/null | sed -n 's/.*inet \([0-9.]*\)\/.*/\1/p' | sed -n '1p')
     fi

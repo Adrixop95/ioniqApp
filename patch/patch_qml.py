@@ -1462,7 +1462,7 @@ def run_split(aw_dir, eu_dir, out_dir):
 
 
 def patch_osd_main(src: str) -> str:
-    """Patch AppOSDManager mainOSD.qml for opt-in seat-memory driving popup suppression (#175)."""
+    """Patch AppOSDManager mainOSD.qml for opt-in seat-memory (#175) and battery discharge (#211) OSD suppression."""
     hdr_anchor = (
         "Image {\n"
         "    id : main\n"
@@ -1471,6 +1471,7 @@ def patch_osd_main(src: str) -> str:
     hdr_inject = (
         hdr_anchor
         + "    property bool ioniqMuteImsOsd: false\n"
+        + "    property bool ioniqMuteBattOsd: false\n"
         + "    function ioniqRefreshMuteIms() {\n"
         + "        var xhr = new XMLHttpRequest()\n"
         + "        xhr.onreadystatechange = function() {\n"
@@ -1478,6 +1479,12 @@ def patch_osd_main(src: str) -> str:
         + "            ioniqMuteImsOsd = (\"\" + xhr.responseText).replace(/\\s+/g, \"\") === \"1\"\n"
         + "        }\n"
         + "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/mute_ims_osd\", true); xhr.send(null) } catch (e) {}\n"
+        + "        var xhr2 = new XMLHttpRequest()\n"
+        + "        xhr2.onreadystatechange = function() {\n"
+        + "            if (xhr2.readyState !== XMLHttpRequest.DONE) return\n"
+        + "            ioniqMuteBattOsd = (\"\" + xhr2.responseText).replace(/\\s+/g, \"\") === \"1\"\n"
+        + "        }\n"
+        + "        try { xhr2.open(\"GET\", \"file:///rw_data/ioniqapp/mute_batt_osd\", true); xhr2.send(null) } catch (e) {}\n"
         + "    }\n"
         + "    Component.onCompleted: ioniqRefreshMuteIms()\n"
         + "    Timer {\n"
@@ -1498,6 +1505,12 @@ def patch_osd_main(src: str) -> str:
         "            console.log(\"data\");\n"
         "            if (ioniqMuteImsOsd && AppOSDEngine.getId() === 61 && AppOSDEngine.getInfo() === 24 && AppOSDEngine.getEvent() === 50) {\n"
         "                AppOSDEngine.osdTimeOut(DISPLAY, 1, 61, 0)\n"
+        "                return\n"
+        "            }\n"
+        "            if (ioniqMuteBattOsd && AppOSDEngine.getStringB() === \"STR_HOME_BATTERY_DISCHARG_WARNING\") {\n"
+        "                try { AppOSDEngine.disChargeOSDStop() } catch (e) {}\n"
+        "                AppOSDEngine.osdTimeOut(DISPLAY, 1, AppOSDEngine.getId(), 0)\n"
+        "                try { AppOSDEngine.priorityOsdTimeOut() } catch (e) {}\n"
         "                return\n"
         "            }\n"
         "            osdLoader.source = \"\"\n"
@@ -1657,7 +1670,7 @@ def main():
         f.write(home_patched)
 
     meta_lines = [
-        "QMLPATCH_VER=13",
+        "QMLPATCH_VER=14",
         f"STOCK_MENU_SHA={menu_sha}",
         f"STOCK_HOME_SHA={home_sha}",
     ]

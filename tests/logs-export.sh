@@ -40,6 +40,7 @@ echo '[16:00:01 up 300] radio: phone at -72 dBm; idle 0 seconds;' > "$tmp/om/fli
 echo v1.2.3-4-gabc1234 > "$tmp/iq/bin/version.txt"
 sh "$tmp/collect_logs.sh" "$tmp/usb" > /dev/null 2>&1 || fail "normal run"
 grep -q '=== IONIQ Tools (ioniqApp) Diagnostic Summary ===' "$tmp/usb/ioniqApp-bugreport.txt" || fail "no summary"
+grep -q -- '-- Disk usage (/rw_data) --' "$tmp/usb/ioniqApp-bugreport.txt" || fail "bugreport missing disk usage section (#205)"
 grep -qx 'Version: v1.2.3-4-gabc1234' "$tmp/usb/ioniqApp-bugreport.txt" || fail "no version in the report"
 grep -qx 'Version:   v1.2.3-4-gabc1234' "$tmp/usb/IONIQAPP-LOGS-READY.txt" || fail "no version in the READY file"
 grep -q 'keepalive 1 to port 5020' "$tmp/usb/ioniqApp-bugreport.txt" || fail "no cpaac-ultra.log"
@@ -304,5 +305,72 @@ EOF
 chmod 755 "$tmp/pop_iq/bin/ioniq-popup.sh"
 COLLECT_NO_POPUP=0 COLLECT_RW_IQ="$tmp/pop_iq" sh "$tmp/collect_logs.sh" --collect-start-popup "$tmp/usb"
 grep -q 'Collecting Logs|.*20 to 45 seconds.*|9000' "$tmp/start_pop" || fail "collect-start-popup output wrong: $(cat "$tmp/start_pop" 2>/dev/null)"
+
+# 8. ioniqappd stale-while-revalidate /api/status + live C lock injection with zero extra forks (#201)
+cc -O2 -Wall -Wextra backend/ioniqappd.c -o "$tmp/ioniqappd"
+cat > "$tmp/fake_ctl.sh" <<EOF
+#!/bin/sh
+printf '%s\n' "\$1" >> "$tmp/ctl.calls"
+printf '{"ok":true,"log_export_active":false,"log_export_elapsed":0}\n'
+EOF
+chmod 755 "$tmp/fake_ctl.sh"
+printf '300.00 100.00\n' > "$tmp/swr_uptime"
+PORT=18789
+IONIQ_USB_EXPORT_LOCK="$tmp/swr_lock" UPTIME_FILE="$tmp/swr_uptime" \
+    "$tmp/ioniqappd" -p "$PORT" -c "$tmp/fake_ctl.sh" >/dev/null 2>&1 &
+_dpid=$!
+trap 'kill "$_dpid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+_w=0
+while [ "$_w" -lt 20 ]; do
+    if python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:$PORT/health', timeout=1)" 2>/dev/null; then break; fi
+    sleep 0.1 2>/dev/null || sleep 1
+    _w=$((_w + 1))
+done
+# Warm cache once
+_r1=$(python3 -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:$PORT/api/status', timeout=2).read().decode())")
+case "$_r1" in *'"log_export_active":false,"log_export_elapsed":0'*) ;; *) fail "initial swr status wrong: $_r1" ;; esac
+_calls_before=$(wc -l < "$tmp/ctl.calls" | tr -d ' ')
+# Acquire lock & wait past STATUS_FRESH_MS (1200 ms): must serve cached JSON with live lock state & ZERO new forks!
+mkdir -p "$tmp/swr_lock"
+sleep 10 &
+_lk_p=$!
+printf '%s\n' "$_lk_p" > "$tmp/swr_lock/pid"
+printf '275\n' > "$tmp/swr_lock/started"
+sleep 2
+_r2=$(python3 -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:$PORT/api/status', timeout=2).read().decode())")
+_calls_after=$(wc -l < "$tmp/ctl.calls" | tr -d ' ')
+kill "$_lk_p" 2>/dev/null || true; wait "$_lk_p" 2>/dev/null || true
+rm -rf "$tmp/swr_lock"
+kill "$_dpid" 2>/dev/null || true; wait "$_dpid" 2>/dev/null || true
+case "$_r2" in *'"log_export_active":true,"log_export_elapsed":25'*) ;; *) fail "swr live lock injection failed: $_r2" ;; esac
+[ "$_calls_after" = "$_calls_before" ] || fail "ioniqappd forked ctl while export lock active ($_calls_before -> $_calls_after)"
+
+# 9. deploy/payload.sh experimental opt-in USB markers (#206, #211) + AIO combined collect stamp (#201)
+mkdir -p "$tmp/mk_usb/ioniqapp/bin" "$tmp/mk_base/bin"
+cp deploy/payload.sh "$tmp/mk_usb/payload.sh"
+cp backend/ioniq-rclimate.sh "$tmp/mk_base/bin/ioniq-rclimate.sh"
+chmod 755 "$tmp/mk_base/bin/ioniq-rclimate.sh"
+printf '1\n' > "$tmp/mk_usb/mute-batt-osd-on"
+printf '1\n' > "$tmp/mk_usb/rclimate-precond-on"
+IONIQAPP_BASE="$tmp/mk_base" IONIQAIO_NO_CHAIN=1 IONIQAPP_MOCK=1 sh "$tmp/mk_usb/payload.sh" "$tmp/mk_usb" >/dev/null 2>&1 || fail "opt-in markers on failed"
+[ "$(cat "$tmp/mk_base/mute_batt_osd")" = "1" ] || fail "mute-batt-osd-on did not write mute_batt_osd"
+grep -q '^precond=on$' "$tmp/mk_base/rclimate.conf" || fail "rclimate-precond-on did not set precond=on"
+printf '1\n' > "$tmp/mk_usb/mute-batt-osd-off"
+printf '1\n' > "$tmp/mk_usb/rclimate-precond-off"
+IONIQAPP_BASE="$tmp/mk_base" IONIQAIO_NO_CHAIN=1 IONIQAPP_MOCK=1 sh "$tmp/mk_usb/payload.sh" "$tmp/mk_usb" >/dev/null 2>&1 || fail "opt-in markers off failed"
+[ ! -e "$tmp/mk_base/mute_batt_osd" ] || fail "mute-batt-osd-off did not remove mute_batt_osd"
+grep -q '^precond=off$' "$tmp/mk_base/rclimate.conf" || fail "rclimate-precond-off did not set precond=off"
+# Combined collect stamp
+mkdir -p "$tmp/cb_usb/ioniqapp/bin"
+cp deploy/payload.sh "$tmp/cb_usb/payload.sh"
+cat > "$tmp/cb_usb/ioniqapp/bin/collect_logs.sh" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+chmod 755 "$tmp/cb_usb/ioniqapp/bin/collect_logs.sh"
+printf '1\n' > "$tmp/cb_usb/collect"
+IONIQAPP_BASE="$tmp/mk_base" IONIQAIO_NO_CHAIN=1 IONIQAPP_COMBINED_STAMP="$tmp/combined.ts" \
+    IONIQ_USB_EXPORT_LOCK="$tmp/cb_lock" sh "$tmp/cb_usb/payload.sh" "$tmp/cb_usb" >/dev/null 2>&1 || fail "combined collect failed"
+[ -s "$tmp/combined.ts" ] || fail "combined collect did not write stamp"
 
 echo "logs-export: ok"

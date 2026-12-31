@@ -80,10 +80,12 @@ jobs:
 
       - name: Build the USB packages
         run: |
+          make dropbear
           make release
           ./build/ioniq-avatar --selftest
           ./build/ioniq-autoheat --selftest
           ./build/ioniq-carinfo --selftest
+          ./build/ioniq-dhcpc --selftest
           ./scripts/make-release.sh --zips-dir dist/zips
 
       - name: Upload the USB packages, to try a change in the car before it is merged

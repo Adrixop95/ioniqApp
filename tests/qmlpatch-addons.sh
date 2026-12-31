@@ -185,7 +185,7 @@ for f in Statusbar_main.qml Statusbar_main_noev.qml; do
     grep -q 'running: iqBarSafeHost && iqBarCarplay.visible && bridgeInstalled' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost timer gate in $f"
     grep -q 'if (!iqBarSafeHost) return' "$TMP/out_c_bar/$f" || fail "missing iqBarSafeHost onTriggered guard in $f"
 done
-grep -q '^QMLPATCH_VER=13$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=13 in qml_stock.sha256"
+grep -q '^QMLPATCH_VER=14$' "$TMP/out_c_bar/qml_stock.sha256" || fail "expected QMLPATCH_VER=14 in qml_stock.sha256"
 grep -q 'd\.brand === "kia_blue"' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected kia_blue in ioniqCheckStarKey()"
 grep -q 'ioniqHomeLang = d\.lang' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected ioniqHomeLang update in ioniqCheckStarKey()"
 grep -q 'ioniqLang: ioniqHomeLang' "$TMP/out_c_bar/QHMI_HomeScreenMain_Advanced.qml" || fail "expected ioniqLang binding to QMenuPageNoDrag"
@@ -238,6 +238,10 @@ for f in QButtonBatteryHomeItemEco3.qml mainOSD.qml qml_stock.sha256; do
     }
 done
 grep -q 'STOCK_EVBAT_SHA=' "$TMP/out_c_ext/qml_stock.sha256" || fail "missing STOCK_EVBAT_SHA"
+grep -q 'ioniqMuteBattOsd' "$TMP/out_c_ext/mainOSD.qml" || fail "missing ioniqMuteBattOsd in mainOSD.qml"
+grep -q 'STR_HOME_BATTERY_DISCHARG_WARNING' "$TMP/out_c_ext/mainOSD.qml" || fail "missing STR_HOME_BATTERY_DISCHARG_WARNING guard in mainOSD.qml"
+grep -q 'disChargeOSDStop()' "$TMP/out_c_ext/mainOSD.qml" || fail "missing disChargeOSDStop() in mainOSD.qml"
+grep -q 'priorityOsdTimeOut()' "$TMP/out_c_ext/mainOSD.qml" || fail "missing priorityOsdTimeOut() in mainOSD.qml"
 grep -q 'STOCK_OSD_SHA=' "$TMP/out_c_ext/qml_stock.sha256" || fail "missing STOCK_OSD_SHA"
 grep -q 'AppOSDEngine.getId() === 61 && AppOSDEngine.getInfo() === 24 && AppOSDEngine.getEvent() === 50' "$TMP/out_c_ext/mainOSD.qml" || fail "missing IMS OSD guard"
 grep -q 'ev6_home_nor.png' "$TMP/out_c_ext/QButtonBatteryHomeItemEco3.qml" || fail "missing EV6 bg image"

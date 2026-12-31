@@ -1791,6 +1791,7 @@ static char *patch_osd_main(char *src) {
         "    id : main\n"
         "    x: 0; y: 0; width: DEVICE_WIDTH; height: ConstantModel.STATUSBAR_HEIGHT\n"
         "    property bool ioniqMuteImsOsd: false\n"
+        "    property bool ioniqMuteBattOsd: false\n"
         "    function ioniqRefreshMuteIms() {\n"
         "        var xhr = new XMLHttpRequest()\n"
         "        xhr.onreadystatechange = function() {\n"
@@ -1798,6 +1799,12 @@ static char *patch_osd_main(char *src) {
         "            ioniqMuteImsOsd = (\"\" + xhr.responseText).replace(/\\s+/g, \"\") === \"1\"\n"
         "        }\n"
         "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/mute_ims_osd\", true); xhr.send(null) } catch (e) {}\n"
+        "        var xhr2 = new XMLHttpRequest()\n"
+        "        xhr2.onreadystatechange = function() {\n"
+        "            if (xhr2.readyState !== XMLHttpRequest.DONE) return\n"
+        "            ioniqMuteBattOsd = (\"\" + xhr2.responseText).replace(/\\s+/g, \"\") === \"1\"\n"
+        "        }\n"
+        "        try { xhr2.open(\"GET\", \"file:///rw_data/ioniqapp/mute_batt_osd\", true); xhr2.send(null) } catch (e) {}\n"
         "    }\n"
         "    Component.onCompleted: ioniqRefreshMuteIms()\n"
         "    Timer {\n"
@@ -1817,6 +1824,12 @@ static char *patch_osd_main(char *src) {
         "            console.log(\"data\");\n"
         "            if (ioniqMuteImsOsd && AppOSDEngine.getId() === 61 && AppOSDEngine.getInfo() === 24 && AppOSDEngine.getEvent() === 50) {\n"
         "                AppOSDEngine.osdTimeOut(DISPLAY, 1, 61, 0)\n"
+        "                return\n"
+        "            }\n"
+        "            if (ioniqMuteBattOsd && AppOSDEngine.getStringB() === \"STR_HOME_BATTERY_DISCHARG_WARNING\") {\n"
+        "                try { AppOSDEngine.disChargeOSDStop() } catch (e) {}\n"
+        "                AppOSDEngine.osdTimeOut(DISPLAY, 1, AppOSDEngine.getId(), 0)\n"
+        "                try { AppOSDEngine.priorityOsdTimeOut() } catch (e) {}\n"
         "                return\n"
         "            }\n"
         "            osdLoader.source = \"\"\n";
@@ -2118,7 +2131,7 @@ int main(int argc, char **argv) {
 
     char meta[1536];
     int mlen = snprintf(meta, sizeof(meta),
-                        "QMLPATCH_VER=13\n"
+                        "QMLPATCH_VER=14\n"
                         "STOCK_MENU_SHA=%s\n"
                         "STOCK_HOME_SHA=%s\n",
                         menu_sha, home_sha);

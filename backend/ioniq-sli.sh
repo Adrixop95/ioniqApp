@@ -326,7 +326,7 @@ write_sli_json() {
     _jhday=$(get_hud_day)
     _jhnight=$(get_hud_night)
     _jtmp="$RUNDIR/.sli.json.tmp"
-    printf '{"target":"%s","mode":"%s","fallback_off_on_3mode":%s,"settle_ms":1500,"max_retries":3,"retry_interval_ms":2500,"seq":%s,"faw_off":%s,"faw_seq":%s,"lka_mode":"%s","lka_seq":%s,"hud_mode":"%s","hud_offset":%s,"hud_day":%s,"hud_night":%s,"hud_seq":%s}\n' \
+    printf '{"target":"%s","mode":"%s","fallback_off_on_3mode":%s,"settle_ms":1500,"max_retries":3,"lka_max_retries":5,"retry_interval_ms":2500,"seq":%s,"faw_off":%s,"faw_seq":%s,"lka_mode":"%s","lka_seq":%s,"hud_mode":"%s","hud_offset":%s,"hud_day":%s,"hud_night":%s,"hud_seq":%s}\n' \
         "$_jtarget" "$_jm" "$_jfb" "$_jseq" "$_jfaw" "$_fseq" "$_jlmode" "$_lseq" "$_jhmode" "$_jhoff" "$_jhday" "$_jhnight" "$_hseq" > "$_jtmp" 2>/dev/null || return 1
     chmod 644 "$_jtmp" 2>/dev/null || true
     smack_open "$_jtmp"
@@ -426,7 +426,11 @@ write_sli_snippet() {
                             if (typeof cfg.target === "string") cfgTarget = cfg.target
                             if (typeof cfg.fallback_off_on_3mode === "boolean") cfgFallbackOffOn3Mode = cfg.fallback_off_on_3mode
                             if (typeof cfg.settle_ms === "number" && cfg.settle_ms >= 200) cfgSettleMs = cfg.settle_ms
-                            if (typeof cfg.max_retries === "number" && cfg.max_retries >= 1 && cfg.max_retries <= 5) cfgMaxRetries = cfg.max_retries
+                            if (typeof cfg.lka_max_retries === "number" && cfg.lka_max_retries >= 1 && cfg.lka_max_retries <= 8) {
+                                cfgMaxRetries = cfg.lka_max_retries
+                            } else if (typeof cfg.max_retries === "number" && cfg.max_retries >= 5 && cfg.max_retries <= 8) {
+                                cfgMaxRetries = cfg.max_retries
+                            }
                             if (typeof cfg.retry_interval_ms === "number" && cfg.retry_interval_ms >= 1500) cfgRetryIntervalMs = cfg.retry_interval_ms
                             if (typeof cfg.seq === "number") newSeq = cfg.seq
                         } catch (pe) {}
@@ -672,6 +676,7 @@ write_sli_snippet() {
 
             if (typeof modelUsm !== "undefined" && modelUsm !== null) {
                 lastIgnOn = !!modelUsm.ignOn
+                sawIgnOff = !lastIgnOn
             }
             loadConfig(function() {
                 evaluate("init")
@@ -749,7 +754,11 @@ write_sli_snippet() {
                             var cfg = JSON.parse(xhr.responseText)
                             if (typeof cfg.faw_off === "boolean") cfgFawOff = cfg.faw_off
                             if (typeof cfg.settle_ms === "number" && cfg.settle_ms >= 200) cfgSettleMs = cfg.settle_ms
-                            if (typeof cfg.max_retries === "number" && cfg.max_retries >= 1 && cfg.max_retries <= 5) cfgMaxRetries = cfg.max_retries
+                            if (typeof cfg.lka_max_retries === "number" && cfg.lka_max_retries >= 1 && cfg.lka_max_retries <= 8) {
+                                cfgMaxRetries = cfg.lka_max_retries
+                            } else if (typeof cfg.max_retries === "number" && cfg.max_retries >= 5 && cfg.max_retries <= 8) {
+                                cfgMaxRetries = cfg.max_retries
+                            }
                             if (typeof cfg.retry_interval_ms === "number" && cfg.retry_interval_ms >= 1500) cfgRetryIntervalMs = cfg.retry_interval_ms
                             if (typeof cfg.faw_seq === "number") newSeq = cfg.faw_seq
                         } catch (pe) {}
@@ -958,6 +967,7 @@ write_sli_snippet() {
 
             if (typeof modelUsm !== "undefined" && modelUsm !== null) {
                 lastIgnOn = !!modelUsm.ignOn
+                sawIgnOff = !lastIgnOn
             }
             loadConfig(function() {
                 evaluate("init")
@@ -1232,8 +1242,8 @@ write_sli_snippet() {
         property string cfgPath: "file:///run/ioniqapp/sli.json"
         property string cfgLkaMode: "off"
         property int cfgSettleMs: 2300
-        property int cfgMaxRetries: 3
-        property int cfgMaxBusyRetries: 6
+        property int cfgMaxRetries: 5
+        property int cfgMaxBusyRetries: 12
         property int cfgRetryIntervalMs: 2500
         property int lastHandledSeq: 0
         property bool configLoaded: false
@@ -1350,7 +1360,11 @@ write_sli_snippet() {
                             } else if (typeof cfg.settle_ms === "number" && cfg.settle_ms >= 200) {
                                 cfgSettleMs = (cfg.settle_ms < 1000) ? (cfg.settle_ms + 80) : (cfg.settle_ms + 800)
                             }
-                            if (typeof cfg.max_retries === "number" && cfg.max_retries >= 1 && cfg.max_retries <= 5) cfgMaxRetries = cfg.max_retries
+                            if (typeof cfg.lka_max_retries === "number" && cfg.lka_max_retries >= 1 && cfg.lka_max_retries <= 8) {
+                                cfgMaxRetries = cfg.lka_max_retries
+                            } else if (typeof cfg.max_retries === "number" && cfg.max_retries >= 5 && cfg.max_retries <= 8) {
+                                cfgMaxRetries = cfg.max_retries
+                            }
                             if (typeof cfg.retry_interval_ms === "number" && cfg.retry_interval_ms >= 1500) cfgRetryIntervalMs = cfg.retry_interval_ms
                             if (typeof cfg.lka_seq === "number") newSeq = cfg.lka_seq
                         } catch (pe) {}
@@ -1549,7 +1563,7 @@ write_sli_snippet() {
 
         Timer {
             id: ioniqLkaReadyTimer
-            interval: 8000
+            interval: 20000
             repeat: false
             running: false
             onTriggered: {
@@ -1611,6 +1625,35 @@ write_sli_snippet() {
             }
         }
 
+        // Lightweight lka_seq poll while ignition is on so Test, boot_confirm, or off<->disable
+        // always wakes ioniqLkaBridge even when AppSetup suppresses unchanged *Changed signals (#212).
+        Timer {
+            id: ioniqLkaSeqPollTimer
+            interval: 1800
+            repeat: true
+            running: ioniqLkaBridge.configLoaded && ioniqLkaBridge.lastIgnOn &&
+                     ioniqLkaBridge.fsmState !== "SETTLING" && ioniqLkaBridge.fsmState !== "APPLYING"
+            onTriggered: {
+                ioniqLkaBridge.loadConfig(function(manualBump) {
+                    if (manualBump && ioniqLkaBridge.cfgLkaMode !== "off") {
+                        ioniqLkaBridge.rearmManual("seqPoll")
+                    }
+                })
+            }
+        }
+
+        function rearmManual(sourceTag) {
+            stopTimers()
+            attempts = 0
+            busyRetries = 0
+            activeLayout = ""
+            activeTargetVal = -1
+            skipReason = ""
+            fsmState = "WAIT_FEEDBACK"
+            logMsg("re-armed via " + sourceTag + " (mode=" + cfgLkaMode + " seq=" + lastHandledSeq + ")")
+            evaluate("manualSeq")
+        }
+
         function tryRearmIfSkipped(sourceTag) {
             if (fsmState !== "DONE_SKIPPED" || cfgLkaMode === "off") return false
             var canRecover = false
@@ -1634,19 +1677,13 @@ write_sli_snippet() {
         }
 
         function checkManualOrEvaluate(sourceTag) {
-            if (tryRearmIfSkipped(sourceTag)) return
             if (fsmState === "DONE_CONFIRMED" || fsmState === "DONE_SKIPPED") {
                 loadConfig(function(manualBump) {
                     if (manualBump && cfgLkaMode !== "off") {
-                        stopTimers()
-                        attempts = 0
-                        busyRetries = 0
-                        activeLayout = ""
-                        activeTargetVal = -1
-                        skipReason = ""
-                        fsmState = "WAIT_FEEDBACK"
-                        evaluate("manualSeq")
+                        rearmManual("manualSeq")
+                        return
                     }
+                    tryRearmIfSkipped(sourceTag)
                 })
                 return
             }
@@ -1709,6 +1746,7 @@ write_sli_snippet() {
 
             if (typeof modelUsm !== "undefined" && modelUsm !== null) {
                 lastIgnOn = !!modelUsm.ignOn
+                sawIgnOff = !lastIgnOn
             }
             loadConfig(function() {
                 evaluate("init")
@@ -2188,7 +2226,7 @@ apply_lka() {
 
     _lbump=0
     case "$_reason" in
-        manual_test|enable) _lbump=1 ;;
+        manual_test|enable|boot_confirm) _lbump=1 ;;
     esac
     write_sli_json "$(get_mode)" 0 0 0 "$_lbump" || true
 
@@ -2752,6 +2790,7 @@ case "${1:-state}" in
                         fi
                     fi
                     faw_enabled && apply_faw "boot_confirm" >/dev/null 2>&1 || true
+                    lka_enabled && apply_lka "boot_confirm" >/dev/null 2>&1 || true
                     hud_enabled && apply_hud "boot_confirm" >/dev/null 2>&1 || true
                 fi
             ) </dev/null >/dev/null 2>&1 &

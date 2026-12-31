@@ -52,9 +52,13 @@ jobs:
           sh tests/evpanel.sh
           sh tests/starkey.sh
           sh tests/qmlpatch-addons.sh
+          sh tests/dhcpc.sh
+          sh tests/sli-faw.sh
+          make dropbear
           make release
           ./build/ioniq-autoheat --selftest
           ./build/ioniq-carinfo --selftest
+          ./build/ioniq-dhcpc --selftest
           ./scripts/make-release.sh --zips-dir dist/zips
 
       - name: Verify zero-proprietary-QML, zero-0-byte & SHA256SUMS integrity inside USB zips
@@ -72,8 +76,11 @@ jobs:
           test -f "$TI/ioniqapp/bin/ioniq-autoheat.sh"
           test -f "$TI/ioniqapp/bin/ioniq-carinfo"
           test -f "$TI/ioniqapp/bin/ioniq-carinfo.sh"
+          test -f "$TI/ioniqapp/bin/ioniq-dhcpc"
+          test -f "$TI/ioniqapp/bin/dropbearmulti"
           test -f "$TI/ioniqapp/bin/ioniq-drivedata.sh"
           test -f "$TI/ioniqapp/bin/collect_logs.sh"
+          test -f "$TI/NOTICE.md"
           grep -q . "$TI/ioniqapp/bin/version.txt"
           test ! -d "$TI/ioniqapp/qml"
           test ! -f "$TI/SHA256SUMS"

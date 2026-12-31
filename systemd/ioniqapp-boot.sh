@@ -698,7 +698,7 @@ do_start() {
         [ -f "$META" ] && . "$META"
 
         NEED_QML_PATCH=0
-        if [ ! -f "$META" ] || [ ! -f "$SRC_MENU" ] || [ ! -f "$SRC_HOME" ] || [ "$QMLPATCH_VER" != "13" ] || [ "$ADDONS_SHA" != "$ADDONS_NOW" ]; then
+        if [ ! -f "$META" ] || [ ! -f "$SRC_MENU" ] || [ ! -f "$SRC_HOME" ] || [ "$QMLPATCH_VER" != "14" ] || [ "$ADDONS_SHA" != "$ADDONS_NOW" ]; then
             NEED_QML_PATCH=1
         elif ! is_mounted "$DST_MENU" && ! is_mounted "$DST_HOME"; then
             [ "$(sha_of "$DST_MENU")" != "$STOCK_MENU_SHA" ] && NEED_QML_PATCH=1
@@ -768,7 +768,7 @@ do_start() {
 
         # AppOSDManager's mainOSD.qml only with the option on: the launcher waits for this, and the changed file looks for
         # the option every 5 s. Switched on later, it works from the next start of the screen (ioniqapp-ctl.sh says so).
-        [ ! -f "$BASE/mute_ims_osd" ] || do_bind_osd || true
+        { [ ! -f "$BASE/mute_ims_osd" ] && [ ! -f "$BASE/mute_batt_osd" ]; } || do_bind_osd || true
 
         # Conditionally bind Auto-Confirm QML ONLY when enabled (/rw_data/ioniqapp/skip_confirm)
         if [ -f "$BASE/skip_confirm" ]; then

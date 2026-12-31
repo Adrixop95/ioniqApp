@@ -207,6 +207,9 @@ with zipfile.ZipFile(inst_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
     lic = os.path.join(repo_dir, "LICENSE")
     if os.path.isfile(lic):
         add_file(zf, "LICENSE", lic)
+    notice = os.path.join(repo_dir, "NOTICE.md")
+    if os.path.isfile(notice):
+        add_file(zf, "NOTICE.md", notice)
 print(f"usb-zip: {inst_path} ({os.path.getsize(inst_path)} B)")
 
 # 2. IONIQ-Tools-USB-Collect-Logs.zip

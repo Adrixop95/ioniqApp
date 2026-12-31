@@ -25,6 +25,95 @@ ETC_DIR="${COLLECT_ETC_DIR:-/etc}"
 APP_DIR="${COLLECT_APP_DIR:-/app}"
 TMP_SRC="${COLLECT_TMP_DIR:-/tmp}"
 
+usb_is_ignored() {
+    [ -n "${1:-}" ] || return 1
+    [ -e "$1/.ioniqapp-ignore" ] || [ -e "$1/ioniqapp-ignore" ] || \
+    [ -e "$1/.ioniqapp-ignore.txt" ] || [ -e "$1/ioniqapp-ignore.txt" ]
+}
+
+send_popup_text() {
+    _T=$1; _B=$2; _MS=${3:-10000}
+    if [ -x "$RW_IQ/bin/ioniq-popup.sh" ]; then
+        /bin/sh "$RW_IQ/bin/ioniq-popup.sh" "$_T" "$_B" "$_MS" >/dev/null 2>&1 || true
+        return 0
+    fi
+    command -v dbus-send >/dev/null 2>&1 || return 0
+    [ -f /tmp/session_appmgr.env ] && . /tmp/session_appmgr.env 2>/dev/null || true
+    [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/session_appmgr 2>/dev/null || true)
+    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+        for _sp in $(pidof NotificationManager ApplicationManager AppHomeScreen 2>/dev/null || true); do
+            [ -r "/proc/$_sp/environ" ] || continue
+            DBUS_SESSION_BUS_ADDRESS=$(tr '\0' '\n' < "/proc/$_sp/environ" 2>/dev/null | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p' | head -n 1)
+            [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && break
+        done
+    fi
+    [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || return 0
+    export DBUS_SESSION_BUS_ADDRESS
+    _le() { echo "$(($1 & 255)),$(($1 >> 8 & 255)),$(($1 >> 16 & 255)),$(($1 >> 24 & 255))"; }
+    _bytes() { printf %s "$1" | od -An -v -tu1 | tr -s ' \n' ',' | sed 's/^,//; s/,$//'; }
+    _p="$(_le 1),$(_le 1),$(_le 0),$(_le 2001),$(_le "$_MS"),$(_le "$(printf %s "$_T" | wc -c)"),$(_le "$(printf %s "$_B" | wc -c)"),$(_le 1),$(_le 0),$(_le 0)"
+    _tb=$(_bytes "$_T"); _bb=$(_bytes "$_B")
+    [ -n "$_tb" ] && _p="$_p,$_tb"
+    [ -n "$_bb" ] && _p="$_p,$_bb"
+    dbus-send --session --print-reply --reply-timeout=2000 \
+        --dest=com.lge.hkmc.avn.appfunc.NotificationManager \
+        /com/lge/hkmc/avn/appfunc/notification \
+        com.lge.hkmc.avn.appfunc.appInterface.NotifySystemPopupRequest \
+        int32:250 "array:byte:$_p" >/dev/null 2>&1 || true
+}
+
+show_popup() {
+    [ "${COLLECT_NO_POPUP:-0}" = "1" ] && return 0
+    # Language files sit next to this script, or in the installed app; plain English if neither has them
+    _T="IONIQ Tools - Logs Ready"
+    _B="Diagnostic report saved to USB (passwords & private info removed). You can unplug the USB stick now."
+    SETTINGS_FILE="$RW_IQ/settings.conf"
+    for LANG_DIR in "${0%/*}" "$RW_IQ/bin"; do
+        if [ -f "$LANG_DIR/ioniq-lang.sh" ] && [ -f "$LANG_DIR/lang_en.txt" ]; then
+            . "$LANG_DIR/ioniq-lang.sh"
+            _T=$(msg collect_done_title)
+            _B=$(msg collect_done_body)
+            break
+        fi
+    done
+    send_popup_text "$_T" "$_B" 10000
+}
+
+show_start_popup() {
+    [ "${COLLECT_NO_POPUP:-0}" = "1" ] && return 0
+    _T="IONIQ Tools - Collecting Logs"
+    _B="Collecting diagnostic logs to USB (about 20 to 45 seconds). Please leave the USB stick plugged in until a pop-up confirms it is safe to unplug."
+    SETTINGS_FILE="$RW_IQ/settings.conf"
+    for LANG_DIR in "${0%/*}" "$RW_IQ/bin"; do
+        if [ -f "$LANG_DIR/ioniq-lang.sh" ] && [ -f "$LANG_DIR/lang_en.txt" ]; then
+            . "$LANG_DIR/ioniq-lang.sh"
+            _T=$(msg collect_start_title)
+            _B=$(msg collect_start_body)
+            break
+        fi
+    done
+    send_popup_text "$_T" "$_B" 9000
+}
+
+# Fast-path popup dispatch BEFORE secret discovery or renice so the start toast appears in <1s (#201).
+if [ "${1:-}" = "--popup-only" ] || [ "${1:-}" = "--collect-start-popup" ]; then
+    _pop_mode=$1
+    USB=${2:-}
+    if [ -z "$USB" ] || [ ! -d "$USB" ]; then
+        echo "usage: $0 [--popup-only|--collect-start-popup] <usb_root>" >&2
+        exit 1
+    fi
+    if usb_is_ignored "$USB"; then
+        exit 0
+    fi
+    if [ "$_pop_mode" = "--popup-only" ]; then
+        show_popup
+    else
+        show_start_popup
+    fi
+    exit 0
+fi
+
 # ---- Secret discovery (RAM only; never printed or saved) -----------------------------------
 IONIQ_SECRETS=""
 IONIQ_SSIDS=""
@@ -412,27 +501,11 @@ fi
 # Collecting keeps both cores busy, often while CarPlay is running: let audio and video go first.
 renice -n 15 -p $$ >/dev/null 2>&1 || true
 
-POPUP_ONLY=0
-START_POPUP_ONLY=0
-if [ "${1:-}" = "--popup-only" ]; then
-    POPUP_ONLY=1
-    shift
-elif [ "${1:-}" = "--collect-start-popup" ]; then
-    START_POPUP_ONLY=1
-    shift
-fi
-
 USB=${1:-}
 if [ -z "$USB" ] || [ ! -d "$USB" ]; then
     echo "usage: $0 [--popup-only|--collect-start-popup] <usb_root>" >&2
     exit 1
 fi
-
-usb_is_ignored() {
-    [ -n "${1:-}" ] || return 1
-    [ -e "$1/.ioniqapp-ignore" ] || [ -e "$1/ioniqapp-ignore" ] || \
-    [ -e "$1/.ioniqapp-ignore.txt" ] || [ -e "$1/ioniqapp-ignore.txt" ]
-}
 
 # Per-file + directory fsync helper: Gen5W_L mounts exFAT sticks via Tuxera texfat.ko, whose
 # super_operations::sync_fs (called by `sync`) does not update per-file ValidDataLength or issue
@@ -459,80 +532,6 @@ usb_fsync() {
     fi
     sync 2>/dev/null || true
 }
-
-send_popup_text() {
-    _T=$1; _B=$2; _MS=${3:-10000}
-    if [ -x "$RW_IQ/bin/ioniq-popup.sh" ]; then
-        /bin/sh "$RW_IQ/bin/ioniq-popup.sh" "$_T" "$_B" "$_MS" >/dev/null 2>&1 || true
-        return 0
-    fi
-    command -v dbus-send >/dev/null 2>&1 || return 0
-    [ -f /tmp/session_appmgr.env ] && . /tmp/session_appmgr.env 2>/dev/null || true
-    [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/session_appmgr 2>/dev/null || true)
-    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-        for _sp in $(pidof NotificationManager ApplicationManager AppHomeScreen 2>/dev/null || true); do
-            [ -r "/proc/$_sp/environ" ] || continue
-            DBUS_SESSION_BUS_ADDRESS=$(tr '\0' '\n' < "/proc/$_sp/environ" 2>/dev/null | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p' | head -n 1)
-            [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && break
-        done
-    fi
-    [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || return 0
-    export DBUS_SESSION_BUS_ADDRESS
-    _le() { echo "$(($1 & 255)),$(($1 >> 8 & 255)),$(($1 >> 16 & 255)),$(($1 >> 24 & 255))"; }
-    _bytes() { printf %s "$1" | od -An -v -tu1 | tr -s ' \n' ',' | sed 's/^,//; s/,$//'; }
-    _p="$(_le 1),$(_le 1),$(_le 0),$(_le 2001),$(_le "$_MS"),$(_le "$(printf %s "$_T" | wc -c)"),$(_le "$(printf %s "$_B" | wc -c)"),$(_le 1),$(_le 0),$(_le 0)"
-    _tb=$(_bytes "$_T"); _bb=$(_bytes "$_B")
-    [ -n "$_tb" ] && _p="$_p,$_tb"
-    [ -n "$_bb" ] && _p="$_p,$_bb"
-    dbus-send --session --print-reply --reply-timeout=2000 \
-        --dest=com.lge.hkmc.avn.appfunc.NotificationManager \
-        /com/lge/hkmc/avn/appfunc/notification \
-        com.lge.hkmc.avn.appfunc.appInterface.NotifySystemPopupRequest \
-        int32:250 "array:byte:$_p" >/dev/null 2>&1 || true
-}
-
-show_popup() {
-    [ "${COLLECT_NO_POPUP:-0}" = "1" ] && return 0
-    # Language files sit next to this script, or in the installed app; plain English if neither has them
-    _T="IONIQ Tools - Logs Ready"
-    _B="Diagnostic report saved to USB (passwords & private info removed). You can unplug the USB stick now."
-    SETTINGS_FILE="$RW_IQ/settings.conf"
-    for LANG_DIR in "${0%/*}" "$RW_IQ/bin"; do
-        if [ -f "$LANG_DIR/ioniq-lang.sh" ] && [ -f "$LANG_DIR/lang_en.txt" ]; then
-            . "$LANG_DIR/ioniq-lang.sh"
-            _T=$(msg collect_done_title)
-            _B=$(msg collect_done_body)
-            break
-        fi
-    done
-    send_popup_text "$_T" "$_B" 10000
-}
-
-show_start_popup() {
-    [ "${COLLECT_NO_POPUP:-0}" = "1" ] && return 0
-    _T="IONIQ Tools - Collecting Logs"
-    _B="Collecting diagnostic logs to USB (about 20 to 45 seconds). Please leave the USB stick plugged in until a pop-up confirms it is safe to unplug."
-    SETTINGS_FILE="$RW_IQ/settings.conf"
-    for LANG_DIR in "${0%/*}" "$RW_IQ/bin"; do
-        if [ -f "$LANG_DIR/ioniq-lang.sh" ] && [ -f "$LANG_DIR/lang_en.txt" ]; then
-            . "$LANG_DIR/ioniq-lang.sh"
-            _T=$(msg collect_start_title)
-            _B=$(msg collect_start_body)
-            break
-        fi
-    done
-    send_popup_text "$_T" "$_B" 9000
-}
-
-if [ "$POPUP_ONLY" = "1" ]; then
-    show_popup
-    exit 0
-fi
-
-if [ "$START_POPUP_ONLY" = "1" ]; then
-    show_start_popup
-    exit 0
-fi
 
 if usb_is_ignored "$USB"; then
     exit 0
@@ -701,6 +700,8 @@ rm -f "$STAGE/problems.tmp"
         "$RW_IQ/bin/ioniq-qmlpatch" \
         "$RW_IQ/bin/ioniq-autoheat" \
         "$RW_IQ/bin/ioniq-carinfo" \
+        "$RW_IQ/bin/ioniq-dhcpc" \
+        "$RW_IQ/bin/dropbearmulti" \
         "$RW_IQ/bin/ioniqapp-ctl.sh" \
         "$RW_IQ/bin/ioniqapp-boot.sh" \
         "$RW_IQ/ui/IoniqControlApp.qml" \
@@ -711,6 +712,11 @@ rm -f "$STAGE/problems.tmp"
             echo "absent: $f"
         fi
     done
+    echo "-- Disk usage (/rw_data) --"
+    df -h /rw_data /run /tmp 2>&1 || true
+    if [ -d /rw_data ]; then
+        du -xh -d 2 /rw_data 2>/dev/null || du -x /rw_data 2>/dev/null | head -n 40 || true
+    fi
     echo "-- ls $RW_IQ & $RUN_IQ --"
     ls -la "$RW_IQ" "$RW_IQ/bin" "$RW_IQ/ui" "$RW_IQ/qml" "$RW_IQ/qml"/* "$RUN_IQ" "$RUN_IQ/qml" "$RUN_IQ/qml"/* 2>&1 || true
     echo ""
@@ -778,7 +784,7 @@ rm -f "$STAGE/problems.tmp"
     echo ""
 
     echo "== IONIQ Tools Feature Configuration =="
-    for cf in settings.conf boot_attempts skip_confirm fast_boot auto_projection ota_block no_statusbar no_evpanel evpanel_slot fuelpanel_slot fuelpanel.conf carinfo.state carinfo.reminded vehicle_et vehicle_gui panel.conf starkey_mode wheelkey_mode mapkey_mode navkey_mode mediakey_mode modekey_mode star_toggle swrc_swap tunekey_mode dual_nav tbt_onboard aa_dpi auto_precond auto_precond_min_soc precond_max_min sli_mode faw_off lka_mode hud_mode hud_offset hud_day hud_night autoheat.conf rclimate.conf rclimate_seats rclimate_extend rclimate_log mute_ims_osd ev6_home boot_logo boot_logo_target mock disabled; do
+    for cf in settings.conf boot_attempts skip_confirm fast_boot auto_projection ota_block no_statusbar no_evpanel evpanel_slot fuelpanel_slot fuelpanel.conf carinfo.state carinfo.reminded vehicle_et vehicle_gui panel.conf starkey_mode wheelkey_mode mapkey_mode navkey_mode mediakey_mode modekey_mode star_toggle swrc_swap tunekey_mode dual_nav tbt_onboard aa_dpi auto_precond auto_precond_min_soc precond_max_min sli_mode faw_off lka_mode hud_mode hud_offset hud_day hud_night autoheat.conf rclimate.conf rclimate_seats rclimate_extend rclimate_log mute_ims_osd mute_batt_osd ev6_home boot_logo boot_logo_target mock disabled; do
         if [ -f "$RW_IQ/$cf" ]; then
             printf '%s=%s\n' "$cf" "$(tr '\n' ' ' < "$RW_IQ/$cf" 2>/dev/null)"
         fi

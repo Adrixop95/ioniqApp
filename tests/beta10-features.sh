@@ -81,14 +81,18 @@ printf '%s' "$st" | grep -q '"mute_ims_osd":true' || fail "status missing mute_i
 res=$(IQ_EXTRA="off" /bin/sh "$BASE/bin/ioniqapp-ctl.sh" mute_ims_osd)
 printf '%s' "$res" | grep -q '"mute_ims_osd":false' || fail "mute_ims_osd off failed: $res"
 [ ! -e "$BASE/mute_ims_osd" ] || fail "mute_ims_osd file not removed"
-# the overlay is laid over only with the option on
+# the overlay is laid over only with mute_ims_osd or mute_batt_osd on
 line=$(grep -E '^ +[^#]*do_bind_osd( |$)' "$REPO/systemd/ioniqapp-boot.sh")
-for on in 0 1; do
-    [ $on = 0 ] || : > "$BASE/mute_ims_osd"
-    got=$(do_bind_osd() { echo bound; }; eval "$line")
-    [ "$got" = "$([ $on = 0 ] || echo bound)" ] || fail "overlay with the option $on: [$got]"
-done
-rm -f "$BASE/mute_ims_osd"
+rm -f "$BASE/mute_ims_osd" "$BASE/mute_batt_osd"
+got=$(do_bind_osd() { echo bound; }; eval "$line")
+[ -z "$got" ] || fail "overlay with both options off: [$got]"
+: > "$BASE/mute_ims_osd"
+got=$(do_bind_osd() { echo bound; }; eval "$line")
+[ "$got" = "bound" ] || fail "overlay with mute_ims_osd on: [$got]"
+rm -f "$BASE/mute_ims_osd"; : > "$BASE/mute_batt_osd"
+got=$(do_bind_osd() { echo bound; }; eval "$line")
+[ "$got" = "bound" ] || fail "overlay with mute_batt_osd on: [$got]"
+rm -f "$BASE/mute_ims_osd" "$BASE/mute_batt_osd"
 if grep -q 'pkill.*AppOSDManager' "$REPO/backend/ioniqapp-ctl.sh" "$REPO/systemd/ioniqapp-boot.sh"; then
     fail "forbidden pkill AppOSDManager found"
 fi

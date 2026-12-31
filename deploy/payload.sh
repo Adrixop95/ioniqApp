@@ -44,7 +44,7 @@ if [ -f "$BB" ]; then
 fi
 
 LOG="$usb_root/IONIQAPP-INSTALL.log"
-BASE=/rw_data/ioniqapp
+BASE=${IONIQAPP_BASE:-/rw_data/ioniqapp}
 MARKER_RO=0
 usb_fsync() {
     "$BB" sync 2>/dev/null || sync 2>/dev/null || true
@@ -350,6 +350,57 @@ if has_marker uninstall-ioniqapp || has_marker uninstall-all || has_marker unins
     exit $?
 fi
 
+# ---- 1b. EXPERIMENTAL OPT-IN MARKERS (off by default, no reboot) -----------------------------
+_OPT_MARKER_HIT=0
+if has_marker rclimate-precond-on; then
+    _OPT_MARKER_HIT=1
+    mkdir -p "$BASE" 2>/dev/null || true
+    if [ -f "$BASE/bin/ioniq-rclimate.sh" ]; then
+        IONIQAPP_BASE="$BASE" /bin/sh "$BASE/bin/ioniq-rclimate.sh" set precond=on >> "$LOG" 2>&1 || true
+    elif [ -f "$usb_root/ioniqapp/bin/ioniq-rclimate.sh" ]; then
+        IONIQAPP_BASE="$BASE" /bin/sh "$usb_root/ioniqapp/bin/ioniq-rclimate.sh" set precond=on >> "$LOG" 2>&1 || true
+    fi
+    consume_marker rclimate-precond-on
+    log "marker rclimate-precond-on applied"
+    notify_popup "IONIQ Tools" "Remote Climate battery preconditioning enabled (experimental)." 7000
+fi
+if has_marker rclimate-precond-off; then
+    _OPT_MARKER_HIT=1
+    if [ -f "$BASE/bin/ioniq-rclimate.sh" ]; then
+        IONIQAPP_BASE="$BASE" /bin/sh "$BASE/bin/ioniq-rclimate.sh" set precond=off >> "$LOG" 2>&1 || true
+    elif [ -f "$usb_root/ioniqapp/bin/ioniq-rclimate.sh" ]; then
+        IONIQAPP_BASE="$BASE" /bin/sh "$usb_root/ioniqapp/bin/ioniq-rclimate.sh" set precond=off >> "$LOG" 2>&1 || true
+    fi
+    consume_marker rclimate-precond-off
+    log "marker rclimate-precond-off applied"
+    notify_popup "IONIQ Tools" "Remote Climate battery preconditioning disabled." 7000
+fi
+if has_marker mute-batt-osd-on; then
+    _OPT_MARKER_HIT=1
+    mkdir -p "$BASE" 2>/dev/null || true
+    printf '1\n' > "$BASE/mute_batt_osd" 2>/dev/null || true
+    chmod 644 "$BASE/mute_batt_osd" 2>/dev/null || true
+    command -v chsmack >/dev/null 2>&1 && chsmack -a '_' "$BASE/mute_batt_osd" 2>/dev/null || true
+    consume_marker mute-batt-osd-on
+    log "marker mute-batt-osd-on applied"
+    notify_popup "IONIQ Tools" "Battery discharge warning OSD muted (active after next start if OSD overlay is not yet mounted)." 7000
+fi
+if has_marker mute-batt-osd-off; then
+    _OPT_MARKER_HIT=1
+    rm -f "$BASE/mute_batt_osd" 2>/dev/null || true
+    consume_marker mute-batt-osd-off
+    log "marker mute-batt-osd-off applied"
+    notify_popup "IONIQ Tools" "Battery discharge warning OSD restored." 7000
+fi
+if [ "$_OPT_MARKER_HIT" = "1" ]; then
+    usb_fsync "$LOG" "$usb_root"
+    if ! has_marker deploy && ! has_marker deploy-all && ! has_marker deploy-ioniqapp && ! has_marker deploy-ioniqapp-reboot && \
+       ! has_marker collect && ! has_marker logs && ! has_marker collect-ioniqapp && ! has_marker diag-ioniqapp; then
+        chain_next
+        exit $?
+    fi
+fi
+
 # ---- 2. PRIVACY-REDACTED LOG & BUG-REPORT COLLECTOR (no reboot) ------------------------------
 WANT_IQ_COLLECT=0
 GENERIC_COLLECT=0
@@ -395,7 +446,8 @@ if [ "$WANT_IQ_COLLECT" = "1" ]; then
         COMBINED_COLLECT=1
     fi
     if [ -n "$COLLECTOR" ]; then
-        /bin/sh "$COLLECTOR" --collect-start-popup "$usb_root" >/dev/null 2>&1 &
+        # Run start popup synchronously so NotificationManager shows it in <1s before heavy I/O (#201).
+        /bin/sh "$COLLECTOR" --collect-start-popup "$usb_root" >/dev/null 2>&1 || true
         IONIQAIO_COLLECT_POPUP_SHOWN=1
         export IONIQAIO_COLLECT_POPUP_SHOWN
         if [ "$COMBINED_COLLECT" = "1" ]; then
@@ -405,6 +457,12 @@ if [ "$WANT_IQ_COLLECT" = "1" ]; then
         fi
         if [ "$COLLECT_OK" = "1" ]; then
             log "collect: generated privacy-redacted ioniqApp-bugreport.txt + ioniqApp-logs.tar.gz + IONIQAPP-LOGS-READY.txt (combined=$COMBINED_COLLECT)"
+            if [ "$COMBINED_COLLECT" = "1" ]; then
+                _comb_stamp=${IONIQAPP_COMBINED_STAMP:-/tmp/ioniqapp-combined-collect.ts}
+                printf '%s\n' "$(date +%s 2>/dev/null || echo 0)" > "$_comb_stamp" 2>/dev/null || true
+                chmod 644 "$_comb_stamp" 2>/dev/null || true
+                command -v chsmack >/dev/null 2>&1 && chsmack -a '_' "$_comb_stamp" 2>/dev/null || true
+            fi
         else
             log "collect: FAILED - no new report was written (combined=$COMBINED_COLLECT)"
         fi
@@ -884,20 +942,35 @@ if [ "$DO_DEPLOY" = "1" ]; then
         done
     fi
 
-    # Seed sinon-busybox (for udhcpc/wget) into /rw_data/ioniqapp/bin/busybox if present on stick
-    if [ ! -x /rw_data/ioniqapp/bin/busybox ] && [ -f "$usb_root/sinon-busybox" ]; then
-        cp -f "$usb_root/sinon-busybox" /rw_data/ioniqapp/bin/busybox.new 2>/dev/null && \
-        chmod 755 /rw_data/ioniqapp/bin/busybox.new 2>/dev/null && \
-        mv -f /rw_data/ioniqapp/bin/busybox.new /rw_data/ioniqapp/bin/busybox 2>/dev/null && \
-        { command -v chsmack >/dev/null 2>&1 && chsmack -a '_' /rw_data/ioniqapp/bin/busybox 2>/dev/null || true; } && \
-        log "seeded /rw_data/ioniqapp/bin/busybox from stick"
+    # Seed static busybox (for udhcpc/wget) into /rw_data/ioniqapp/bin/busybox if present on stick
+    if [ ! -x /rw_data/ioniqapp/bin/busybox ]; then
+        _bb_seed=""
+        if [ -f "$usb_root/sinon-busybox" ]; then _bb_seed="$usb_root/sinon-busybox"
+        elif [ -f "$usb_root/busybox" ]; then _bb_seed="$usb_root/busybox"
+        fi
+        if [ -n "$_bb_seed" ]; then
+            cp -f "$_bb_seed" /rw_data/ioniqapp/bin/busybox.new 2>/dev/null && \
+            chmod 755 /rw_data/ioniqapp/bin/busybox.new 2>/dev/null && \
+            mv -f /rw_data/ioniqapp/bin/busybox.new /rw_data/ioniqapp/bin/busybox 2>/dev/null && \
+            { command -v chsmack >/dev/null 2>&1 && chsmack -a '_' /rw_data/ioniqapp/bin/busybox 2>/dev/null || true; } && \
+            log "seeded /rw_data/ioniqapp/bin/busybox from ${_bb_seed##*/}"
+        fi
     fi
 
     # Seed dropbearmulti & authorized_keys into /rw_data/lan if present on stick and missing on unit
     mkdir -p /rw_data/lan 2>/dev/null || true
-    if [ ! -x /rw_data/lan/dropbearmulti ] && [ -f "$usb_root/dropbearmulti" ]; then
-        cp -f "$usb_root/dropbearmulti" /rw_data/lan/dropbearmulti 2>/dev/null && chmod 700 /rw_data/lan/dropbearmulti 2>/dev/null
-        log "seeded /rw_data/lan/dropbearmulti from stick"
+    if [ ! -x /rw_data/lan/dropbearmulti ]; then
+        _db_seed=""
+        if [ -f "$usb_root/dropbearmulti" ]; then _db_seed="$usb_root/dropbearmulti"
+        elif [ -f "$usb_root/ioniqapp/bin/dropbearmulti" ]; then _db_seed="$usb_root/ioniqapp/bin/dropbearmulti"
+        fi
+        if [ -n "$_db_seed" ]; then
+            cp -f "$_db_seed" /rw_data/lan/dropbearmulti.new 2>/dev/null && \
+            chmod 755 /rw_data/lan/dropbearmulti.new 2>/dev/null && \
+            mv -f /rw_data/lan/dropbearmulti.new /rw_data/lan/dropbearmulti 2>/dev/null && \
+            { command -v chsmack >/dev/null 2>&1 && chsmack -a '_' /rw_data/lan/dropbearmulti 2>/dev/null || true; } && \
+            log "seeded /rw_data/lan/dropbearmulti from ${_db_seed##*/}"
+        fi
     fi
     if [ ! -s /rw_data/lan/authorized_keys ] && [ -s "$usb_root/authorized_keys" ]; then
         cp -f "$usb_root/authorized_keys" /rw_data/lan/authorized_keys 2>/dev/null && chmod 600 /rw_data/lan/authorized_keys 2>/dev/null

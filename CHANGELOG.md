@@ -4,6 +4,14 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+## v2.9.0-beta18 (2026-12-31)
+
+- Fix `"Service offline"` during USB log export and instant collection pop-up (`#201`, `#205`): dispatches `--collect-start-popup` and `--popup-only` at the top of `collect_logs.sh` before secret discovery or `renice` (and runs the start pop-up synchronously in `deploy/payload.sh`), records `/tmp/ioniqapp-combined-collect.ts` after combined AIO collection, serves stale-while-revalidate `/api/status` in `ioniqappd` with live C-parsed `/tmp/ioniq-usb-export.lock` status and zero extra shell forks while busy, aborts stale status polls in `startAction()` with 3-failure hysteresis and 3 s offline retry in `IoniqControlApp.qml`, and includes `du -xh -d 2 /rw_data` in diagnostic summaries.
+- Built-in DHCPv4 client and bundled Dropbear SSH for modern Rust SINON `v1.0+` (`#208`): adds a static Silvermont RFC 2131 DHCPv4 client (`ioniq-dhcpc`, automatic fallback when `udhcpc` is absent), opens `UDP 67 -> 68` in `ensure_firewall_wlan`, seeds `busybox` from either `sinon-busybox` or `busybox`, and builds static MIT-licensed `dropbearmulti` (`2024.86`, `scripts/build-dropbear.sh`, `NOTICE.md`) for out-of-the-box Wi-Fi DHCP and SSH without external BusyBox or Dropbear binaries.
+- Cold-boot Lane Keep Assist (`LKA`) and manual `Test` trigger fix (`#212`): initializes `sawIgnOff = !lastIgnOn` across `ioniqSliBridge`, `ioniqFawBridge`, and `ioniqLkaBridge`, raises `ioniqLkaReadyTimer` (`20 s`), `cfgMaxBusyRetries` (`12`), and `cfgMaxRetries` (`5`), wires `apply_lka "boot_confirm"` into the `+21 s` boot pass, and adds a lightweight `lka_seq` poll timer while ignition is on so `Test` and mode changes always re-arm from any `DONE_SKIPPED` state.
+- Experimental opt-in CLI and USB markers (off by default): adds `precond=on|off` in `ioniq-rclimate.sh` (`rclimate-precond-on` / `rclimate-precond-off`, `#206`) to start and stop `ioniq-precond.sh` around active `IG3` Remote Climate sessions on EVs, and extends `patch_osd_main()` (`QMLPATCH_VER=14`, `mute-batt-osd-on` / `mute-batt-osd-off`, `#211`) to suppress the periodic 12V battery discharge warning OSD when opted in.
+- Swedish localization (`#210`): restores trailing newline at EOF of `backend/lang_sv.txt`.
+
 ## v2.9.0-beta17 (2026-12-31)
 
 - USB drive opt-out marker (`#199`, requested by `@biuklija`): skips any mounted USB drive containing `.ioniqapp-ignore`, `ioniqapp-ignore`, `.ioniqapp-ignore.txt`, or `ioniqapp-ignore.txt` in its root before remounting or probing, so permanent music drives on USB hubs are never touched during USB insert or `Export to USB`.

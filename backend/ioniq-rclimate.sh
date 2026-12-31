@@ -46,6 +46,7 @@ ST_TS="$RUNDIR/rclimate.st_ts"
 REQF="$RUNDIR/rclimate.req"
 NEW="$RUNDIR/rclimate.new"
 EXT_ACTF="$RUNDIR/rclimate.ext_active"
+PRECOND_STARTEDF="$RUNDIR/rclimate.precond_started"
 # Stage busctl inside a dedicated subdir as TestCrypto so /proc/<pid>/exe basename satisfies
 # micommanager_userspace's D-Bus whitelist without colliding with TmsRemoteApp or /run/ioniqapp/TestCrypto.
 BUSCTL_DIR="$RUNDIR/rcbus"
@@ -121,6 +122,7 @@ RC_RECIRC="stock"     # stock | fresh | recirc
 RC_MIN_MIN=15         # 5..1440
 RC_MAX_MIN=15         # 5..1440 (>= RC_MIN_MIN)
 RC_LOG="off"          # off | on
+RC_PRECOND="off"      # off | on (experimental opt-in, #206)
 
 _RC_CR=$(printf '\r')
 strip_ws_into() {
@@ -192,6 +194,7 @@ load_conf() {
     RC_MIN_MIN=15
     RC_MAX_MIN=15
     RC_LOG="off"
+    RC_PRECOND="off"
 
     # Seed from legacy marker files first so existing installs preserve all preferences
     if [ -f "$SEAT_FLAG" ]; then
@@ -227,6 +230,12 @@ load_conf() {
                     case "$(printf '%s' "$_v" | tr 'A-Z' 'a-z')" in
                         on|1|true) RC_LOG="on" ;;
                         *)         RC_LOG="off" ;;
+                    esac
+                    ;;
+                precond)
+                    case "$(printf '%s' "$_v" | tr 'A-Z' 'a-z')" in
+                        on|1|true) RC_PRECOND="on" ;;
+                        *)         RC_PRECOND="off" ;;
                     esac
                     ;;
             esac
@@ -425,6 +434,7 @@ recirc=$RC_RECIRC
 min_min=$RC_MIN_MIN
 max_min=$RC_MAX_MIN
 log=$RC_LOG
+precond=$RC_PRECOND
 EOF
     chmod 644 "$_tmp" 2>/dev/null || true
     smack_open "$_tmp"
@@ -475,6 +485,7 @@ log_enabled() {
 should_watch() {
     load_conf
     [ "$RC_LOG" = "on" ] || \
+    [ "$RC_PRECOND" = "on" ] || \
     [ "$RC_SEATS_HEAT" != "off" ] || \
     [ "$RC_SEATS_VENT" != "off" ] || \
     [ "$RC_VENT_ONLY" != "off" ] || \
@@ -1065,6 +1076,58 @@ WANT_EXT_LAUNCH=0
 LAUNCH_ABORTED=0
 NO_TX=0
 IN_LAUNCH=0
+RC_PRECOND_STARTED=0
+
+rclimate_precond_bin() {
+    if [ -n "${IONIQAPP_PRECOND_SH:-}" ] && [ -f "${IONIQAPP_PRECOND_SH}" ]; then
+        echo "${IONIQAPP_PRECOND_SH}"
+        return 0
+    fi
+    if [ -f "$BIN/ioniq-precond.sh" ]; then
+        echo "$BIN/ioniq-precond.sh"
+        return 0
+    fi
+    if [ -f "${0%/*}/ioniq-precond.sh" ]; then
+        echo "${0%/*}/ioniq-precond.sh"
+        return 0
+    fi
+    return 1
+}
+
+rclimate_precond_start() {
+    [ "$RC_PRECOND" = "on" ] || return 0
+    [ "$NO_TX" = "0" ] && [ "$CAR_ON" = "0" ] || return 0
+    [ "$RC_PRECOND_STARTED" = "0" ] && [ ! -f "$PRECOND_STARTEDF" ] || return 0
+    _pc_sh=$(rclimate_precond_bin) || return 0
+    _pc_out=$(IONIQAPP_BASE="$BASE" IONIQAPP_RUNDIR="$RUNDIR" /bin/sh "$_pc_sh" start rclimate 2>/dev/null || echo "")
+    case "$_pc_out" in
+        started)
+            RC_PRECOND_STARTED=1
+            printf '1\n' > "$PRECOND_STARTEDF" 2>/dev/null || true
+            smack_open "$PRECOND_STARTEDF"
+            log_rc "PRECOND: started battery preconditioning for IG3 remote climate"
+            ;;
+        already_on)
+            log_rc "PRECOND: battery preconditioning already active (leaving ownership untouched)"
+            ;;
+        unavailable)
+            log_rc "PRECOND: skipped (not a positively identified EV)"
+            ;;
+    esac
+}
+
+rclimate_precond_stop() {
+    _why=${1:-stop}
+    if [ "$RC_PRECOND_STARTED" != "1" ] && [ ! -f "$PRECOND_STARTEDF" ]; then
+        return 0
+    fi
+    RC_PRECOND_STARTED=0
+    rm -f "$PRECOND_STARTEDF" 2>/dev/null || true
+    [ "$NO_TX" = "0" ] || return 0
+    _pc_sh=$(rclimate_precond_bin) || return 0
+    IONIQAPP_BASE="$BASE" IONIQAPP_RUNDIR="$RUNDIR" /bin/sh "$_pc_sh" stop >/dev/null 2>&1 || true
+    log_rc "PRECOND: stopped battery preconditioning ($_why)"
+}
 
 # Cleanly stop an active Cycle-1 or extended Bluelink HVAC cycle using TmsRemoteApp's verified stop sequence
 remote_hvac_stop() {
@@ -1103,6 +1166,7 @@ remote_hvac_stop() {
     WANT_EXT_LAUNCH=0
     LAUNCH_ABORTED=1
     rm -f "$EXT_ACTF" 2>/dev/null || true
+    rclimate_precond_stop "$_why"
 }
 
 extend_cancel() {
@@ -1143,6 +1207,7 @@ extend_cancel() {
     WANT_EXT_LAUNCH=0
     LAUNCH_ABORTED=1
     rm -f "$EXT_ACTF" 2>/dev/null || true
+    rclimate_precond_stop "$_why"
 }
 
 cancel_external_active() {
@@ -1448,6 +1513,7 @@ process_line() {
             clear_pending_req
             SESSION_START_TS=0
             LAST_BLOWER_STEP=0
+            rclimate_precond_stop "Bluelink stop"
             ;;
         *"Remote Start URI[/evc/startFATC]"*)
             load_conf
@@ -1585,6 +1651,7 @@ process_line() {
                     extend_cancel "vehicle ACC/IGN ON" 1
                 else
                     EXT_REM=0; EXT_ACTIVE=0; rm -f "$EXT_ACTF" 2>/dev/null || true
+                    rclimate_precond_stop "vehicle ACC/IGN ON"
                 fi
             elif [ "$DOOR_OPEN" = "1" ]; then
                 WANT_EXT_LAUNCH=0
@@ -1614,6 +1681,7 @@ process_line() {
                     extend_cancel "vehicle ACC/IGN/READY" 1
                 else
                     EXT_REM=0; EXT_ACTIVE=0; rm -f "$EXT_ACTF" 2>/dev/null || true
+                    rclimate_precond_stop "vehicle ACC/IGN/READY"
                 fi
                 if [ "$ST_MEM" = "sent" ] && [ "$NO_TX" = "0" ]; then
                     seats_neutral_vehicle_on
@@ -1633,6 +1701,8 @@ process_line() {
                     CYCLE_START_TS=$(now_s)
                     [ "$SESSION_START_TS" -le 0 ] && SESSION_START_TS=$CYCLE_START_TS
                     [ "$EXT_ACTIVE" = "1" ] && [ "$NO_TX" = "0" ] && log_rc "EXTEND: VCU confirmed IGN3[1] for extended cycle $EXT_NUM"
+                    load_conf
+                    rclimate_precond_start
                 fi
             elif [ "$_i3" = "0" ]; then
                 CAR_ON=0
@@ -1695,6 +1765,7 @@ process_line() {
                         LAST_VENT_GUARD_TS=0
                         clear_pending_req
                         SESSION_START_TS=0
+                        rclimate_precond_stop "IGN3 off"
                     fi
                 fi
             fi
@@ -1776,6 +1847,7 @@ extend_launch() {
         SEAT_SESSION=0
         SEAT_TARGET="off"
         SESSION_START_TS=0
+        rclimate_precond_stop "extend aborted"
         IN_LAUNCH=0
         return 0
     fi
@@ -2002,9 +2074,9 @@ print_json() {
     _ext=$(derived_extend_cycles)
     _lg=false; [ "$RC_LOG" = "on" ] && _lg=true
     _w=false; is_running && _w=true
-    printf '{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s}\n' \
+    printf '{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"precond":"%s","watcher":%s}\n' \
         "$RC_SEATS_HEAT" "$RC_SEATS_HEAT" "$RC_SEATS_VENT" "$RC_VENT_ONLY" "$RC_VENT_FAN" "$RC_RECIRC" \
-        "$RC_MIN_MIN" "$RC_MAX_MIN" "$_ext" "$_lg" "$_w"
+        "$RC_MIN_MIN" "$RC_MAX_MIN" "$_ext" "$_lg" "$RC_PRECOND" "$_w"
 }
 
 apply_tokens() {
@@ -2064,6 +2136,12 @@ apply_tokens() {
                                 off|0|false) RC_LOG="off"; _changed=1 ;;
                                 *) return 1 ;;
                             esac ;;
+                        precond)
+                            case "$(printf '%s' "$_v" | tr 'A-Z' 'a-z')" in
+                                on|1|true)   RC_PRECOND="on"; _changed=1 ;;
+                                off|0|false) RC_PRECOND="off"; _changed=1 ;;
+                                *) return 1 ;;
+                            esac ;;
                         *) return 1 ;;
                     esac
                     ;;
@@ -2083,15 +2161,15 @@ apply_tokens() {
     else
         stop_watcher
     fi
-    log_rc "==== config updated (heat=$RC_SEATS_HEAT vent=$RC_SEATS_VENT vent_only=$RC_VENT_ONLY fan=$RC_VENT_FAN recirc=$RC_RECIRC min=${RC_MIN_MIN}m max=${RC_MAX_MIN}m log=$RC_LOG) ===="
+    log_rc "==== config updated (heat=$RC_SEATS_HEAT vent=$RC_SEATS_VENT vent_only=$RC_VENT_ONLY fan=$RC_VENT_FAN recirc=$RC_RECIRC min=${RC_MIN_MIN}m max=${RC_MAX_MIN}m log=$RC_LOG precond=$RC_PRECOND) ===="
     return 0
 }
 
 case "${1:-seatstate}" in
     get|state)
         load_conf
-        printf 'seats_heat=%s\nseats_vent=%s\nvent_only=%s\nvent_fan=%d\nrecirc=%s\nmin_min=%d\nmax_min=%d\nlog=%s\n' \
-            "$RC_SEATS_HEAT" "$RC_SEATS_VENT" "$RC_VENT_ONLY" "$RC_VENT_FAN" "$RC_RECIRC" "$RC_MIN_MIN" "$RC_MAX_MIN" "$RC_LOG"
+        printf 'seats_heat=%s\nseats_vent=%s\nvent_only=%s\nvent_fan=%d\nrecirc=%s\nmin_min=%d\nmax_min=%d\nlog=%s\nprecond=%s\n' \
+            "$RC_SEATS_HEAT" "$RC_SEATS_VENT" "$RC_VENT_ONLY" "$RC_VENT_FAN" "$RC_RECIRC" "$RC_MIN_MIN" "$RC_MAX_MIN" "$RC_LOG" "$RC_PRECOND"
         ;;
     json)
         print_json
@@ -2192,6 +2270,7 @@ CAR_UNLOCKED=$CAR_UNLOCKED
 CAR_ON=$CAR_ON
 EXT_LAUNCH_TS=$EXT_LAUNCH_TS
 EXT_DEADLINE=$EXT_DEADLINE
+RC_PRECOND_STARTED=$RC_PRECOND_STARTED
 EOF
         ;;
     watch)

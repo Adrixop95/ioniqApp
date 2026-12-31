@@ -40,6 +40,7 @@
 #define MAX_WORKERS  8
 
 #define STATUS_FRESH_MS     1200
+#define STATUS_SWR_MAX_MS   60000
 #define STATUS_FAST_MAX_MS  300000
 #define SAVED_FRESH_MS      120000
 #define WARM_STALE_GUARD_MS 15000
@@ -444,6 +445,85 @@ static CtlResult run_ctl(const char *action, const char *ssid, const char *psk,
     }
     if (truncated) return CTL_TRUNCATED;
     return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? CTL_OK : CTL_ERR;
+}
+
+static int read_small_file(const char *path, char *buf, size_t cap) {
+    if (!path || !buf || cap < 2) return 0;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, buf, cap - 1);
+    close(fd);
+    if (n <= 0) {
+        buf[0] = '\0';
+        return 0;
+    }
+    buf[n] = '\0';
+    return 1;
+}
+
+static long long read_uptime_sec(void) {
+    const char *uf = getenv("UPTIME_FILE");
+    if (!uf || !*uf) uf = "/proc/uptime";
+    char buf[64];
+    if (read_small_file(uf, buf, sizeof(buf))) {
+        char *ep = NULL;
+        long long v = strtoll(buf, &ep, 10);
+        if (ep != buf && v >= 0) return v;
+    }
+    time_t now = time(NULL);
+    return now > 0 ? (long long)now : 0;
+}
+
+static void read_usb_export_lock(int *active_out, long long *elapsed_out) {
+    if (active_out) *active_out = 0;
+    if (elapsed_out) *elapsed_out = 0;
+    const char *lock_dir = getenv("IONIQ_USB_EXPORT_LOCK");
+    if (!lock_dir || !*lock_dir) lock_dir = "/tmp/ioniq-usb-export.lock";
+
+    char pid_path[PATH_MAX];
+    char buf[64];
+    int n = snprintf(pid_path, sizeof(pid_path), "%s/pid", lock_dir);
+    if (n <= 0 || n >= (int)sizeof(pid_path)) return;
+    if (!read_small_file(pid_path, buf, sizeof(buf))) return;
+
+    char *ep = NULL;
+    long pid_l = strtol(buf, &ep, 10);
+    if (ep == buf || pid_l <= 0 || pid_l > INT_MAX) return;
+    if (kill((pid_t)pid_l, 0) != 0 && errno != EPERM) return;
+
+    if (active_out) *active_out = 1;
+    char st_path[PATH_MAX];
+    n = snprintf(st_path, sizeof(st_path), "%s/started", lock_dir);
+    if (n <= 0 || n >= (int)sizeof(st_path)) return;
+    if (!read_small_file(st_path, buf, sizeof(buf))) return;
+    long long started = strtoll(buf, &ep, 10);
+    if (ep == buf || started <= 0) return;
+    long long now = read_uptime_sec();
+    if (elapsed_out) *elapsed_out = (now >= started) ? (now - started) : 0;
+}
+
+static void patch_status_export_fields(char *json, size_t cap, int active, long long elapsed) {
+    if (!json || cap < 64) return;
+    char *start = strstr(json, "\"log_export_active\":");
+    if (!start) return;
+    char *el_key = strstr(start, "\"log_export_elapsed\":");
+    if (!el_key || (size_t)(el_key - start) > 64) return;
+    char *end = el_key + strlen("\"log_export_elapsed\":");
+    while (*end == ' ') end++;
+    if (*end == '-') end++;
+    while (isdigit((unsigned char)*end)) end++;
+
+    char rep[96];
+    int rlen = snprintf(rep, sizeof(rep),
+                        "\"log_export_active\":%s,\"log_export_elapsed\":%lld",
+                        active ? "true" : "false", elapsed < 0 ? 0LL : elapsed);
+    if (rlen <= 0 || rlen >= (int)sizeof(rep)) return;
+
+    size_t prefix_len = (size_t)(start - json);
+    size_t tail_len = strlen(end);
+    if (prefix_len + (size_t)rlen + tail_len + 1 > cap) return;
+    memmove(start + rlen, end, tail_len + 1);
+    memcpy(start, rep, (size_t)rlen);
 }
 
 static void cache_store_status(uint64_t expected_gen, const char *json) {
@@ -1202,15 +1282,31 @@ static void handle_client(int cfd) {
     if (g_cache && (is_status || is_saved)) {
         int64_t now = monotonic_ms();
         int hit = 0;
+        int need_warm = 0;
         int64_t age = 0;
+        int exp_active = 0;
+        long long exp_elapsed = 0;
+        if (is_status) {
+            read_usb_export_lock(&exp_active, &exp_elapsed);
+        }
         cache_lock();
         start_gen = g_cache->gen;
         if (is_status && g_cache->status_ts_ms > 0 && g_cache->status_len > 0) {
             age = now - g_cache->status_ts_ms;
             if (age < 0) age = 0;
-            if (age <= STATUS_FRESH_MS || (is_fast && age <= STATUS_FAST_MAX_MS)) {
+            if (age <= STATUS_FRESH_MS) {
                 memcpy(resp, g_cache->status_json, g_cache->status_len + 1);
                 hit = 1;
+            } else if (exp_active && age <= STATUS_FAST_MAX_MS) {
+                /* USB log collection is active: serve cached status with live C-parsed lock
+                 * state and zero extra shell forks while the 2-core Atom is busy (#201). */
+                memcpy(resp, g_cache->status_json, g_cache->status_len + 1);
+                hit = 1;
+            } else if (age <= STATUS_SWR_MAX_MS ||
+                       ((is_fast || g_cache->warming_status) && age <= STATUS_FAST_MAX_MS)) {
+                memcpy(resp, g_cache->status_json, g_cache->status_len + 1);
+                hit = 1;
+                need_warm = 1;
             }
         } else if (is_saved && g_cache->saved_ts_ms > 0 && g_cache->saved_len > 0) {
             age = now - g_cache->saved_ts_ms;
@@ -1223,9 +1319,12 @@ static void handle_client(int cfd) {
         cache_unlock();
 
         if (hit) {
+            if (is_status) {
+                patch_status_export_fields(resp, MAX_RESP, exp_active, exp_elapsed);
+            }
             send_json_ex(cfd, 200, "OK", resp, age);
             free(resp);
-            if (is_status && age > 1000) {
+            if (is_status && need_warm && !exp_active) {
                 trigger_async_warm(1, 0);
             }
             return;
