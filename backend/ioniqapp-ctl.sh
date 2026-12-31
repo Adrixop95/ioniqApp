@@ -36,8 +36,9 @@ OM_IAP2_DIR=${IONIQAPP_OM_IAP2_DIR:-/rw_data/om/iap2}
 SYS_NET=${IONIQ_SYS_CLASS_NET:-/sys/class/net}
 WT_ITZ_PATH=${IONIQAPP_WT_ITZ:-/Data/mnt-wt/shared/public/wt.itz}
 SSH_PORT=2222
-LAN_DIR=/rw_data/lan
-SINON_HOME=/tmp/sinon-home
+LAN_DIR=${IONIQAPP_LAN_DIR:-/rw_data/lan}
+SINON_HOME=${IONIQAPP_SINON_HOME:-/tmp/sinon-home}
+SSH_TMP=${IONIQAPP_SSH_TMP:-/tmp}
 
 log() {
     printf '[%s] %s\n' "$(date '+%H:%M:%S' 2>/dev/null || echo 00:00:00)" "$*" >> "$LOG_FILE" 2>/dev/null
@@ -5106,6 +5107,10 @@ fi
 # ============================================================================
 
 find_dropbear() {
+    if [ -n "${IONIQAPP_DROPBEAR:-}" ] && [ -x "$IONIQAPP_DROPBEAR" ]; then
+        echo "$IONIQAPP_DROPBEAR"
+        return 0
+    fi
     for p in "$LAN_DIR/dropbearmulti" "$BASE/bin/dropbearmulti" /usr/sbin/dropbearmulti /usr/sbin/dropbear; do
         [ -x "$p" ] && { echo "$p"; return 0; }
     done
@@ -5113,6 +5118,9 @@ find_dropbear() {
 }
 
 has_dropbear() {
+    if [ -n "${IONIQAPP_DROPBEAR:-}" ] && [ -x "$IONIQAPP_DROPBEAR" ]; then
+        return 0
+    fi
     for _dbp in "$LAN_DIR/dropbearmulti" "$BASE/bin/dropbearmulti" /usr/sbin/dropbearmulti /usr/sbin/dropbear; do
         [ -x "$_dbp" ] && return 0
     done
@@ -5934,25 +5942,47 @@ cmd_ssh_enable() {
     fi
 
     mkdir -p "$LAN_DIR" "$SINON_HOME/.ssh" 2>/dev/null
-    for ak in "$LAN_DIR/authorized_keys" "$BASE/authorized_keys" /etc/dropbear/authorized_keys; do
-        if [ -s "$ak" ] && [ ! -s "$SINON_HOME/.ssh/authorized_keys" ]; then
-            cp "$ak" "$SINON_HOME/.ssh/authorized_keys" 2>/dev/null
+    _ak_src=""
+    for ak in \
+        "$LAN_DIR/authorized_keys" \
+        "$BASE/authorized_keys" \
+        /rw_data/eris/authorized_keys \
+        /rw_data/.ssh/authorized_keys \
+        /home/root/.ssh/authorized_keys \
+        /root/.ssh/authorized_keys \
+        /etc/dropbear/authorized_keys; do
+        if [ -s "$ak" ]; then
+            _ak_src="$ak"
             break
         fi
     done
+    if [ -n "$_ak_src" ] && [ ! -s "$SINON_HOME/.ssh/authorized_keys" ]; then
+        cp "$_ak_src" "$SINON_HOME/.ssh/authorized_keys" 2>/dev/null || true
+    fi
     chmod 700 "$SINON_HOME" "$SINON_HOME/.ssh" 2>/dev/null || true
     [ -f "$SINON_HOME/.ssh/authorized_keys" ] && chmod 600 "$SINON_HOME/.ssh/authorized_keys" 2>/dev/null || true
-
-    if [ -L /tmp/shadow ]; then
-        t=$(readlink /tmp/shadow 2>/dev/null)
-        [ -n "$t" ] && [ -f "$t" ] && cp "$t" /tmp/.sh 2>/dev/null && chmod 600 /tmp/.sh && mv -f /tmp/.sh /tmp/shadow
+    if [ -n "$_ak_src" ]; then
+        for _rh in ${IONIQAPP_ROOT_HOMES:-/home/root /root}; do
+            [ -d "$_rh" ] && [ -w "$_rh" ] || continue
+            if [ ! -s "$_rh/.ssh/authorized_keys" ]; then
+                if mkdir -p "$_rh/.ssh" 2>/dev/null && cp "$_ak_src" "$_rh/.ssh/authorized_keys" 2>/dev/null; then
+                    chmod 700 "$_rh/.ssh" 2>/dev/null || true
+                    chmod 600 "$_rh/.ssh/authorized_keys" 2>/dev/null || true
+                fi
+            fi
+        done
     fi
-    [ -f /tmp/passwd ] || : > /tmp/passwd
-    [ -f /tmp/shadow ] || : > /tmp/shadow
-    [ -f /tmp/shells ] || : > /tmp/shells
-    grep -qx /bin/sh /tmp/shells 2>/dev/null || echo /bin/sh >> /tmp/shells
-    grep -q '^sinon:' /tmp/passwd 2>/dev/null || echo 'sinon:x:0:0:SINON:/tmp/sinon-home:/bin/sh' >> /tmp/passwd
-    grep -q '^sinon:' /tmp/shadow 2>/dev/null || echo 'sinon:!:19000:0:99999:7:::' >> /tmp/shadow
+
+    if [ -L "$SSH_TMP/shadow" ]; then
+        t=$(readlink "$SSH_TMP/shadow" 2>/dev/null)
+        [ -n "$t" ] && [ -f "$t" ] && cp "$t" "$SSH_TMP/.sh" 2>/dev/null && chmod 600 "$SSH_TMP/.sh" && mv -f "$SSH_TMP/.sh" "$SSH_TMP/shadow"
+    fi
+    [ -f "$SSH_TMP/passwd" ] || : > "$SSH_TMP/passwd"
+    [ -f "$SSH_TMP/shadow" ] || : > "$SSH_TMP/shadow"
+    [ -f "$SSH_TMP/shells" ] || : > "$SSH_TMP/shells"
+    grep -qx /bin/sh "$SSH_TMP/shells" 2>/dev/null || echo /bin/sh >> "$SSH_TMP/shells"
+    grep -q '^sinon:' "$SSH_TMP/passwd" 2>/dev/null || echo 'sinon:x:0:0:SINON:/tmp/sinon-home:/bin/sh' >> "$SSH_TMP/passwd"
+    grep -q '^sinon:' "$SSH_TMP/shadow" 2>/dev/null || echo 'sinon:!:19000:0:99999:7:::' >> "$SSH_TMP/shadow"
 
     HK="$LAN_DIR/host_key"
     if [ ! -s "$HK" ]; then
@@ -5983,19 +6013,29 @@ cmd_ssh_enable() {
         sleep 1
     fi
 
+    # Probe dropbear help for optional flags: older Yocto/ERIS dropbear lacks -e (added in 2020.79)
+    case "$DB" in
+        *dropbearmulti) _dbh=$("$DB" dropbear -h 2>&1 || true) ;;
+        *)              _dbh=$("$DB" -h 2>&1 || true) ;;
+    esac
+    _dbh_sp=$(printf '%s' "$_dbh" | tr '\t\r\n' '   ')
+    _db_flags="-s"
+    case " $_dbh_sp " in *" -e "*) _db_flags="$_db_flags -e" ;; esac
+    case " $_dbh_sp " in *" -m "*) _db_flags="$_db_flags -m" ;; esac
+
     case "$DB" in
         *dropbearmulti)
             if command -v setsid >/dev/null 2>&1; then
-                setsid "$DB" dropbear -s -e -m -r "$HK" -p "0.0.0.0:$SSH_PORT" -P "$LAN_DIR/db.pid" </dev/null >> "$LOG_FILE" 2>&1 &
+                setsid "$DB" dropbear $_db_flags -r "$HK" -p "0.0.0.0:$SSH_PORT" -P "$LAN_DIR/db.pid" </dev/null >> "$LOG_FILE" 2>&1 &
             else
-                nohup "$DB" dropbear -s -e -m -r "$HK" -p "0.0.0.0:$SSH_PORT" -P "$LAN_DIR/db.pid" </dev/null >> "$LOG_FILE" 2>&1 &
+                nohup "$DB" dropbear $_db_flags -r "$HK" -p "0.0.0.0:$SSH_PORT" -P "$LAN_DIR/db.pid" </dev/null >> "$LOG_FILE" 2>&1 &
             fi
             ;;
         *)
             if command -v setsid >/dev/null 2>&1; then
-                setsid "$DB" -s -e -m -r "$HK" -p "0.0.0.0:$SSH_PORT" -P "$LAN_DIR/db.pid" </dev/null >> "$LOG_FILE" 2>&1 &
+                setsid "$DB" $_db_flags -r "$HK" -p "0.0.0.0:$SSH_PORT" -P "$LAN_DIR/db.pid" </dev/null >> "$LOG_FILE" 2>&1 &
             else
-                nohup "$DB" -s -e -m -r "$HK" -p "0.0.0.0:$SSH_PORT" -P "$LAN_DIR/db.pid" </dev/null >> "$LOG_FILE" 2>&1 &
+                nohup "$DB" $_db_flags -r "$HK" -p "0.0.0.0:$SSH_PORT" -P "$LAN_DIR/db.pid" </dev/null >> "$LOG_FILE" 2>&1 &
             fi
             ;;
     esac

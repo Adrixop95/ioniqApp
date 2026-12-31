@@ -64,6 +64,8 @@ Rectangle {
     property string screenHtml: "<span style=\"color:" + th.termConnecting + ";\">Connecting to terminal daemon (127.0.0.1:8788)...</span>"
     property int termCols: 120
     property int termRows: 20
+    property int scrollOff: 0
+    property int scrollMax: 0
 
     property bool kbOpen: true
     property bool shifted: false
@@ -205,6 +207,8 @@ Rectangle {
         if (isDestroyed) return;
         playBeep();
         inputQueue = "";
+        scrollOff = 0;
+        scrollMax = 0;
         var xhr = new XMLHttpRequest();
         xhr.open("POST", termApi + "/api/term/reset");
         xhr.onreadystatechange = function() {
@@ -215,6 +219,37 @@ Rectangle {
             }
         };
         xhr.send("");
+    }
+
+    function postScroll(body) {
+        if (isDestroyed) return;
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", termApi + "/api/term/scroll");
+        xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+        xhr.onreadystatechange = function() {
+            if (isDestroyed) return;
+            if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
+                try {
+                    var d = JSON.parse(xhr.responseText);
+                    if (d && d.ok) {
+                        if (typeof d.scroll_off === "number") scrollOff = d.scroll_off;
+                        if (typeof d.scroll_max === "number") scrollMax = d.scroll_max;
+                    }
+                } catch (e) {}
+                pollScreen(true);
+            }
+        };
+        xhr.send(body);
+    }
+
+    function scrollBy(delta) {
+        if (!delta || isDestroyed) return;
+        postScroll("delta=" + delta);
+    }
+
+    function scrollBottom() {
+        if (isDestroyed) return;
+        postScroll("reset=1");
     }
 
     function pollScreen(force) {
@@ -244,6 +279,8 @@ Rectangle {
                         var d = JSON.parse(xhr.responseText);
                         if (d && d.ok) {
                             shellAlive = !!d.alive;
+                            if (typeof d.scroll_off === "number") scrollOff = d.scroll_off;
+                            if (typeof d.scroll_max === "number") scrollMax = d.scroll_max;
                             if (d.changed && typeof d.html === "string") {
                                 var nseq = d.seq || 0;
                                 if (force || nseq >= lastSeq) {
@@ -386,11 +423,77 @@ Rectangle {
             }
         }
 
-        // Right OEM Action Button: Keyboard toggle
+        // Right OEM Action Buttons: Scrollback + Keyboard toggle
         Row {
             anchors.right: parent.right; anchors.rightMargin: 16
             anchors.verticalCenter: parent.verticalCenter
             spacing: 10
+
+            Rectangle {
+                visible: scrollOff > 0
+                width: 184; height: 68; radius: 14
+                color: botMa.pressed ? cAccentPressed : cAccent
+                Text {
+                    anchors.centerIn: parent
+                    text: "Bottom (-" + scrollOff + ")"
+                    color: "#FFFFFF"
+                    font.family: "HKMC_FONT_B"
+                    font.pixelSize: 24
+                }
+                MouseArea {
+                    id: botMa; anchors.fill: parent
+                    onClicked: {
+                        playBeep();
+                        scrollBottom();
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 104; height: 68; radius: 14
+                opacity: scrollOff < scrollMax ? 1.0 : 0.45
+                color: pgUpMa.pressed ? cBtnPressed : cBtnBg
+                border.color: pgUpMa.pressed ? cAccent : cBtnBorder
+                border.width: 1
+                Text {
+                    anchors.centerIn: parent
+                    text: "PgUp"
+                    color: pgUpMa.pressed ? cAccent : cText
+                    font.family: "HKMC_FONT_R"
+                    font.pixelSize: 26
+                }
+                MouseArea {
+                    id: pgUpMa; anchors.fill: parent
+                    onClicked: {
+                        if (scrollOff >= scrollMax) return;
+                        playBeep();
+                        scrollBy(kbOpen ? 6 : 14);
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 104; height: 68; radius: 14
+                opacity: scrollOff > 0 ? 1.0 : 0.45
+                color: pgDnMa.pressed ? cBtnPressed : cBtnBg
+                border.color: pgDnMa.pressed ? cAccent : cBtnBorder
+                border.width: 1
+                Text {
+                    anchors.centerIn: parent
+                    text: "PgDn"
+                    color: pgDnMa.pressed ? cAccent : cText
+                    font.family: "HKMC_FONT_R"
+                    font.pixelSize: 26
+                }
+                MouseArea {
+                    id: pgDnMa; anchors.fill: parent
+                    onClicked: {
+                        if (scrollOff <= 0) return;
+                        playBeep();
+                        scrollBy(-(kbOpen ? 6 : 14));
+                    }
+                }
+            }
 
             Rectangle {
                 width: 210; height: 68; radius: 14
@@ -454,8 +557,35 @@ Rectangle {
 
         MouseArea {
             anchors.fill: parent
-            onClicked: {
-                if (!kbOpen) {
+            property real dragStartY: 0
+            property real dragLastY: 0
+            property real dragAccum: 0
+            property bool dragMoved: false
+            onPressed: {
+                dragStartY = mouse.y;
+                dragLastY = mouse.y;
+                dragAccum = 0;
+                dragMoved = false;
+            }
+            onPositionChanged: {
+                var step = mouse.y - dragLastY;
+                dragLastY = mouse.y;
+                if (Math.abs(mouse.y - dragStartY) >= 12) dragMoved = true;
+                if (dragMoved) {
+                    dragAccum += step;
+                    var rows = 0;
+                    if (dragAccum >= 22) {
+                        rows = Math.floor(dragAccum / 22);
+                        dragAccum -= rows * 22;
+                    } else if (dragAccum <= -22) {
+                        rows = Math.ceil(dragAccum / 22);
+                        dragAccum -= rows * 22;
+                    }
+                    if (rows !== 0) scrollBy(rows);
+                }
+            }
+            onReleased: {
+                if (!dragMoved && !kbOpen) {
                     playBeep();
                     kbOpen = true;
                     resizePty();
