@@ -2908,7 +2908,9 @@ cmd_mute_ims_osd() {
             chsmack -a '*' "$BASE/mute_ims_osd" 2>/dev/null || true
             sync 2>/dev/null || true
             log "mute_ims_osd: on"
-            printf '{"ok":true,"mute_ims_osd":true,"message":"%s"}\n' "$(msg mute_ims_on)"
+            # laid over at the start of the screen only when the option is on (ioniqapp-boot.sh)
+            if grep -q '/mainOSD\.qml ' "${IONIQAPP_MOUNTS_FILE:-/proc/mounts}" 2>/dev/null; then _mm=$(msg mute_ims_on); else _mm=$(msg mute_ims_next); fi
+            printf '{"ok":true,"mute_ims_osd":true,"message":"%s"}\n' "$_mm"
             ;;
         0|off|false|disable)
             gone "$BASE/mute_ims_osd" || { save_failed; return; }

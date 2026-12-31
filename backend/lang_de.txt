@@ -351,6 +351,7 @@ charge_start_sent=Befehl zum Ladestart über CAN gesendet.
 charge_stop_sent=Befehl zum Ladestopp über CAN gesendet.
 charge_tx_failed=Ladebefehl konnte nicht über CAN gesendet werden.
 mute_ims_on=Sitzspeicher-Hinweis während der Fahrt stummgeschaltet.
+mute_ims_next=Der Sitzspeicher-Hinweis wird nach dem nächsten Start des Bildschirms stummgeschaltet.
 mute_ims_off=Sitzspeicher-Hinweis auf Werkseinstellung zurückgesetzt.
 ev6_home_on=Kia EV6 Startbildschirm-Grafik aktiviert.
 ev6_home_off=Originale Startbildschirm-Grafik wiederhergestellt.

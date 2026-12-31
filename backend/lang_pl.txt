@@ -351,6 +351,7 @@ charge_start_sent=Wysłano polecenie rozpoczęcia ładowania po CAN.
 charge_stop_sent=Wysłano polecenie zatrzymania ładowania po CAN.
 charge_tx_failed=Nie udało się wysłać polecenia ładowania po CAN.
 mute_ims_on=Wyciszono komunikat pamięci fotela podczas jazdy.
+mute_ims_next=Komunikat pamięci fotela będzie wyciszony po następnym uruchomieniu ekranu.
 mute_ims_off=Przywrócono fabryczny komunikat pamięci fotela.
 ev6_home_on=Włączono grafikę Kia EV6 na ekranie głównym.
 ev6_home_off=Przywrócono fabryczną grafikę ekranu głównego.

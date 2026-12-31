@@ -351,6 +351,7 @@ charge_start_sent=Start-ladning kommando sendt over CAN.
 charge_stop_sent=Stop-ladning kommando sendt over CAN.
 charge_tx_failed=Kunne ikke sende ladekommando over CAN.
 mute_ims_on=Sædehukommelses-popup under kørsel skjult.
+mute_ims_next=Beskeden om sædehukommelse skjules efter næste start af skærmen.
 mute_ims_off=Sædehukommelses-popup gendannet til standard.
 ev6_home_on=Kia EV6 startskærmsgrafik aktiveret.
 ev6_home_off=Standard startskærmsgrafik gendannet.

@@ -351,6 +351,7 @@ charge_start_sent=Şarj başlatma komutu CAN üzerinden gönderildi.
 charge_stop_sent=Şarj durdurma komutu CAN üzerinden gönderildi.
 charge_tx_failed=Şarj komutu CAN üzerinden gönderilemedi.
 mute_ims_on=Sürüş sırasında koltuk hafızası uyarısı gizlendi.
+mute_ims_next=Koltuk hafızası uyarısı, ekranın bir sonraki açılışından sonra gizlenecek.
 mute_ims_off=Koltuk hafızası uyarısı varsayılana döndürüldü.
 ev6_home_on=Kia EV6 ana ekran grafiği etkinleştirildi.
 ev6_home_off=Varsayılan ana ekran grafiği geri yüklendi.
