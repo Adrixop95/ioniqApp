@@ -351,6 +351,7 @@ charge_start_sent=Commande de démarrage de charge envoyée sur le bus CAN.
 charge_stop_sent=Commande d'arrêt de charge envoyée sur le bus CAN.
 charge_tx_failed=Impossible d'envoyer la commande de charge sur le bus CAN.
 mute_ims_on=Alerte mémoire de siège en roulant masquée.
+mute_ims_next=Le message de mémoire du siège sera masqué après le prochain démarrage de l'écran.
 mute_ims_off=Alerte mémoire de siège rétablie d'origine.
 ev6_home_on=Illustration Kia EV6 de l'écran d'accueil activée.
 ev6_home_off=Illustration d'origine de l'écran d'accueil rétablie.

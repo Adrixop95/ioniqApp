@@ -351,6 +351,7 @@ charge_start_sent=Start-charge command sent over CAN.
 charge_stop_sent=Stop-charge command sent over CAN.
 charge_tx_failed=Could not send charging command over CAN.
 mute_ims_on=Seat memory driving popup muted.
+mute_ims_next=Seat memory driving popup will be muted after the next start of the screen.
 mute_ims_off=Seat memory driving popup restored to stock.
 ev6_home_on=Kia EV6 Home screen graphic enabled.
 ev6_home_off=Stock Home screen graphic restored.

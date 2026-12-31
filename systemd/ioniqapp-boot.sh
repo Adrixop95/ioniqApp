@@ -725,8 +725,9 @@ do_start() {
             fi
         done
 
-        # Bind AppOSDManager mainOSD.qml overlay (opt-in behavior gated by /rw_data/ioniqapp/mute_ims_osd)
-        do_bind_osd || true
+        # AppOSDManager's mainOSD.qml only with the option on: the launcher waits for this, and the changed file looks for
+        # the option every 5 s. Switched on later, it works from the next start of the screen (ioniqapp-ctl.sh says so).
+        [ ! -f "$BASE/mute_ims_osd" ] || do_bind_osd || true
 
         # Conditionally bind Auto-Confirm QML ONLY when enabled (/rw_data/ioniqapp/skip_confirm)
         if [ -f "$BASE/skip_confirm" ]; then

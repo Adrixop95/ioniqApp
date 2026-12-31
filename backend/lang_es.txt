@@ -351,6 +351,7 @@ charge_start_sent=Comando de inicio de carga enviado por CAN.
 charge_stop_sent=Comando de parada de carga enviado por CAN.
 charge_tx_failed=No se pudo enviar el comando de carga por CAN.
 mute_ims_on=Aviso de memoria de asiento en marcha silenciado.
+mute_ims_next=El aviso de memoria del asiento se silenciará tras el próximo inicio de la pantalla.
 mute_ims_off=Aviso de memoria de asiento restaurado de serie.
 ev6_home_on=Gráfico Kia EV6 de pantalla de inicio activado.
 ev6_home_off=Gráfico de pantalla de inicio de serie restaurado.

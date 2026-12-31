@@ -351,6 +351,7 @@ charge_start_sent=Kommando för att starta laddning skickat via CAN.
 charge_stop_sent=Kommando för att stoppa laddning skickat via CAN.
 charge_tx_failed=Kunde inte skicka laddningskommando via CAN.
 mute_ims_on=Popup för sätesminne under körning dold.
+mute_ims_next=Meddelandet om sätesminnet tystas efter nästa start av skärmen.
 mute_ims_off=Popup för sätesminne återställd till standard.
 ev6_home_on=Kia EV6-grafik på hemskärmen aktiverad.
 ev6_home_off=Standardgrafik på hemskärmen återställd.

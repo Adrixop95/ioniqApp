@@ -351,6 +351,7 @@ charge_start_sent=Príkaz na spustenie nabíjania odoslaný cez CAN.
 charge_stop_sent=Príkaz na zastavenie nabíjania odoslaný cez CAN.
 charge_tx_failed=Nepodarilo sa odoslať príkaz nabíjania cez CAN.
 mute_ims_on=Upozornenie pamäte sedadla počas jazdy skryté.
+mute_ims_next=Hlásenie pamäte sedadla bude stlmené po ďalšom spustení obrazovky.
 mute_ims_off=Upozornenie pamäte sedadla obnovené na pôvodné.
 ev6_home_on=Grafika Kia EV6 na domovskej obrazovke zapnutá.
 ev6_home_off=Pôvodná grafika domovskej obrazovky obnovená.
