@@ -108,5 +108,5 @@ kill -9 "$(cat "$RUN/drivedata.pid")"; sleep 0.3; [ -e "$RUN/drive-data" ] || fa
 dd stop; [ ! -e "$RUN/drive-data" ] || fail "the file of a killed reader stays"
 
 # Started and stopped with the rest
-for w in restart stop; do grep -q "ioniq-drivedata.sh\" $w" "$ROOT/systemd/ioniqapp-boot.sh" || fail "boot script: $w"; done
+grep -q 'ioniq-drivedata.sh" stop' "$ROOT/systemd/ioniqapp-boot.sh" || fail "boot script: stop"     # its start: tests/boot-guard.sh
 echo "drive-data: ok"
