@@ -335,6 +335,8 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
             "    property bool ioniqStarArmed: true\n"
             "    property int ioniqStarLastCount: -1\n"
             "    property bool ioniqStarOld: false\n"
+            "    property var ioniqStarXhr: null\n"
+            "    property int ioniqStarAge: 0\n"
             "    property bool ioniqStarToggle: false\n"
             "    property double ioniqBgTransitionTs: 0\n"
             "    function ioniqRefreshBrand() {\n"
@@ -569,10 +571,21 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
     }}
 
     function ioniqCheckStarKey() {{
+        if (ioniqStarXhr) {{    // one at a time: with a backend that hangs they would pile up; given up after 4.5 s
+            ioniqStarAge = ioniqStarAge + 1
+            if (ioniqStarAge < 7) return
+            var gone = ioniqStarXhr
+            ioniqStarXhr = null
+            try {{ gone.abort() }} catch (e) {{}}
+        }}
+        ioniqStarAge = 0
         var xhr = new XMLHttpRequest()
+        ioniqStarXhr = xhr
         xhr.open("GET", "http://127.0.0.1:8787/api/starkey/poll", true)
         xhr.onreadystatechange = function() {{
-            if (xhr.readyState !== XMLHttpRequest.DONE || xhr.status !== 200) return
+            if (xhr.readyState !== XMLHttpRequest.DONE || ioniqStarXhr !== xhr) return
+            ioniqStarXhr = null
+            if (xhr.status !== 200) return
             try {{
                 var d = JSON.parse(xhr.responseText)
                 if (!d || !d.ok) return
@@ -601,7 +614,7 @@ def patch_home_main(src, ui_base="file:///rw_data/ioniqapp/ui"):
                 }}
             }} catch (e) {{}}
         }}
-        try {{ xhr.send(null) }} catch (e) {{}}
+        try {{ xhr.send(null) }} catch (e) {{ ioniqStarXhr = null }}
     }}
 
     Timer {{
