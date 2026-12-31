@@ -89,7 +89,7 @@ E
     is "$ALL" "everything"
     # every settings file the scripts know is known here too
     for f in $(sed -n 's/^[A-Z_]*FLAG="$BASE\/\([a-z_]*\)".*/\1/p' backend/ioniq-ota.sh backend/ioniq-starkey.sh backend/ioniq-rclimate.sh backend/ioniq-autoproj.sh); do
-        case $f in star_toggle|swrc_swap) continue ;; esac     # how a key works, arms nothing by itself
+        case $f in star_toggle|swrc_swap|tunekey_mode) continue ;; esac     # how a key works, arms nothing by itself
         grep -q "BASE[\"]*/$f" "$tmp/watch.sh" || fail "start_watchers does not know $f"
     done
 )
