@@ -413,16 +413,26 @@ fi
 renice -n 15 -p $$ >/dev/null 2>&1 || true
 
 POPUP_ONLY=0
+START_POPUP_ONLY=0
 if [ "${1:-}" = "--popup-only" ]; then
     POPUP_ONLY=1
+    shift
+elif [ "${1:-}" = "--collect-start-popup" ]; then
+    START_POPUP_ONLY=1
     shift
 fi
 
 USB=${1:-}
 if [ -z "$USB" ] || [ ! -d "$USB" ]; then
-    echo "usage: $0 [--popup-only] <usb_root>" >&2
+    echo "usage: $0 [--popup-only|--collect-start-popup] <usb_root>" >&2
     exit 1
 fi
+
+usb_is_ignored() {
+    [ -n "${1:-}" ] || return 1
+    [ -e "$1/.ioniqapp-ignore" ] || [ -e "$1/ioniqapp-ignore" ] || \
+    [ -e "$1/.ioniqapp-ignore.txt" ] || [ -e "$1/ioniqapp-ignore.txt" ]
+}
 
 # Per-file + directory fsync helper: Gen5W_L mounts exFAT sticks via Tuxera texfat.ko, whose
 # super_operations::sync_fs (called by `sync`) does not update per-file ValidDataLength or issue
@@ -450,22 +460,10 @@ usb_fsync() {
     sync 2>/dev/null || true
 }
 
-show_popup() {
-    [ "${COLLECT_NO_POPUP:-0}" = "1" ] && return 0
-    # Language files sit next to this script, or in the installed app; plain English if neither has them
-    _T="IONIQ Tools - Logs Ready"
-    _B="Diagnostic report saved to USB (passwords & private info removed). You can unplug the USB stick now."
-    SETTINGS_FILE="$RW_IQ/settings.conf"
-    for LANG_DIR in "${0%/*}" "$RW_IQ/bin"; do
-        if [ -f "$LANG_DIR/ioniq-lang.sh" ] && [ -f "$LANG_DIR/lang_en.txt" ]; then
-            . "$LANG_DIR/ioniq-lang.sh"
-            _T=$(msg collect_done_title)
-            _B=$(msg collect_done_body)
-            break
-        fi
-    done
+send_popup_text() {
+    _T=$1; _B=$2; _MS=${3:-10000}
     if [ -x "$RW_IQ/bin/ioniq-popup.sh" ]; then
-        /bin/sh "$RW_IQ/bin/ioniq-popup.sh" "$_T" "$_B" 10000 >/dev/null 2>&1 || true
+        /bin/sh "$RW_IQ/bin/ioniq-popup.sh" "$_T" "$_B" "$_MS" >/dev/null 2>&1 || true
         return 0
     fi
     command -v dbus-send >/dev/null 2>&1 || return 0
@@ -480,7 +478,6 @@ show_popup() {
     fi
     [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || return 0
     export DBUS_SESSION_BUS_ADDRESS
-    _MS=10000
     _le() { echo "$(($1 & 255)),$(($1 >> 8 & 255)),$(($1 >> 16 & 255)),$(($1 >> 24 & 255))"; }
     _bytes() { printf %s "$1" | od -An -v -tu1 | tr -s ' \n' ',' | sed 's/^,//; s/,$//'; }
     _p="$(_le 1),$(_le 1),$(_le 0),$(_le 2001),$(_le "$_MS"),$(_le "$(printf %s "$_T" | wc -c)"),$(_le "$(printf %s "$_B" | wc -c)"),$(_le 1),$(_le 0),$(_le 0)"
@@ -494,8 +491,50 @@ show_popup() {
         int32:250 "array:byte:$_p" >/dev/null 2>&1 || true
 }
 
+show_popup() {
+    [ "${COLLECT_NO_POPUP:-0}" = "1" ] && return 0
+    # Language files sit next to this script, or in the installed app; plain English if neither has them
+    _T="IONIQ Tools - Logs Ready"
+    _B="Diagnostic report saved to USB (passwords & private info removed). You can unplug the USB stick now."
+    SETTINGS_FILE="$RW_IQ/settings.conf"
+    for LANG_DIR in "${0%/*}" "$RW_IQ/bin"; do
+        if [ -f "$LANG_DIR/ioniq-lang.sh" ] && [ -f "$LANG_DIR/lang_en.txt" ]; then
+            . "$LANG_DIR/ioniq-lang.sh"
+            _T=$(msg collect_done_title)
+            _B=$(msg collect_done_body)
+            break
+        fi
+    done
+    send_popup_text "$_T" "$_B" 10000
+}
+
+show_start_popup() {
+    [ "${COLLECT_NO_POPUP:-0}" = "1" ] && return 0
+    _T="IONIQ Tools - Collecting Logs"
+    _B="Collecting diagnostic logs to USB (about 20 to 45 seconds). Please leave the USB stick plugged in until a pop-up confirms it is safe to unplug."
+    SETTINGS_FILE="$RW_IQ/settings.conf"
+    for LANG_DIR in "${0%/*}" "$RW_IQ/bin"; do
+        if [ -f "$LANG_DIR/ioniq-lang.sh" ] && [ -f "$LANG_DIR/lang_en.txt" ]; then
+            . "$LANG_DIR/ioniq-lang.sh"
+            _T=$(msg collect_start_title)
+            _B=$(msg collect_start_body)
+            break
+        fi
+    done
+    send_popup_text "$_T" "$_B" 9000
+}
+
 if [ "$POPUP_ONLY" = "1" ]; then
     show_popup
+    exit 0
+fi
+
+if [ "$START_POPUP_ONLY" = "1" ]; then
+    show_start_popup
+    exit 0
+fi
+
+if usb_is_ignored "$USB"; then
     exit 0
 fi
 

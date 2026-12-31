@@ -244,4 +244,65 @@ esac
 [ $((t1 - t0)) -ge 1 ] || fail "export did not wait for active lock holder (elapsed=$((t1 - t0))s)"
 [ ! -d "$IONIQ_USB_EXPORT_LOCK" ] || fail "lock left behind after serialized export"
 
+# 6. ioniqapp-ignore opt-out marker (ioniqApp#199): ignored USB mount #1 is never remounted or written,
+#    exports land on mount #2, and both payload.sh and collect_logs.sh exit 0 untouched on an ignored stick.
+mkdir -p "$tmp/m1" "$tmp/m2"
+: > "$tmp/m1/ioniqapp-ignore"
+sed -n '/^usb_is_ignored() {/,/^}/p; /^find_writable_usb() {/,/^}/p' backend/ioniqapp-ctl.sh \
+    | sed "s|\^/media/usb|^$tmp/m|g" > "$tmp/fwu.sh"
+printf '/dev/sda1 %s/m1 vfat ro 0 0\n/dev/sdb1 %s/m2 vfat rw 0 0\n' "$tmp" "$tmp" > "$tmp/usb.mounts"
+: > "$tmp/mount.calls"
+got_usb=$(
+    IONIQ_MOUNTS_FILE="$tmp/usb.mounts"
+    IONIQAPP_MOCK=0
+    mount() { printf '%s\n' "$*" >> "$tmp/mount.calls"; }
+    . "$tmp/fwu.sh"
+    find_writable_usb
+)
+[ "$got_usb" = "$tmp/m2" ] || fail "find_writable_usb did not skip ignored mount #1: got=$got_usb"
+if grep -q "$tmp/m1" "$tmp/mount.calls"; then fail "mount -o remount,rw called on ignored mount #1"; fi
+[ ! -e "$tmp/m1/.iq_wtest" ] || fail ".iq_wtest touched ignored mount #1"
+rm -f "$tmp/m1/ioniqapp-ignore"; : > "$tmp/m1/.ioniqapp-ignore.txt"
+got_usb2=$(
+    IONIQ_MOUNTS_FILE="$tmp/usb.mounts"
+    IONIQAPP_MOCK=0
+    mount() { printf '%s\n' "$*" >> "$tmp/mount.calls"; }
+    . "$tmp/fwu.sh"
+    find_writable_usb
+)
+[ "$got_usb2" = "$tmp/m2" ] || fail "find_writable_usb did not skip .ioniqapp-ignore.txt: got=$got_usb2"
+if grep -q "$tmp/m1" "$tmp/mount.calls"; then fail "mount called on .ioniqapp-ignore.txt mount"; fi
+sh "$tmp/collect_logs.sh" "$tmp/m1" > /dev/null 2>&1 || fail "collect_logs.sh failed on ignored stick"
+[ ! -e "$tmp/m1/ioniqApp-bugreport.txt" ] && [ ! -e "$tmp/m1/IONIQAPP-LOGS-READY.txt" ] || fail "collect_logs.sh wrote to ignored stick"
+cp deploy/payload.sh "$tmp/m1/payload.sh"; : > "$tmp/m1/collect-ioniqapp"
+sh "$tmp/m1/payload.sh" "$tmp/m1" > /dev/null 2>&1 || fail "deploy/payload.sh failed on ignored stick"
+[ ! -e "$tmp/m1/IONIQAPP-INSTALL.log" ] && [ ! -e "$tmp/m1/ioniqApp-bugreport.txt" ] || fail "deploy/payload.sh wrote to ignored stick"
+
+# 7. Live log export status in /api/status + --collect-start-popup (ioniqApp#201)
+mkdir -p "$tmp/st_base/bin" "$tmp/st_base/logs" "$tmp/st_run" "$tmp/st_om/iap2"
+cp backend/*.sh backend/lang_*.txt "$tmp/st_base/bin/"
+sed "s|/rw_data/om|$tmp/st_om|g" backend/ioniqapp-ctl.sh > "$tmp/st_base/bin/ioniqapp-ctl.sh"
+printf '200.50 100.00\n' > "$tmp/st_uptime"
+st_idle=$(IONIQAPP_MOCK=1 IONIQAPP_BASE="$tmp/st_base" IONIQAPP_IAP2_RUN="$tmp/st_run" IONIQAPP_OM_DIR="$tmp/st_om" \
+    IONIQ_USB_EXPORT_LOCK="$tmp/st_lock" UPTIME_FILE="$tmp/st_uptime" sh "$tmp/st_base/bin/ioniqapp-ctl.sh" status)
+case "$st_idle" in *'"log_export_active":false,"log_export_elapsed":0'*) ;; *) fail "idle status missing log_export_active=false: $st_idle" ;; esac
+mkdir -p "$tmp/st_lock"
+sleep 10 &
+_st_p=$!
+printf '%s\n' "$_st_p" > "$tmp/st_lock/pid"
+printf '185\n' > "$tmp/st_lock/started"
+st_busy=$(IONIQAPP_MOCK=1 IONIQAPP_BASE="$tmp/st_base" IONIQAPP_IAP2_RUN="$tmp/st_run" IONIQAPP_OM_DIR="$tmp/st_om" \
+    IONIQ_USB_EXPORT_LOCK="$tmp/st_lock" UPTIME_FILE="$tmp/st_uptime" sh "$tmp/st_base/bin/ioniqapp-ctl.sh" status)
+kill "$_st_p" 2>/dev/null || true; wait "$_st_p" 2>/dev/null || true
+rm -rf "$tmp/st_lock"
+case "$st_busy" in *'"log_export_active":true,"log_export_elapsed":15'*) ;; *) fail "active status wrong: $st_busy" ;; esac
+mkdir -p "$tmp/pop_iq/bin"
+cat > "$tmp/pop_iq/bin/ioniq-popup.sh" <<EOF
+#!/bin/sh
+printf '%s|%s|%s\n' "\$1" "\$2" "\$3" >> "$tmp/start_pop"
+EOF
+chmod 755 "$tmp/pop_iq/bin/ioniq-popup.sh"
+COLLECT_NO_POPUP=0 COLLECT_RW_IQ="$tmp/pop_iq" sh "$tmp/collect_logs.sh" --collect-start-popup "$tmp/usb"
+grep -q 'Collecting Logs|.*20 to 45 seconds.*|9000' "$tmp/start_pop" || fail "collect-start-popup output wrong: $(cat "$tmp/start_pop" 2>/dev/null)"
+
 echo "logs-export: ok"

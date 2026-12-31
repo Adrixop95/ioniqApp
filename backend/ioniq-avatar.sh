@@ -107,9 +107,16 @@ hook() {
     [ "$_ok" -gt 0 ]
 }
 
+usb_is_ignored() {
+    [ -n "${1:-}" ] || return 1
+    [ -e "$1/.ioniqapp-ignore" ] || [ -e "$1/ioniqapp-ignore" ] || \
+    [ -e "$1/.ioniqapp-ignore.txt" ] || [ -e "$1/ioniqapp-ignore.txt" ]
+}
+
 find_photo() {
     awk '$2 ~ "^/media/usb" || $2 ~ "^/run/media" || $2 ~ "^/mnt/usb" {print $2}' "$MOUNTS" 2>/dev/null |
         while IFS= read -r _m; do
+            usb_is_ignored "$_m" && continue
             for _f in "$_m"/[Pp][Rr][Oo][Ff][Ii][Ll][Ee]"$1".* "$_m"/*/[Pp][Rr][Oo][Ff][Ii][Ll][Ee]"$1".*; do
                 case "$_f" in *.[Jj][Pp][Gg]|*.[Jj][Pp][Ee][Gg]|*.[Pp][Nn][Gg]) ;; *) continue ;; esac
                 [ -f "$_f" ] && [ -r "$_f" ] || continue

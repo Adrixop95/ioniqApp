@@ -219,6 +219,8 @@ Rectangle {
     property bool tbtOnboard: false
     property int aaDpi: 0
     property bool aaDhu: false
+    property bool logExportActive: false
+    property int logExportElapsed: 0
     property string sliMode: "off"
     property bool sliWatcher: false
     property string sliLastEvent: "none"
@@ -760,6 +762,8 @@ Rectangle {
             if (typeof d.tbt_onboard === "boolean") tbtOnboard = d.tbt_onboard;
             if (typeof d.aa_dpi === "number") aaDpi = d.aa_dpi;
             if (typeof d.aa_dhu === "boolean") aaDhu = d.aa_dhu;
+            if (typeof d.log_export_active === "boolean") logExportActive = d.log_export_active;
+            if (typeof d.log_export_elapsed === "number") logExportElapsed = d.log_export_elapsed;
             if (d.starkey) {
                 starKeyMode = d.starkey.mode || "off";
                 wheelKeyMode = d.starkey.wheel_mode || "off";
@@ -1786,6 +1790,16 @@ Rectangle {
     }
 
     Timer {
+        id: logExportPollTimer
+        interval: 2500
+        repeat: true
+        running: !isDestroyed && (logExportActive || (currentTab === 5 && toolsSubTab === 0))
+        onTriggered: {
+            if (!busy && !statusInFlight) fetchStatus();
+        }
+    }
+
+    Timer {
         id: hudStepSaveTimer
         interval: 800
         repeat: false
@@ -2243,13 +2257,13 @@ Rectangle {
         }
         if (key === "mute_pause") {
             return {
-                title: tr("Pause music while muted (CarPlay)"),
-                summary: tr("Pauses the music, podcast or audiobook on the iPhone when you mute the car with the steering wheel button, and goes on when you unmute."),
+                title: tr("Pause music while muted"),
+                summary: tr("Pauses the music, podcast or audiobook on your phone when you mute the car with the steering wheel button, and goes on when you unmute."),
                 options: [
                     { name: tr("Enabled"), desc: tr("Unmuting only takes back the pause of the mute button. What you paused, started or chose yourself since then stays as it is, and so does everything during a call.") },
                     { name: tr("Disabled"), desc: tr("Factory behavior: muting only turns off the sound.") }
                 ],
-                note: tr("Wireless CarPlay only, and needs an addioCable version with this feature. After switching it on, disconnect CarPlay once and connect it again.")
+                note: tr("For wireless CarPlay and wireless Android Auto, and needs an addioCable version with this feature. For CarPlay, disconnect once and connect again after switching it on.")
             };
         }
         if (key === "dual_nav") {
@@ -3004,6 +3018,37 @@ Rectangle {
                 MouseArea {
                     id: rbTopMa; anchors.fill: parent
                     onClicked: { playBeep(); rebootModalVisible = true; }
+                }
+            }
+
+            // Live indicator when USB log collection is active (USB stick or UI export)
+            Rectangle {
+                visible: logExportActive
+                width: 248; height: 60; radius: 12
+                color: expTopMa.pressed ? cBtnPressed : cRailActiveBg
+                border.color: cAccent
+                border.width: 2
+                Text {
+                    anchors.centerIn: parent
+                    text: tr("Collecting logs (%1 s)", logExportElapsed)
+                    color: cAccent
+                    font.family: "HKMC_FONT_R"
+                    font.bold: false
+                    font.pixelSize: 23
+                    width: parent.width - 16; height: parent.height
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 17
+                }
+                MouseArea {
+                    id: expTopMa; anchors.fill: parent
+                    onClicked: {
+                        playBeep();
+                        appRoot.currentTab = 5;
+                        appRoot.toolsSubTab = 0;
+                        fetchStatus();
+                        fetchLogsList(true);
+                    }
                 }
             }
         }
@@ -5013,7 +5058,7 @@ Rectangle {
                         spacing: 0
 
                         Text {
-                            text: tr("Pause music while muted (CarPlay)")
+                            text: tr("Pause music while muted")
                             color: cTextStrong
                             font.family: "HKMC_FONT_R"
                             font.pixelSize: 29
@@ -11854,9 +11899,29 @@ Rectangle {
                         }
                     }
 
+                    // Live USB log collection banner (visible during USB-stick or UI export)
+                    Rectangle {
+                        visible: logExportActive
+                        x: 24; y: 72; width: parent.width - 48; height: 46; radius: 10
+                        color: cRailActiveBg
+                        border.color: cAccent
+                        border.width: 1
+                        Text {
+                            anchors.fill: parent
+                            anchors.leftMargin: 16; anchors.rightMargin: 16
+                            verticalAlignment: Text.AlignVCenter
+                            text: tr("Collecting diagnostic logs to USB (%1 s) - keep USB stick plugged in", logExportElapsed)
+                            color: cAccent
+                            font.family: "HKMC_FONT_B"
+                            font.pixelSize: fs(20)
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 16
+                        }
+                    }
+
                     // Monospace Log Viewer Box
                     Rectangle {
-                        x: 24; y: 74; width: parent.width - 48; height: parent.height - 94; radius: 12
+                        x: 24; y: logExportActive ? 126 : 74; width: parent.width - 48; height: logExportActive ? (parent.height - 146) : (parent.height - 94); radius: 12
                         color: cCardBg
                         border.color: cDividerStrong
                         border.width: 1

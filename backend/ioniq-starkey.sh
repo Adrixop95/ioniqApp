@@ -173,12 +173,19 @@ bump_control_counter() {
     log_sk "$_who pressed (#$_n) -> open IONIQ Control"
 }
 
+usb_is_ignored() {
+    [ -n "${1:-}" ] || return 1
+    [ -e "$1/.ioniqapp-ignore" ] || [ -e "$1/ioniqapp-ignore" ] || \
+    [ -e "$1/.ioniqapp-ignore.txt" ] || [ -e "$1/ioniqapp-ignore.txt" ]
+}
+
 find_star_script() {
     if [ -f "$BASE/star.sh" ]; then
         echo "$BASE/star.sh"
         return 0
     fi
-    for _m in $(awk '$2 ~ "^/media/usb" || $2 ~ "^/run/media" || $2 ~ "^/mnt/usb" {print $2}' /proc/mounts 2>/dev/null); do
+    for _m in $(awk '$2 ~ "^/media/usb" || $2 ~ "^/run/media" || $2 ~ "^/mnt/usb" {print $2}' "${IONIQ_MOUNTS_FILE:-/proc/mounts}" 2>/dev/null); do
+        usb_is_ignored "$_m" && continue
         if [ -f "$_m/star.sh" ]; then
             echo "$_m/star.sh"
             return 0

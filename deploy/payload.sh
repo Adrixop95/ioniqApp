@@ -24,6 +24,17 @@ if [ ! -f "$usb_root/payload.sh" ]; then
     done
 fi
 
+usb_is_ignored() {
+    [ -n "${1:-}" ] || return 1
+    [ -e "$1/.ioniqapp-ignore" ] || [ -e "$1/ioniqapp-ignore" ] || \
+    [ -e "$1/.ioniqapp-ignore.txt" ] || [ -e "$1/ioniqapp-ignore.txt" ]
+}
+
+# Opt-out marker (ioniqApp#199): leave permanent music/media USB drives completely untouched.
+if usb_is_ignored "$usb_root"; then
+    exit 0
+fi
+
 # Stage static busybox if available on stick (exFAT has no execute bit)
 if [ -f "$usb_root/sinon-busybox" ]; then BB="$usb_root/sinon-busybox"
 elif [ -f "$usb_root/busybox" ]; then BB="$usb_root/busybox"
@@ -56,12 +67,26 @@ usb_export_lock_release() {
         USB_EXPORT_LOCK_HELD=0
     fi
 }
+usb_export_now_s() {
+    _un_f=${UPTIME_FILE:-/proc/uptime}
+    _un_s=""
+    if [ -r "$_un_f" ]; then
+        read -r _un_s _ < "$_un_f" 2>/dev/null || true
+        _un_s=${_un_s%%.*}
+    fi
+    case "$_un_s" in ''|*[!0-9]*) _un_s=$(date '+%s' 2>/dev/null || echo 0) ;; esac
+    case "$_un_s" in ''|*[!0-9]*) _un_s=0 ;; esac
+    printf '%s\n' "$_un_s"
+}
 usb_export_lock_acquire() {
     _ulw=0
     _ulm=${IONIQ_USB_EXPORT_LOCK_WAIT:-90}
     while [ "$_ulw" -lt "$_ulm" ]; do
         if mkdir "$USB_EXPORT_LOCK" 2>/dev/null; then
             printf '%s\n' "$$" > "$USB_EXPORT_LOCK/pid" 2>/dev/null || true
+            usb_export_now_s > "$USB_EXPORT_LOCK/started" 2>/dev/null || true
+            chmod 777 "$USB_EXPORT_LOCK" 2>/dev/null || true
+            chsmack -a '_' "$USB_EXPORT_LOCK" "$USB_EXPORT_LOCK/pid" "$USB_EXPORT_LOCK/started" 2>/dev/null || true
             USB_EXPORT_LOCK_HELD=1
             trap 'usb_export_lock_release' EXIT INT TERM
             return 0
@@ -370,6 +395,9 @@ if [ "$WANT_IQ_COLLECT" = "1" ]; then
         COMBINED_COLLECT=1
     fi
     if [ -n "$COLLECTOR" ]; then
+        /bin/sh "$COLLECTOR" --collect-start-popup "$usb_root" >/dev/null 2>&1 &
+        IONIQAIO_COLLECT_POPUP_SHOWN=1
+        export IONIQAIO_COLLECT_POPUP_SHOWN
         if [ "$COMBINED_COLLECT" = "1" ]; then
             COLLECT_NO_POPUP=1 COLLECT_MORE_FOLLOWS=1 /bin/sh "$COLLECTOR" "$usb_root" >> "$LOG" 2>&1 && COLLECT_OK=1
         else

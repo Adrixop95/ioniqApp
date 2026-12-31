@@ -25,7 +25,7 @@
 
 ## Safety & Architecture
 
-- Stock read-only `/app` and system rootfs are never modified on disk; UI integration uses runtime bind mounts from `/run`/`/tmp` and persistent data lives under `/rw_data/ioniqapp`.
+- Stock OEM binaries and QML files under `/app` and `/usr` are never modified on disk; UI integration uses runtime bind mounts from `/run` and `/tmp`, with persistent data under `/rw_data/ioniqapp` and a boot unit file in `/etc/systemd/system` (removed on uninstall).
 - USB installer verifies `SHA256SUMS` before deploying files and refuses incomplete or corrupted copies without touching the unit.
 - Watchdog and boot guards isolate optional services so a failing helper does not block the stock head-unit UI.
 - Heavy logging (CAN and radio captures) is off by default and bounded in size and duration to avoid unnecessary eMMC wear.

@@ -1081,6 +1081,7 @@ fast_bootlogo_usb_into() {
     for _um in $PROC_MOUNTS; do
         case "$_um" in
             /media/usb*|/run/media*|/mnt/usb*)
+                usb_is_ignored "$_um" && continue
                 _umt=$(stat -c '%Y' "$_um" 2>/dev/null || echo 0)
                 _ukey="${_ukey}${_um}:${_umt};"
                 ;;
@@ -1455,6 +1456,31 @@ build_tier12_status_json() {
     ap_en=false; autoproj_enabled && ap_en=true
     ap_w=false; pidfile_running "$RUN_IQ/autoproj.pgid" "ioniq-autoproj" && ap_w=true
 
+    log_exp_act=false; log_exp_el=0
+    _le_lock=${IONIQ_USB_EXPORT_LOCK:-/tmp/ioniq-usb-export.lock}
+    if [ -d "$_le_lock" ] && [ -r "$_le_lock/pid" ]; then
+        read_token "$_le_lock/pid" _le_pid
+        case "$_le_pid" in
+            ''|*[!0-9]*) ;;
+            *)
+                if kill -0 "$_le_pid" 2>/dev/null; then
+                    log_exp_act=true
+                    _le_st=""
+                    [ -r "$_le_lock/started" ] && read_token "$_le_lock/started" _le_st
+                    case "$_le_st" in
+                        ''|*[!0-9]*) ;;
+                        *)
+                            _le_now=$(usb_export_now_s)
+                            if [ "$_le_now" -ge "$_le_st" ]; then
+                                log_exp_el=$((_le_now - _le_st))
+                            fi
+                            ;;
+                    esac
+                fi
+                ;;
+        esac
+    fi
+
     jesc_var ota_cl
     jesc_var ota_last
     jesc_var sk_mode
@@ -1482,13 +1508,13 @@ build_tier12_status_json() {
     jesc_var bl_usb
     jesc_var bl_target
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"tunekey_mode":"%s","dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"multitouch":%s,"mute_ims_osd":%s,"ev6_home":%s,"aa_dhu":%s,"aa_dpi":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s","target":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"tunekey_mode":"%s","dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"multitouch":%s,"mute_ims_osd":%s,"ev6_home":%s,"aa_dhu":%s,"aa_dpi":%d,"log_export_active":%s,"log_export_elapsed":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s","target":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_max_min" "$pc_el" "$pc_max_s" \
         "$fb_en" "$fb_act" \
         "$ap_en" "$ap_w" \
         "$ota_en" "$ota_w" "$ota_cl" "$ota_last" \
-        "$hudshim_active" "$sk_swap" "$sk_tune" "$dual_nav" "$tbt_onboard" "$mute_pause" "$multitouch" "$mute_ims_osd" "$ev6_home" "$aa_dhu" "$aa_dpi" \
+        "$hudshim_active" "$sk_swap" "$sk_tune" "$dual_nav" "$tbt_onboard" "$mute_pause" "$multitouch" "$mute_ims_osd" "$ev6_home" "$aa_dhu" "$aa_dpi" "$log_exp_act" "$log_exp_el" \
         "$sk_mode" "$sk_wheel" "$sk_map" "$sk_nav" "$sk_media" "$sk_modekey" "$sk_w" "$sk_tg" \
         "$sli_mode" "$sli_w" "$sli_last" \
         "$faw_en" "$faw_last" \
@@ -4206,8 +4232,28 @@ jesc_stdin() {
     '
 }
 
+usb_is_ignored() {
+    [ -n "${1:-}" ] || return 1
+    [ -e "$1/.ioniqapp-ignore" ] || [ -e "$1/ioniqapp-ignore" ] || \
+    [ -e "$1/.ioniqapp-ignore.txt" ] || [ -e "$1/ioniqapp-ignore.txt" ]
+}
+
+usb_export_now_s() {
+    _un_f=${UPTIME_FILE:-/proc/uptime}
+    _un_s=""
+    if [ -r "$_un_f" ]; then
+        read -r _un_s _ < "$_un_f" 2>/dev/null || true
+        _un_s=${_un_s%%.*}
+    fi
+    case "$_un_s" in ''|*[!0-9]*) _un_s=$(date '+%s' 2>/dev/null || echo 0) ;; esac
+    case "$_un_s" in ''|*[!0-9]*) _un_s=0 ;; esac
+    printf '%s\n' "$_un_s"
+}
+
 find_writable_usb() {
-    for m in $(awk '$2 ~ "^/media/usb" || $2 ~ "^/run/media" || $2 ~ "^/mnt/usb" {print $2}' /proc/mounts 2>/dev/null); do
+    _mf=${IONIQ_MOUNTS_FILE:-/proc/mounts}
+    for m in $(awk '$2 ~ "^/media/usb" || $2 ~ "^/run/media" || $2 ~ "^/mnt/usb" {print $2}' "$_mf" 2>/dev/null); do
+        usb_is_ignored "$m" && continue
         mount -o remount,rw "$m" 2>/dev/null || true
         if ( : > "$m/.iq_wtest" ) 2>/dev/null; then
             rm -f "$m/.iq_wtest" 2>/dev/null || true
@@ -4218,8 +4264,10 @@ find_writable_usb() {
     # Mock fallback for VM testing
     if [ "${IONIQAPP_MOCK:-0}" = "1" ]; then
         mkdir -p /tmp/mock-usb 2>/dev/null || true
-        echo "/tmp/mock-usb"
-        return 0
+        if ! usb_is_ignored /tmp/mock-usb; then
+            echo "/tmp/mock-usb"
+            return 0
+        fi
     fi
     return 1
 }
@@ -4264,6 +4312,16 @@ cmd_logs_export() {
     while [ "$_elock_wait" -lt "$_elock_max" ]; do
         if mkdir "$_elock" 2>/dev/null; then
             printf '%s\n' "$$" > "$_elock/pid" 2>/dev/null || true
+            _el_now=""
+            if [ -r "${UPTIME_FILE:-/proc/uptime}" ]; then
+                read -r _el_now _ < "${UPTIME_FILE:-/proc/uptime}" 2>/dev/null || true
+                _el_now=${_el_now%%.*}
+            fi
+            case "$_el_now" in ''|*[!0-9]*) _el_now=$(date '+%s' 2>/dev/null || echo 0) ;; esac
+            case "$_el_now" in ''|*[!0-9]*) _el_now=0 ;; esac
+            printf '%s\n' "$_el_now" > "$_elock/started" 2>/dev/null || true
+            chmod 777 "$_elock" 2>/dev/null || true
+            chsmack -a '_' "$_elock" "$_elock/pid" "$_elock/started" 2>/dev/null || true
             _elock_held=1
             break
         fi
@@ -4479,7 +4537,7 @@ cmd_logs_clear() {
 cmd_usb_list() {
     printf '{"ok":true,"files":['
     first=1
-    _mounts=$(awk '$2 ~ "^/media/usb" || $2 ~ "^/run/media" || $2 ~ "^/mnt/usb" {print $2}' /proc/mounts 2>/dev/null)
+    _mounts=$(awk '$2 ~ "^/media/usb" || $2 ~ "^/run/media" || $2 ~ "^/mnt/usb" {print $2}' "${IONIQ_MOUNTS_FILE:-/proc/mounts}" 2>/dev/null)
     if [ -z "$_mounts" ] && [ "${IONIQAPP_MOCK:-0}" = "1" ]; then
         mkdir -p /tmp/mock-usb 2>/dev/null || true
         if [ ! -f /tmp/mock-usb/demo_info.sh ]; then
@@ -4489,6 +4547,7 @@ cmd_usb_list() {
     fi
     for m in $_mounts; do
         [ -d "$m" ] || continue
+        usb_is_ignored "$m" && continue
         for f in "$m"/*.sh "$m"/*/*.sh; do
             [ -f "$f" ] || continue
             _bn=${f##*/}

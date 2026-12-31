@@ -4,6 +4,13 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+## v2.9.0-beta17 (2026-12-31)
+
+- USB drive opt-out marker (`#199`, requested by `@biuklija`): skips any mounted USB drive containing `.ioniqapp-ignore`, `ioniqapp-ignore`, `.ioniqapp-ignore.txt`, or `ioniqapp-ignore.txt` in its root before remounting or probing, so permanent music drives on USB hubs are never touched during USB insert or `Export to USB`.
+- USB log-collection start pop-up and live status (`#201`, requested by `@biuklija`): shows an immediate localized start pop-up (~20 to 45 s estimate) as soon as USB-stick log collection begins and exposes `/tmp/ioniq-usb-export.lock` in `/api/status` so `IONIQ Control` displays a live collection banner and top-bar pill across app switches.
+- Pause on Mute for wireless Android Auto (`#58`, `addioCable#238`, contributed by `@Kobe-Wulteputte`): updates **Pause music while muted** labels, Option Guide notes, and notifications across all 10 languages to cover both wireless CarPlay and wireless Android Auto.
+- Danish UI refinements (`#200`, contributed by `@The-Exterminator`): applies 35 native Danish wording refinements across `ui/lang_da.js` (including the `beta16` Console Tune Switch strings) and clarifies `/etc/systemd/system` boot unit placement in `README.md`.
+
 ## v2.9.0-beta16 (2026-12-31)
 
 - Console Tune switch in CarPlay and Android Auto (`#128`, requested by `@acn128` with live faceplate key capture from `@blfarkas`): adds an opt-in **Console Tune Switch** selector (`Off` / `Up = Next` / `Up = Previous`, with `Press = Play/Pause`) under **Controls** across all 10 languages, plus `ioniq-starkey tunekey` / `ioniqapp-ctl.sh tunekey` CLI and `/api/tunekey_mode` daemon support (`tunekey_mode` mirrored to `/rw_data/om/iap2/tunekey_mode` for `libcpaac.so`).

@@ -347,6 +347,12 @@ is_valid_mp4() {
     [ "$_magic" = "ftyp" ]
 }
 
+usb_is_ignored() {
+    [ -n "${1:-}" ] || return 1
+    [ -e "$1/.ioniqapp-ignore" ] || [ -e "$1/ioniqapp-ignore" ] || \
+    [ -e "$1/.ioniqapp-ignore.txt" ] || [ -e "$1/ioniqapp-ignore.txt" ]
+}
+
 find_usb_mp4() {
     _mounts=$(awk '$2 ~ "^/media/usb" || $2 ~ "^/run/media" || $2 ~ "^/mnt/usb" {print $2}' "$MOUNTS_FILE" 2>/dev/null)
     if [ -z "$_mounts" ] && [ "${IONIQAPP_MOCK:-0}" = "1" ]; then
@@ -360,6 +366,7 @@ find_usb_mp4() {
     fi
     for _m in $_mounts; do
         [ -d "$_m" ] || continue
+        usb_is_ignored "$_m" && continue
         for _f in "$_m"/*.mp4 "$_m"/*.MP4 "$_m"/*/*.mp4 "$_m"/*/*.MP4; do
             [ -f "$_f" ] || continue
             _bn=${_f##*/}
