@@ -1511,6 +1511,10 @@ run_bg() {
 cmd_carplay_wait() {
     case "${IQ_EXTRA:-}" in
         100)
+            if _ow=$(msgs_json opening_ phone phone_ok link link_ok picture no_answer lost no_phone slow close); then
+                printf '{"ok":true,"texts":{%s}}\n' "$_ow"
+                return
+            fi
             printf '{"ok":true,"texts":{"phone":"%s","phone_ok":"%s","link":"%s","link_ok":"%s","picture":"%s","no_answer":"%s","lost":"%s","no_phone":"%s","slow":"%s","close":"%s"}}\n' \
                 "$(jesc "$(msg opening_phone)")" \
                 "$(jesc "$(msg opening_phone_ok)")" \
