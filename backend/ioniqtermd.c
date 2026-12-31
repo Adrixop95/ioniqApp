@@ -1335,8 +1335,8 @@ int main(int argc, char **argv) {
             FD_SET(g_pty_fd, &rfds);
             if (g_pty_fd > maxfd) maxfd = g_pty_fd;
         }
-        struct timeval tv = { 0, 100000 };
-        int rc = select(maxfd + 1, &rfds, NULL, NULL, &tv);
+        /* No timeout: there is nothing to do without a request or output (a shell that ends closes its side) */
+        int rc = select(maxfd + 1, &rfds, NULL, NULL, NULL);
         if (rc < 0) {
             continue;
         }
