@@ -4,6 +4,12 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+## v2.9.0-beta12 (2026-12-31)
+
+- Terminal scrollback & ERIS Dropbear SSH (`#136`): adds a 300-row scrollback ring buffer to `ioniqtermd` (`POST /api/term/scroll`) with vertical touch-drag scrolling and `PgUp` / `PgDn` / `Bottom` controls in `IoniqTerminalApp.qml`, and probes `dropbear -h` before passing `-e` or `-m` (plus ERIS `authorized_keys` paths) so SSH starts cleanly on ERIS as well as SINON.
+- Switch CarPlay Phone friendly Bluetooth name (`#121`): resolves the paired phone's friendly Bluetooth label via `vbtd` `org.bluez.Device.Device.v2_0.getAliasAttribute` in `ioniq-starkey.sh` when `getNameAttribute` is absent.
+- Localized header text layout (`#153`): fixes a Qt 5.4 `implicitWidth` + `fontSizeMode: Text.HorizontalFit` binding loop that clipped the top-right `"WLAN getrennt"` Wi-Fi status label in German and adds a static lint check in `scripts/check_qml.py`.
+
 ## v2.9.0-beta11 (2026-12-30)
 
 - Localized app title (`#178`): translates `"%1 Control"` across the Home screen tile (`HomeControl.js` and `QMenuPageNoDrag`, `QMLPATCH_VER=12`), the Home icon arrangement editor, the `IoniqControlApp` top bar, and backend toast notifications across all 10 supported languages (for example `IONIQ Kontrol` in Danish, `IONIQ Steuerung` in German, `Controllo IONIQ` in Italian, `Contrôle Kia` in French).
