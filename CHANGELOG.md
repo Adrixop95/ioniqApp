@@ -4,6 +4,11 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+## v2.9.0-beta14 (2026-12-31)
+
+- Faster `ioniqapp.service` startup (`#188`, `#189`, contributed by `@Adrixop95`): skips spawning the nine watcher scripts while `AppLauncher` waits whenever their options are off and no runtime state exists (~92 fewer processes at boot), and bind-mounts `mainOSD.qml` over `AppOSDManager` only when `mute_ims_osd` (`#175`) is enabled so cars with the option off skip both the mount and its 5 s background poll.
+- Faster CarPlay connecting overlay localization (`#191`, contributed by `@Adrixop95`): reads all ten connecting-page strings in a single `awk` pass (`msgs_json`, `420 -> 13` processes on `/api/carplay/wait?extra=100`) and skips brand token expansion in `msg` when no `@` token is present.
+
 ## v2.9.0-beta13 (2026-12-31)
 
 - Kia EV6 heated steering wheel fallback (`#183`): when the standard `AppHomeScreen` `0x04CA` toggle leaves `0x418` (`d[1] & 0x04`) off on vehicles with a physical console steering-wheel heater switch, `ioniq-autoheat` falls back to `AppVH` voice-control `0x04A1` (`d[1]=0xDF` / `0xF7` ON and `0xCF` / `0xF3` OFF for Auto-Off `#167`, strictly whitelisted with all window bytes `0xFF`) and then `TmsRemoteApp` `0x04A2` wheel-only (`d[2]=0xDF`), verifying live `0x418` readback after each stage.
