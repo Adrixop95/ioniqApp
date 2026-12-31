@@ -1657,7 +1657,7 @@ def main():
         f.write(home_patched)
 
     meta_lines = [
-        "QMLPATCH_VER=12",
+        "QMLPATCH_VER=13",
         f"STOCK_MENU_SHA={menu_sha}",
         f"STOCK_HOME_SHA={home_sha}",
     ]

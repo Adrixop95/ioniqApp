@@ -2118,7 +2118,7 @@ int main(int argc, char **argv) {
 
     char meta[1536];
     int mlen = snprintf(meta, sizeof(meta),
-                        "QMLPATCH_VER=12\n"
+                        "QMLPATCH_VER=13\n"
                         "STOCK_MENU_SHA=%s\n"
                         "STOCK_HOME_SHA=%s\n",
                         menu_sha, home_sha);

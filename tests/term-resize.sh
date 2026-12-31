@@ -68,13 +68,19 @@ E2
 P=$((20000 + $$ % 20000)); "$TMP/termd" -p $P 2>/dev/null & D=$!
 trap 'kill $D 2>/dev/null; rm -rf "$TMP"' EXIT
 sleep 2
-wakes() { awk '/^voluntary_ctxt_switches/ { print $2 }' "/proc/$D/status"; }
-a=$(wakes); sleep 3; b=$(wakes)
-[ $((b - a)) -le 3 ] || { echo "FAIL: $((b - a)) wake-ups in 3 s with nothing to do"; exit 1; }
+if [ -r "/proc/$D/status" ]; then
+	wakes() { awk '/^voluntary_ctxt_switches/ { print $2 }' "/proc/$D/status"; }
+	a=$(wakes); sleep 3; b=$(wakes)
+	[ $((b - a)) -le 3 ] || { echo "FAIL: $((b - a)) wake-ups in 3 s with nothing to do"; exit 1; }
+	wmsg="$((b - a)) wake-ups in 3 s"
+else
+	sleep 1
+	wmsg="no /proc"
+fi
 "$TMP/ask" $P "POST /api/term/input" 'data=echo%20four%24((2%2B2))%0A' > /dev/null; sleep 1
 "$TMP/ask" $P "GET /api/term/screen" "" | grep -q four4 || { echo "FAIL: no output after a rest"; exit 1; }
 "$TMP/ask" $P "POST /api/term/input" 'data=exit%0A' > /dev/null; sleep 1
 "$TMP/ask" $P "GET /health" "" | grep -q '"alive":false' || { echo "FAIL: the end of the shell was not noticed"; exit 1; }
 "$TMP/ask" $P "POST /api/term/reset" "" > /dev/null; sleep 1
 "$TMP/ask" $P "GET /health" "" | grep -q '"alive":true' || { echo "FAIL: no new shell"; exit 1; }
-echo "term-resize: idle ok ($((b - a)) wake-ups in 3 s)"
+echo "term-resize: idle ok ($wmsg)"
