@@ -3872,6 +3872,122 @@ static int cmd_evchg(int window_ms) {
 }
 
 /* ============================================================================
+ * Passive 2D EV BMS Snapshot on can1 (`ev2d [ms]`)
+ * ============================================================================
+ * Decodes 2D EV BMS frames on can1 (Inster AX_E / Kona OS_E_PE, #222):
+ *   0x5D6: d[4] = min cell temp (int8, C), d[5] = max cell temp (int8, C)
+ *   0x595: d[4..5] = pack current (int16 LE * 0.1 A, negative = charging),
+ *          d[6..7] = pack voltage (uint16 LE * 0.1 V)
+ */
+typedef struct {
+    int has_temp; int temp; int tmax;
+    int has_pv;   int pv_x10;
+    int has_pa;   int pa_x10;
+} Ev2dSnap;
+
+static const uint32_t kEv2dIds[] = {
+    0x5D6u, /* 2D BMS module min/max temperature */
+    0x595u  /* 2D BMS pack current / voltage */
+};
+
+static int ev2d_id_in_filter(uint32_t raw_id) {
+    if (raw_id & 0x60000000u) return 0;
+    uint32_t id = raw_id & 0x1FFFFFFFu;
+    for (size_t i = 0; i < sizeof(kEv2dIds) / sizeof(kEv2dIds[0]); i++) {
+        if (id == kEv2dIds[i]) return 1;
+    }
+    return 0;
+}
+
+static void ev2d_parse_frame(uint32_t raw_id, uint8_t dlc, const uint8_t *d, Ev2dSnap *s) {
+    if ((raw_id & 0x60000000u) || dlc < 8) return;
+    uint32_t id = raw_id & 0x1FFFFFFFu;
+    if (id == 0x5D6u) {
+        int tmin = (int)(int8_t)d[4];
+        int tmax = (int)(int8_t)d[5];
+        if (tmin >= -40 && tmin <= 80 && tmax >= -40 && tmax <= 80 && tmax >= tmin) {
+            s->has_temp = 1;
+            s->temp = tmin;
+            s->tmax = tmax;
+        }
+    } else if (id == 0x595u) {
+        int16_t pa = (int16_t)((uint16_t)d[4] | ((uint16_t)d[5] << 8));
+        int pv = (int)d[6] | ((int)d[7] << 8);
+        if (pv >= 2000 && pv <= 9500) { s->has_pv = 1; s->pv_x10 = pv; }
+        if (pa > -6000 && pa < 6000)  { s->has_pa = 1; s->pa_x10 = (int)pa; }
+    }
+}
+
+static void ev2d_format(const Ev2dSnap *s, char *out, size_t cap) {
+    size_t pos = 0;
+    out[0] = '\0';
+#define EV2D_APPEND(...) do { \
+        if (pos < cap) { \
+            int _w = snprintf(out + pos, cap - pos, __VA_ARGS__); \
+            if (_w > 0) pos += ((size_t)_w < cap - pos) ? (size_t)_w : (cap - pos - 1); \
+        } \
+    } while (0)
+    if (s->has_temp) {
+        EV2D_APPEND("%stemp=%d", pos ? " " : "", s->temp);
+        EV2D_APPEND("%stmax=%d", pos ? " " : "", s->tmax);
+    }
+    if (s->has_pv) EV2D_APPEND("%spv=%.1f", pos ? " " : "", s->pv_x10 / 10.0);
+    if (s->has_pa) EV2D_APPEND("%spa=%.1f", pos ? " " : "", s->pa_x10 / 10.0);
+    if (s->has_pv && s->has_pa && s->pa_x10 < 0) {
+        double pkw = (s->pv_x10 / 10.0) * (-s->pa_x10 / 10.0) / 1000.0;
+        EV2D_APPEND("%spnet=%.1f", pos ? " " : "", pkw);
+    }
+#undef EV2D_APPEND
+}
+
+static int cmd_ev2d(int window_ms) {
+#ifdef __linux__
+    if (window_ms < 100) window_ms = 100;
+    if (window_ms > 2000) window_ms = 2000;
+    unsigned int ifidx = if_nametoindex("can1");
+    if (!ifidx) return 1;
+    int s = socket(PF_CAN, SOCK_RAW | SOCK_CLOEXEC, CAN_RAW);
+    if (s < 0) return 1;
+    struct can_filter flt[sizeof(kEv2dIds) / sizeof(kEv2dIds[0])];
+    for (size_t i = 0; i < sizeof(kEv2dIds) / sizeof(kEv2dIds[0]); i++) {
+        flt[i].can_id = kEv2dIds[i];
+        flt[i].can_mask = CAN_EFF_MASK;
+    }
+    (void)setsockopt(s, SOL_CAN_RAW, CAN_RAW_FILTER, flt, (socklen_t)sizeof(flt));
+    struct sockaddr_can addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.can_family = AF_CAN;
+    addr.can_ifindex = (int)ifidx;
+    if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        close(s);
+        return 1;
+    }
+    Ev2dSnap snap;
+    memset(&snap, 0, sizeof(snap));
+    int64_t end_ms = monotonic_ms() + (int64_t)window_ms;
+    for (;;) {
+        if (snap.has_temp && snap.has_pv && snap.has_pa) break;
+        int64_t rem = end_ms - monotonic_ms();
+        if (rem <= 0) break;
+        struct pollfd pfd = {.fd = s, .events = POLLIN};
+        if (poll(&pfd, 1, (int)rem) <= 0) break;
+        struct can_frame f;
+        while (recv(s, &f, sizeof(f), MSG_DONTWAIT) == (ssize_t)sizeof(f)) {
+            ev2d_parse_frame(f.can_id, f.can_dlc, f.data, &snap);
+        }
+    }
+    close(s);
+    char line[128];
+    ev2d_format(&snap, line, sizeof(line));
+    if (line[0]) printf("%s\n", line);
+    return 0;
+#else
+    (void)window_ms;
+    return 1;
+#endif
+}
+
+/* ============================================================================
  * Built-In Deterministic Self-Test (`--selftest`)
  * ============================================================================ */
 
@@ -4523,6 +4639,28 @@ static int run_selftest(void) {
         CHECK(es_off.plug == 0 && es_off.evrdy == 0 && strstr(eline, "plug=0") && strstr(eline, "evrdy=0") && strstr(eline, "dc1=0"),
               "evchg unplugged 0x30B gates stale 0x25C to dc1=0");
 
+        /* Issue #222: 2D EV passive BMS probe (0x5D6 temp/tmax + 0x595 pack V/A) */
+        Ev2dSnap e2d;
+        memset(&e2d, 0, sizeof(e2d));
+        static const uint8_t f_5d6_ok[8]  = {0x00, 0x00, 0x00, 0x00, 0x10, 0x11, 0x00, 0x00}; /* 16 C / 17 C */
+        static const uint8_t f_5d6_neg[8] = {0x00, 0x00, 0x00, 0x00, 0xfb, 0xfe, 0x00, 0x00}; /* -5 C / -2 C */
+        static const uint8_t f_5d6_bad[8] = {0x00, 0x00, 0x00, 0x00, 0x7f, 0x10, 0x00, 0x00}; /* out of range / inverted */
+        static const uint8_t f_595_chg[8] = {0x00, 0x00, 0x00, 0x00, 0x98, 0xf8, 0xb8, 0x0b}; /* -189.6 A, 300.0 V -> 56.9 kW */
+        CHECK(ev2d_id_in_filter(0x5D6u) && ev2d_id_in_filter(0x595u) && !ev2d_id_in_filter(0x56Au),
+              "ev2d filter matches 0x5D6 and 0x595 only");
+        ev2d_parse_frame(0x5D6u, 8, f_5d6_ok, &e2d);
+        ev2d_parse_frame(0x595u, 8, f_595_chg, &e2d);
+        CHECK(e2d.has_temp && e2d.temp == 16 && e2d.tmax == 17, "ev2d 0x5D6 16/17 C");
+        CHECK(e2d.has_pv && e2d.pv_x10 == 3000 && e2d.has_pa && e2d.pa_x10 == -1896, "ev2d 0x595 300.0V -189.6A");
+        char e2line[128];
+        ev2d_format(&e2d, e2line, sizeof(e2line));
+        CHECK(strstr(e2line, "temp=16 tmax=17") && strstr(e2line, "pv=300.0") && strstr(e2line, "pa=-189.6") && strstr(e2line, "pnet=56.9"),
+              "ev2d formatted line includes temp/tmax/pv/pa/pnet");
+        ev2d_parse_frame(0x5D6u, 8, f_5d6_neg, &e2d);
+        CHECK(e2d.temp == -5 && e2d.tmax == -2, "ev2d 0x5D6 signed sub-zero temperatures");
+        ev2d_parse_frame(0x5D6u, 8, f_5d6_bad, &e2d);
+        CHECK(e2d.temp == -5 && e2d.tmax == -2, "ev2d 0x5D6 rejects out-of-range/inverted temps");
+
         char dp[PATH_MAX];
         snprintf(dp, sizeof(dp), "%s/autoheat.doors", test_rd);
         unlink(dp);
@@ -4557,12 +4695,16 @@ int main(int argc, char **argv) {
         int ms = (argc > 2) ? atoi(argv[2]) : 450;
         return cmd_evchg(ms);
     }
+    if (strcmp(cmd, "ev2d") == 0) {
+        int ms = (argc > 2) ? atoi(argv[2]) : 350;
+        return cmd_ev2d(ms);
+    }
     if (strcmp(cmd, "trigger") == 0) {
         return cmd_trigger((argc > 2) ? argv[2] : "manual_test");
     }
     if (strcmp(cmd, "watch") == 0) {
         return cmd_watch();
     }
-    fprintf(stderr, "Usage: %s {watch|trigger [reason]|probe|candump [secs]|canrec [max_bytes]|evchg [ms]|--selftest}\n", argv[0]);
+    fprintf(stderr, "Usage: %s {watch|trigger [reason]|probe|candump [secs]|canrec [max_bytes]|evchg [ms]|ev2d [ms]|--selftest}\n", argv[0]);
     return 2;
 }

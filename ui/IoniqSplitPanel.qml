@@ -387,10 +387,21 @@ Item {
         return w < 10 ? "--" : root.num((root.eu === 1 ? 1000 : 621.4) / w, 1)
     }
 
+    // Convert cluster raw economy (avg / ldr) to Wh/km using CLU_AvgFuelCnsmptnUnitSta (au)
+    // and Digit flag (0 = 0.1 step, 1 = 1.0 step). Defaults to au=0 (km/kWh * 10) when absent.
+    function cluWhPerKm(raw, au, dig) {
+        if (!raw || isNaN(raw) || raw <= 0) return null
+        var val = (dig === 1) ? raw : (raw / 10)
+        var u = (au === undefined || isNaN(au)) ? 0 : au
+        if (u === 1) return val * 10
+        if (u === 2 || u === 3) return 621.371 / val
+        return 1000 / val
+    }
+
     property bool driving: b.dk >= 0.5
     function per(p) {
-        if (p === 1) return root.driving ? b.dw / b.dk : b.ldr ? 10000 / b.ldr : null
-        if (p === 2) return b.avg ? 10000 / b.avg : null
+        if (p === 1) return root.driving ? b.dw / b.dk : root.cluWhPerKm(b.ldr, b.au, b.ld)
+        if (p === 2) return root.cluWhPerKm(b.avg, b.au, b.ad)
         return b.km >= 2 && b.use > 0 ? b.use / b.km : null
     }
 

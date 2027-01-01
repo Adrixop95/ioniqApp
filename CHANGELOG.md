@@ -4,6 +4,13 @@ Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
 ## Unreleased
 
+## v2.9.0-beta20 (2027-01-01)
+
+- Fix IONIQ 5 11-bit DC charging monitor regression (`#182`): prevents 11-bit `0x326` (`d[0] = 0x01` while VCMS DC charging is active) from clearing `dc` / `chg` set by `0x25C`, while still clearing cleanly when charging stops (`#62`).
+- Fix `"Since charge"` and `"Last drive"` cluster economy unit conversion and IONIQ 6 29-bit decoding (`#182`, `#222`): decodes `CLU_AvgFuelCnsmptnUnitSta` (`au`: `km/kWh`, `kWh/100km`, `mi/kWh`) from `0x226` / `0x08822501`, digit scale flags (`ad` / `ld`) from `0x227` / `0x08822502` and `0x2FF` / `0x0BC2FF01`, adds `0x0BC2FF01` to the 29-bit alias map, and converts both in `IoniqSplitPanel.qml` via `cluWhPerKm()`.
+- Fix mid-drive `Trip distance` and `Trip energy` drops and stationary charger `kw` jitter (`#222`, `#223`): unwraps `0x397` 16-bit signed motor Wh wrap-around above `32.8 kWh`, anchors `os` / `ws` / `drvs` cleanly on mid-drive keeper resume, and guards the `kw` charging clear against small stationary inverter/chiller ripple while plugged in or charging.
+- Full 2D EV Split-Screen Dashboard support for Hyundai Inster and Kona EV (`#222`): decodes `0x56E` odometer, `0x56F` cumulative motor/regen/climate/LDC Wh counters, `0x57E` battery heater Wh sum, and `0x50C` average economy (all guarded by `!is3d`), adds `/run/iap2bt/ev-temp-min` bridge fallback and a cached 12 s passive `ioniq-autoheat ev2d` `can1` BMS probe (`0x5D6` cell min/max temperature and `0x595` pack voltage/current), and includes `/tmp/ioniq_evstats/line` and `/tmp/ioniq_panel/line` in `collect_logs.sh`.
+
 ## v2.9.0-beta19 (2027-01-01)
 
 - Eliminate cold-boot 100% CPU DLT scan storm and speed up USB log export under 15 s (`#201`): runs `ioniq-evpanel.sh` `keeper()` at `nice -n 19`, defers initial historical `.dlt` scanning until `/proc/uptime` reaches `75` s (or `/tmp/ioniq_evstats/want_now`), pauses while `/tmp/ioniq-usb-export.lock` is active, persists the processed `.dlt` watermark to `/rw_data/ioniqapp/evstats_state` (writing only when changed), and caps cold-boot scanning without prior state to the 3 newest `.dlt` files with inter-file yields; updates `collect_logs.sh` to `renice -n 5`, targeted `du -sk`, single-pass `/proc/[0-9]*/stat` process & top-15 CPU reporting, and `0A` (`LISTEN`) TCP filtering.

@@ -399,4 +399,187 @@ done
 
 sh "$EV" stop
 
+# 9. Issue #182: IONIQ 5 11-bit DC charging (0x25C + 0x326#0100000000000000) stays chg=1 dc=1,
+#    then clears cleanly to chg=0 dc=0 once both drop to 00.
+rm -rf "$IONIQAPP_DLTDIR"/* "$IONIQ_EVSTATS_TMP"/*
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.${NOW_STAMP}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x2fc, Data: 00 00 12 00 00 00 00 64
+debugCANFrame CAN ID: 0x25c, Data: 10 01 00 00 1d 3b 00 00
+debugCANFrame CAN ID: 0x326, Data: 01 00 00 00 00 00 00 00
+EOF
+OUT_I5DC=$(sh "$EV" once)
+for _want in "chg=1" "dc=1" "soc=50"; do
+    case " $OUT_I5DC " in
+        *" $_want "*) ;;
+        *) fail "IONIQ 5 11-bit DC trace missing $_want (#182): $OUT_I5DC" ;;
+    esac
+done
+cat >> "$IONIQAPP_DLTDIR/dlt_offlinetrace.${NOW_STAMP}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x25c, Data: 00 01 00 00 1d 3b 00 00
+debugCANFrame CAN ID: 0x326, Data: 00 00 00 00 00 00 00 00
+EOF
+OUT_I5DC_OFF=$(sh "$EV" once)
+for _want in "chg=0" "dc=0"; do
+    case " $OUT_I5DC_OFF " in
+        *" $_want "*) ;;
+        *) fail "IONIQ 5 11-bit DC stop did not clear $_want (#182): $OUT_I5DC_OFF" ;;
+    esac
+done
+
+# 10. Issues #182 & #222: Cluster economy unit (au), digit flags (ad/ld), and IONIQ 6 29-bit 0x08822501 / 0x0BC2FF01
+rm -rf "$IONIQAPP_DLTDIR"/* "$IONIQ_EVSTATS_TMP"/*
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.${NOW_STAMP}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x226, Data: 00 00 00 3c 00 00 30 01
+debugCANFrame CAN ID: 0x227, Data: 00 0a 00 00 00 00 00 00
+debugCANFrame CAN ID: 0x2ff, Data: 00 00 00 91 0b 00 00 00
+EOF
+OUT_ECON11=$(sh "$EV" once)
+for _want in "avg=192" "au=1" "ad=0" "ldr=185" "ld=0" "ot=20"; do
+    case " $OUT_ECON11 " in
+        *" $_want "*) ;;
+        *) fail "11-bit economy unit/digit trace missing $_want (#182/#222): $OUT_ECON11" ;;
+    esac
+done
+
+rm -rf "$IONIQAPP_DLTDIR"/* "$IONIQ_EVSTATS_TMP"/*
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.${NOW_STAMP}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x8822501, Data: 00 00 00 37 00 00 31 01
+debugCANFrame CAN ID: 0x8822502, Data: 00 64 00 00 00 00 00 40
+debugCANFrame CAN ID: 0xbc2ff01, Data: 00 00 00 41 03 00 00 00
+EOF
+OUT_ECON29=$(sh "$EV" once)
+for _want in "avg=196" "au=1" "ad=1" "ldr=52" "ld=0" "ot=15"; do
+    case " $OUT_ECON29 " in
+        *" $_want "*) ;;
+        *) fail "IONIQ 6 29-bit economy trace missing $_want (#182/#222): $OUT_ECON29" ;;
+    esac
+done
+
+# 11. Issue #222: Mid-drive cold-start dk/dw anchor + 0x397 16-bit signed wrap > 32767 Wh
+# 11a. Mid-drive resume (reg=500, drv=4000 -> odo +2.5 km, drv +450 Wh) emits dk=2.5 dw=450
+rm -rf "$IONIQAPP_DLTDIR"/* "$IONIQ_EVSTATS_TMP"/*
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.${NOW_STAMP}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x227, Data: 00 0a 28 00 00 00 00 00
+debugCANFrame CAN ID: 0x397, Data: 00 00 a0 0f f4 01 00 00
+debugCANFrame CAN ID: 0x227, Data: 00 23 28 00 00 00 00 00
+debugCANFrame CAN ID: 0x397, Data: 00 00 62 11 08 02 00 00
+EOF
+OUT_MID=$(sh "$EV" once)
+for _want in "dk=2.5" "dw=450"; do
+    case " $OUT_MID " in
+        *" $_want "*) ;;
+        *) fail "mid-drive dk/dw anchor missing $_want (#222): $OUT_MID" ;;
+    esac
+done
+
+# 11b. Long highway drive crossing +32767 -> -32768 (0x7fbc=32700 -> 0x8044=-32700 => +136 Wh -> 32836 Wh)
+rm -rf "$IONIQAPP_DLTDIR"/* "$IONIQ_EVSTATS_TMP"/*
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.${NOW_STAMP}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x227, Data: 00 e8 03 00 00 00 00 00
+debugCANFrame CAN ID: 0x397, Data: 00 00 00 00 00 00 00 00
+debugCANFrame CAN ID: 0x227, Data: 00 f4 09 00 00 00 00 00
+debugCANFrame CAN ID: 0x397, Data: 00 00 bc 7f c8 00 00 00
+debugCANFrame CAN ID: 0x227, Data: 00 fe 09 00 00 00 00 00
+debugCANFrame CAN ID: 0x397, Data: 00 00 44 80 c8 00 00 00
+EOF
+OUT_WRAP=$(sh "$EV" once)
+DW_WRAP=$(printf '%s\n' "$OUT_WRAP" | sed -n 's/.* dw=\([-0-9]*\).*/\1/p')
+[ "$DW_WRAP" = "32836" ] || fail "expected unwrapped dw=32836 across 32767->-32768 (#222), got '${DW_WRAP:-empty}' ($OUT_WRAP)"
+
+# 12. Issue #223: Stationary charging with +/-2 kW motor/chiller jitter stays chg=1,
+#     while unplugged driving (kw=15) still clears chg=0.
+rm -rf "$IONIQAPP_DLTDIR"/* "$IONIQ_EVSTATS_TMP"/*
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.${NOW_STAMP}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x2fc, Data: 00 00 14 00 00 00 00 78
+debugCANFrame CAN ID: 0x30b, Data: 00 00 00 08 00 00 00 10
+debugCANFrame CAN ID: 0x25c, Data: 10 01 00 00 1d 3b 00 00
+debugCANFrame CAN ID: 0x326, Data: 01 00 00 00 00 00 00 00
+debugCANFrame CAN ID: 0x253, Data: 00 00 00 00 00 fe 03 00
+EOF
+OUT_STILLCHG=$(sh "$EV" once)
+for _want in "chg=1" "dc=1" "kw=-2"; do
+    case " $OUT_STILLCHG " in
+        *" $_want "*) ;;
+        *) fail "stationary charging dropped by kw=-2 jitter (expected $_want, #223): $OUT_STILLCHG" ;;
+    esac
+done
+
+# 13. Issue #222: 2D Inster (0x56E odo, 0x56F drv/reg/cl/el, 0x57E ht, 0x50C avg) +
+#     ev-temp-min / ev-2d fallbacks + 3D precedence protection.
+rm -rf "$IONIQAPP_DLTDIR"/* "$IONIQ_EVSTATS_TMP"/* "$IONIQAPP_BRIDGE_RUN"/*
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.${NOW_STAMP}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x55d, Data: 00 00 00 00 00 00 96 00
+debugCANFrame CAN ID: 0x56e, Data: 00 05 65 5f 00 00 00 00
+debugCANFrame CAN ID: 0x56f, Data: 00 00 00 00 00 00 00 00
+debugCANFrame CAN ID: 0x56e, Data: 00 05 65 73 00 00 00 00
+debugCANFrame CAN ID: 0x56f, Data: 00 fa 00 10 00 14 05 00
+debugCANFrame CAN ID: 0x57e, Data: 00 00 00 00 00 00 96 03
+debugCANFrame CAN ID: 0x50c, Data: 80 2c 00 e7 00 00 00 00
+EOF
+OUT_INSTER=$(sh "$EV" once)
+for _want in "soc=75" "odo=35365.1" "dk=2.0" "dw=604" "reg=16" "cl=20" "el=50" "ht=300" "bcw=1500" "avg=178" "au=1" "range=231"; do
+    case " $OUT_INSTER " in
+        *" $_want "*) ;;
+        *) fail "2D Inster trace missing $_want (#222): $OUT_INSTER" ;;
+    esac
+done
+
+# 13b. bridge_vals ev-temp-min + ev2d drop file on 2D (no DLT temp)
+# Hold $PIDF with our own PID so cmd_get exercises bridge_vals/ev2d_can1_vals deterministically without background keeper racing $OUT
+mkdir -p "$IONIQ_EVSTATS_TMP"
+printf '%s\n' "$$" > "$IONIQ_EVSTATS_TMP/pid"
+printf 'file test\n' > "$IONIQ_EVSTATS_TMP/state"
+printf '%s\n' "$OUT_INSTER" > "$IONIQ_EVSTATS_TMP/line"
+printf '16\n' > "$IONIQAPP_BRIDGE_RUN/ev-temp-min"
+printf '17\n' > "$IONIQAPP_BRIDGE_RUN/ev-temp-max"
+GET_2D_BR=$(sh "$EV" get)
+for _want in "temp=16" "tmax=17" "avg=178" "au=1"; do
+    case " $GET_2D_BR " in
+        *" $_want "*) ;;
+        *) fail "2D get missing bridge $_want (#222): $GET_2D_BR" ;;
+    esac
+done
+# Verify bridge ev-temp-min does NOT override an existing DLT temp=
+printf 'scan=0 soc=75 temp=24\n' > "$IONIQ_EVSTATS_TMP/line"
+GET_3D_TEMP=$(sh "$EV" get)
+case " $GET_3D_TEMP " in
+    *" temp=24 "*) ;;
+    *) fail "DLT temp=24 missing: $GET_3D_TEMP" ;;
+esac
+case " $GET_3D_TEMP " in
+    *" temp=16 "*) fail "bridge ev-temp-min overwrote DLT temp=24: $GET_3D_TEMP" ;;
+esac
+printf '%s\n' "$OUT_INSTER" > "$IONIQ_EVSTATS_TMP/line"
+rm -f "$IONIQAPP_BRIDGE_RUN/ev-temp-min" "$IONIQAPP_BRIDGE_RUN/ev-temp-max"
+printf 'temp=15 tmax=18 pv=300.0 pa=-120.0\n' > "$IONIQAPP_BRIDGE_RUN/ev-2d"
+GET_2D_CAN1=$(sh "$EV" get)
+for _want in "temp=15" "tmax=18" "pv=300.0" "pa=-120.0"; do
+    case " $GET_2D_CAN1 " in
+        *" $_want "*) ;;
+        *) fail "2D get missing ev2d $_want (#222): $GET_2D_CAN1" ;;
+    esac
+done
+rm -f "$IONIQAPP_BRIDGE_RUN/ev-2d" "$IONIQ_EVSTATS_TMP/pid"
+sh "$EV" stop
+
+# 13c. 3D E-GMP precedence: 0x56E, 0x56F, 0x50C must NOT overwrite 3D odo/drv/avg
+rm -rf "$IONIQAPP_DLTDIR"/* "$IONIQ_EVSTATS_TMP"/*
+cat > "$IONIQAPP_DLTDIR/dlt_offlinetrace.${NOW_STAMP}.dlt" <<'EOF'
+debugCANFrame CAN ID: 0x2fc, Data: 00 00 16 00 00 00 00 a0
+debugCANFrame CAN ID: 0x227, Data: 00 64 00 00 00 00 00 00
+debugCANFrame CAN ID: 0x226, Data: 00 00 00 3c 00 00 30 01
+debugCANFrame CAN ID: 0x56e, Data: 00 05 65 5f 00 00 00 00
+debugCANFrame CAN ID: 0x56f, Data: 00 fa 00 10 00 14 05 00
+debugCANFrame CAN ID: 0x50c, Data: 80 2c 00 e7 00 00 00 00
+EOF
+OUT_3D_PREC=$(sh "$EV" once)
+for _want in "odo=10" "avg=192" "au=1"; do
+    case " $OUT_3D_PREC " in
+        *" $_want "*) ;;
+        *) fail "3D precedence broken by 2D 0x56E/0x56F/0x50C (expected $_want): $OUT_3D_PREC" ;;
+    esac
+done
+
+sh "$EV" stop
+
 echo "evpanel.sh: ALL PASS"

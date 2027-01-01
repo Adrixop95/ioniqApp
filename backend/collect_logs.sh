@@ -789,6 +789,13 @@ rm -f "$STAGE/problems.tmp"
             printf '%s=%s\n' "$cf" "$(tr '\n' ' ' < "$RW_IQ/$cf" 2>/dev/null)"
         fi
     done
+    for _evf in /tmp/ioniq_evstats/line /tmp/ioniq_panel/line; do
+        if [ -s "$_evf" ]; then
+            echo "-- $_evf --"
+            head -c 2048 "$_evf" 2>/dev/null
+            echo ""
+        fi
+    done
     if [ -f "$RW_IQ/bin/ioniq-carinfo.sh" ]; then
         echo "ioniq-carinfo: $(IONIQAPP_BASE="$RW_IQ" /bin/sh "$RW_IQ/bin/ioniq-carinfo.sh" state 2>/dev/null)"
     fi
