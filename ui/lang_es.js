@@ -1062,5 +1062,13 @@ var strings = {
     "Keeps the factory TUNE switch behavior (radio tuning only).": "Mantiene el comportamiento de fábrica del interruptor TUNE (solo sintonización de radio).",
     "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Sube para la pista siguiente, baja para la anterior y pulsa el interruptor para Reproducir/Pausa.",
     "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Sube para la pista anterior, baja para la siguiente y pulsa el interruptor para Reproducir/Pausa.",
-    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Se aplica al instante en 1 segundo (sin reiniciar) cuando addioCable está activo, tanto en CarPlay y Android Auto por cable como inalámbricos."
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Se aplica al instante en 1 segundo (sin reiniciar) cuando addioCable está activo, tanto en CarPlay y Android Auto por cable como inalámbricos.",
+    "Remote Battery Preconditioning": "Preacondicionamiento remoto de batería",
+    "Active, warms HV battery during remote climate": "Activo, calienta la batería HV durante el clima remoto",
+    "Off, warms only the cabin during remote climate": "Desactivado, solo calienta el habitáculo durante el clima remoto",
+    "Starts HV battery preconditioning automatically while %1 Remote Climate is running on IG3, and stops it as soon as remote climate ends or the car wakes up.": "Inicia el preacondicionamiento de la batería HV automáticamente mientras el clima remoto de %1 funciona en IG3 y lo detiene al terminar o al encender el coche.",
+    "Warms the HV battery alongside cabin heating for the full remote climate duration.": "Calienta la batería HV junto con el habitáculo durante toda la duración del clima remoto.",
+    "Leaves remote climate cabin-only (stock behavior).": "Mantiene el clima remoto solo para el habitáculo (comportamiento de serie).",
+    "Stops automatically if remote climate ends, a door opens, READY turns on, or HV SoC drops below 20%.": "Se detiene automáticamente si termina el clima remoto, se abre una puerta, se activa READY o la batería baja del 20%.",
+    "Updating remote battery preconditioning...": "Actualizando preacondicionamiento remoto de batería..."
 };

@@ -365,6 +365,36 @@ do_unbind_statusbar() {
     return 0
 }
 
+bake_osd_flags() {
+    _f=$1
+    [ -f "$_f" ] || return 0
+    _ims=false
+    if [ -r "$BASE/mute_ims_osd" ] && [ "$(tr -d '\r\n ' < "$BASE/mute_ims_osd" 2>/dev/null || true)" = "1" ]; then
+        _ims=true
+    fi
+    _batt=false
+    if [ -r "$BASE/mute_batt_osd" ] && [ "$(tr -d '\r\n ' < "$BASE/mute_batt_osd" 2>/dev/null || true)" = "1" ]; then
+        _batt=true
+    fi
+    sed -e "s/property bool ioniqMuteImsOsd: [a-z]*/property bool ioniqMuteImsOsd: $_ims/" \
+        -e "s/property bool ioniqMuteBattOsd: [a-z]*/property bool ioniqMuteBattOsd: $_batt/" \
+        "$_f" > "$_f.tmp" 2>/dev/null || { rm -f "$_f.tmp" 2>/dev/null || true; return 1; }
+    chmod 644 "$_f.tmp" 2>/dev/null || true
+    label_floor "$_f.tmp" || true
+    cat "$_f.tmp" > "$_f" 2>/dev/null || mv -f "$_f.tmp" "$_f" 2>/dev/null || true
+    rm -f "$_f.tmp" 2>/dev/null || true
+    return 0
+}
+
+do_sync_osd() {
+    for _t in $THEMES; do
+        for _d in "$STAGE/$_t" "$ALT_STAGE/$_t"; do
+            [ -f "$_d/mainOSD.qml" ] && bake_osd_flags "$_d/mainOSD.qml" || true
+        done
+    done
+    return 0
+}
+
 do_bind_osd() {
     for _t in $BIND_THEMES; do
         set_theme_paths "$_t" || continue
@@ -372,7 +402,16 @@ do_bind_osd() {
         STOCK_OSD_SHA=""
         [ -f "$META" ] && . "$META"
         label_floor "$BASE/qml" "$TH_QML_DIR" "$META" "$SRC_OSD" || true
-        safe_bind_qml "$_t" "$SRC_OSD" "$DST_OSD" "$STOCK_OSD_SHA" "mainOSD.qml" || true
+        _osd_tmp="/tmp/ioniq-osd-bake.$_t.$$"
+        if cp -f "$SRC_OSD" "$_osd_tmp" 2>/dev/null && bake_osd_flags "$_osd_tmp"; then
+            safe_bind_qml "$_t" "$_osd_tmp" "$DST_OSD" "$STOCK_OSD_SHA" "mainOSD.qml" || true
+            rm -f "$_osd_tmp" 2>/dev/null || true
+        else
+            rm -f "$_osd_tmp" 2>/dev/null || true
+            safe_bind_qml "$_t" "$SRC_OSD" "$DST_OSD" "$STOCK_OSD_SHA" "mainOSD.qml" || true
+            [ -f "$STAGE/$_t/mainOSD.qml" ] && bake_osd_flags "$STAGE/$_t/mainOSD.qml" || true
+            [ -f "$ALT_STAGE/$_t/mainOSD.qml" ] && bake_osd_flags "$ALT_STAGE/$_t/mainOSD.qml" || true
+        fi
     done
     return 0
 }
@@ -698,7 +737,7 @@ do_start() {
         [ -f "$META" ] && . "$META"
 
         NEED_QML_PATCH=0
-        if [ ! -f "$META" ] || [ ! -f "$SRC_MENU" ] || [ ! -f "$SRC_HOME" ] || [ "$QMLPATCH_VER" != "14" ] || [ "$ADDONS_SHA" != "$ADDONS_NOW" ]; then
+        if [ ! -f "$META" ] || [ ! -f "$SRC_MENU" ] || [ ! -f "$SRC_HOME" ] || [ "$QMLPATCH_VER" != "15" ] || [ "$ADDONS_SHA" != "$ADDONS_NOW" ]; then
             NEED_QML_PATCH=1
         elif ! is_mounted "$DST_MENU" && ! is_mounted "$DST_HOME"; then
             [ "$(sha_of "$DST_MENU")" != "$STOCK_MENU_SHA" ] && NEED_QML_PATCH=1
@@ -971,6 +1010,7 @@ case "${1:-start}" in
     unbind-evpanel)   do_unbind_evpanel ;;
     bind-fuelpanel)   do_bind_fuelpanel ;;
     unbind-fuelpanel) do_unbind_fuelpanel ;;
+    sync-osd)         do_sync_osd ;;
     apply-vehicle)    do_apply_vehicle ;;
-    *)                echo "Usage: $0 {start|stop|restart|bind-confirm|unbind-confirm|bind-statusbar|unbind-statusbar|bind-evpanel|unbind-evpanel|bind-fuelpanel|unbind-fuelpanel|apply-vehicle}" >&2; exit 2 ;;
+    *)                echo "Usage: $0 {start|stop|restart|bind-confirm|unbind-confirm|bind-statusbar|unbind-statusbar|bind-evpanel|unbind-evpanel|bind-fuelpanel|unbind-fuelpanel|sync-osd|apply-vehicle}" >&2; exit 2 ;;
 esac

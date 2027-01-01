@@ -1062,5 +1062,13 @@ var strings = {
     "Keeps the factory TUNE switch behavior (radio tuning only).": "Behåller fabrikens funktion för TUNE-reglaget (endast radioinställning).",
     "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Tryck uppåt för nästa spår, nedåt för föregående spår och tryck in reglaget för Spela/Pausa.",
     "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Tryck uppåt för föregående spår, nedåt för nästa spår och tryck in reglaget för Spela/Pausa.",
-    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Börjar gälla direkt inom 1 sekund (utan omstart) när addioCable är aktiv, för både trådbunden och trådlös CarPlay och Android Auto."
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Börjar gälla direkt inom 1 sekund (utan omstart) när addioCable är aktiv, för både trådbunden och trådlös CarPlay och Android Auto.",
+    "Remote Battery Preconditioning": "Fjärrstyrd batterikonditionering",
+    "Active, warms HV battery during remote climate": "Aktiv, värmer HV-batteriet under fjärrklimatisering",
+    "Off, warms only the cabin during remote climate": "Av, värmer endast kupén under fjärrklimatisering",
+    "Starts HV battery preconditioning automatically while %1 Remote Climate is running on IG3, and stops it as soon as remote climate ends or the car wakes up.": "Startar automatiskt batterikonditionering när %1 fjärrklimatisering körs på IG3 och stoppar den så snart fjärrklimatiseringen avslutas eller bilen vaknar.",
+    "Warms the HV battery alongside cabin heating for the full remote climate duration.": "Värmer HV-batteriet samtidigt som kupén under hela fjärrklimatiseringens varaktighet.",
+    "Leaves remote climate cabin-only (stock behavior).": "Låter fjärrklimatisering endast värma kupén (standardbeteende).",
+    "Stops automatically if remote climate ends, a door opens, READY turns on, or HV SoC drops below 20%.": "Stoppar automatiskt om fjärrklimatisering avslutas, en dörr öppnas, READY aktiveras eller HV-batteriet sjunker under 20%.",
+    "Updating remote battery preconditioning...": "Uppdaterar fjärrstyrd batterikonditionering..."
 };

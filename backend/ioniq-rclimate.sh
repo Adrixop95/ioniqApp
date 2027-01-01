@@ -1099,7 +1099,7 @@ rclimate_precond_start() {
     [ "$NO_TX" = "0" ] && [ "$CAR_ON" = "0" ] || return 0
     [ "$RC_PRECOND_STARTED" = "0" ] && [ ! -f "$PRECOND_STARTEDF" ] || return 0
     _pc_sh=$(rclimate_precond_bin) || return 0
-    _pc_out=$(IONIQAPP_BASE="$BASE" IONIQAPP_RUNDIR="$RUNDIR" /bin/sh "$_pc_sh" start rclimate 2>/dev/null || echo "")
+    _pc_out=$(IONIQAPP_BASE="$BASE" IONIQAPP_RUNDIR="$RUNDIR" IONIQAPP_PRECOND_MAX_MIN="$RC_MAX_MIN" /bin/sh "$_pc_sh" start rclimate 2>/dev/null || echo "")
     case "$_pc_out" in
         started)
             RC_PRECOND_STARTED=1

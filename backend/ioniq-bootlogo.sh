@@ -249,9 +249,7 @@ detect_target_from_vehicle_meta() {
         kia:1)     _cand="kiaE" ;;
         kia:0)     _cand="kia" ;;
         hyundai:1) _cand="hyundaiENew" ;;
-        hyundai:0)
-            [ -f "$APP_BIN/hyundaiNew.mp4" ] && _cand="hyundaiNew" || _cand="hyundai"
-            ;;
+        hyundai:0) _cand="hyundai" ;;
     esac
     [ -n "$_cand" ] && [ -f "$APP_BIN/${_cand}.mp4" ] || return 1
     printf '%s\n' "$APP_BIN/${_cand}.mp4"

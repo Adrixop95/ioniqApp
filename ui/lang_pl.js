@@ -1062,5 +1062,13 @@ var strings = {
     "Keeps the factory TUNE switch behavior (radio tuning only).": "Zachowuje fabryczne działanie przełącznika TUNE (tylko strojenie radia).",
     "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Naciśnij w górę dla następnego utworu, w dół dla poprzedniego, a wciśnięcie przełącza Odtwórz/Pauza.",
     "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Naciśnij w górę dla poprzedniego utworu, w dół dla następnego, a wciśnięcie przełącza Odtwórz/Pauza.",
-    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Działa na żywo w ciągu 1 sekundy (bez restartu), gdy addioCable jest aktywne, w przewodowym i bezprzewodowym CarPlay oraz Android Auto."
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Działa na żywo w ciągu 1 sekundy (bez restartu), gdy addioCable jest aktywne, w przewodowym i bezprzewodowym CarPlay oraz Android Auto.",
+    "Remote Battery Preconditioning": "Zdalne podgrzewanie baterii",
+    "Active, warms HV battery during remote climate": "Aktywne, podgrzewa baterię HV podczas zdalnej klimatyzacji",
+    "Off, warms only the cabin during remote climate": "Wyłączone, ogrzewa tylko kabinę podczas zdalnej klimatyzacji",
+    "Starts HV battery preconditioning automatically while %1 Remote Climate is running on IG3, and stops it as soon as remote climate ends or the car wakes up.": "Automatycznie uruchamia podgrzewanie baterii HV, gdy zdalna klimatyzacja %1 działa na IG3, i zatrzymuje je po zakończeniu klimatyzacji lub wybudzeniu auta.",
+    "Warms the HV battery alongside cabin heating for the full remote climate duration.": "Podgrzewa baterię HV razem z kabiną przez cały czas działania zdalnej klimatyzacji.",
+    "Leaves remote climate cabin-only (stock behavior).": "Pozostawia zdalną klimatyzację tylko dla kabiny (zachowanie fabryczne).",
+    "Stops automatically if remote climate ends, a door opens, READY turns on, or HV SoC drops below 20%.": "Zatrzymuje się automatycznie po zakończeniu zdalnej klimatyzacji, otwarciu drzwi, włączeniu READY lub spadku poziomu baterii HV poniżej 20%.",
+    "Updating remote battery preconditioning...": "Aktualizacja zdalnego podgrzewania baterii..."
 };

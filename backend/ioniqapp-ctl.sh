@@ -1147,7 +1147,10 @@ build_tier12_status_json() {
         pc_run=true
         if [ -r "$RUN_IQ/precond.max_s" ]; then
             read_token "$RUN_IQ/precond.max_s" _pms
-            case "$_pms" in 1800|2700|3600) pc_max_s="$_pms" ;; esac
+            case "$_pms" in
+                ''|*[!0-9]*) ;;
+                *) [ "$_pms" -ge 900 ] && [ "$_pms" -le 86400 ] && pc_max_s="$_pms" ;;
+            esac
         fi
         read_token "$RUN_IQ/precond.ts" _pc_t0
         case "$_pc_t0" in
@@ -1235,6 +1238,11 @@ build_tier12_status_json() {
         read_token "$BASE/mute_ims_osd" _mims
         [ "$_mims" = "1" ] && mute_ims_osd=true
     fi
+    mute_batt_osd=false
+    if [ -r "$BASE/mute_batt_osd" ]; then
+        read_token "$BASE/mute_batt_osd" _mbatt
+        [ "$_mbatt" = "1" ] && mute_batt_osd=true
+    fi
     ev6_home=false
     if [ -r "$BASE/ev6_home" ]; then
         read_token "$BASE/ev6_home" _ev6h
@@ -1321,7 +1329,7 @@ build_tier12_status_json() {
     fast_build_autoheat_json
 
     rc_seats="off"; rc_vent="off"; rc_vonly="off"; rc_vfan=4; rc_recirc="stock"
-    rc_minm=15; rc_maxm=15; rc_ext="0"; rc_log=false
+    rc_minm=15; rc_maxm=15; rc_ext="0"; rc_log=false; rc_precond=false
     if [ -r "$BASE/rclimate_seats" ]; then
         read_token "$BASE/rclimate_seats" _rcs
         lower_ascii_into "$_rcs" _rcs
@@ -1354,6 +1362,7 @@ build_tier12_status_json() {
                 min_min)          case "$_rv" in [0-9]|[0-9][0-9]|[0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) rc_minm="$_rv" ;; esac ;;
                 max_min)          case "$_rv" in [0-9]|[0-9][0-9]|[0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) rc_maxm="$_rv" ;; esac ;;
                 log)              case "$_rvl" in on|1|true) rc_log=true ;; *) rc_log=false ;; esac ;;
+                precond)          case "$_rvl" in on|1|true) rc_precond=true ;; *) rc_precond=false ;; esac ;;
             esac
         done < "$BASE/rclimate.conf"
         [ "$rc_minm" -lt 5 ] && rc_minm=5; [ "$rc_minm" -gt 1440 ] && rc_minm=1440
@@ -1508,20 +1517,20 @@ build_tier12_status_json() {
     jesc_var bl_usb
     jesc_var bl_target
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"tunekey_mode":"%s","dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"multitouch":%s,"mute_ims_osd":%s,"ev6_home":%s,"aa_dhu":%s,"aa_dpi":%d,"log_export_active":%s,"log_export_elapsed":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s","target":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"tunekey_mode":"%s","dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"multitouch":%s,"mute_ims_osd":%s,"mute_batt_osd":%s,"ev6_home":%s,"aa_dhu":%s,"aa_dpi":%d,"log_export_active":%s,"log_export_elapsed":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"precond":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s","target":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_max_min" "$pc_el" "$pc_max_s" \
         "$fb_en" "$fb_act" \
         "$ap_en" "$ap_w" \
         "$ota_en" "$ota_w" "$ota_cl" "$ota_last" \
-        "$hudshim_active" "$sk_swap" "$sk_tune" "$dual_nav" "$tbt_onboard" "$mute_pause" "$multitouch" "$mute_ims_osd" "$ev6_home" "$aa_dhu" "$aa_dpi" "$log_exp_act" "$log_exp_el" \
+        "$hudshim_active" "$sk_swap" "$sk_tune" "$dual_nav" "$tbt_onboard" "$mute_pause" "$multitouch" "$mute_ims_osd" "$mute_batt_osd" "$ev6_home" "$aa_dhu" "$aa_dpi" "$log_exp_act" "$log_exp_el" \
         "$sk_mode" "$sk_wheel" "$sk_map" "$sk_nav" "$sk_media" "$sk_modekey" "$sk_w" "$sk_tg" \
         "$sli_mode" "$sli_w" "$sli_last" \
         "$faw_en" "$faw_last" \
         "$lka_mode" "$lka_last" \
         "$hud_mode" "$hud_offset" "$hud_day" "$hud_night" "$hud_last" \
         "$AH_JSON" \
-        "$rc_seats" "$rc_seats" "$rc_vent" "$rc_vonly" "$rc_vfan" "$rc_recirc" "$rc_minm" "$rc_maxm" "$rc_ext" "$rc_log" "$rc_w" \
+        "$rc_seats" "$rc_seats" "$rc_vent" "$rc_vonly" "$rc_vfan" "$rc_recirc" "$rc_minm" "$rc_maxm" "$rc_ext" "$rc_log" "$rc_precond" "$rc_w" \
         "$sb_en" "$sb_bd" \
         "$ep_en" "$ep_bd" "$ep_sl" "$ep_hd" \
         "$fp_sl" "$fp_bd" "$fp_run" "$CUR_SERVICE_KM" "$fp_svc" "$CUR_DRIVE_LOG" \
@@ -2948,6 +2957,7 @@ cmd_mute_ims_osd() {
             keep "$BASE/mute_ims_osd" "1" || { save_failed; return; }
             chmod 644 "$BASE/mute_ims_osd" 2>/dev/null || true
             chsmack -a '*' "$BASE/mute_ims_osd" 2>/dev/null || true
+            [ -x "$BIN_DIR/ioniqapp-boot.sh" ] && /bin/sh "$BIN_DIR/ioniqapp-boot.sh" sync-osd >/dev/null 2>&1 || true
             sync 2>/dev/null || true
             log "mute_ims_osd: on"
             # laid over at the start of the screen only when the option is on (ioniqapp-boot.sh)
@@ -2956,9 +2966,35 @@ cmd_mute_ims_osd() {
             ;;
         0|off|false|disable)
             gone "$BASE/mute_ims_osd" || { save_failed; return; }
+            [ -x "$BIN_DIR/ioniqapp-boot.sh" ] && /bin/sh "$BIN_DIR/ioniqapp-boot.sh" sync-osd >/dev/null 2>&1 || true
             sync 2>/dev/null || true
             log "mute_ims_osd: off"
             printf '{"ok":true,"mute_ims_osd":false,"message":"%s"}\n' "$(msg mute_ims_off)"
+            ;;
+        *)
+            printf '{"ok":false,"error":"invalid_value","message":"Invalid value."}\n'
+            ;;
+    esac
+}
+
+cmd_mute_batt_osd() {
+    _v=$(printf '%s' "${IQ_EXTRA:-}" | tr 'A-Z' 'a-z' | tr -d '\r\n ')
+    case "$_v" in
+        1|on|true|enable)
+            keep "$BASE/mute_batt_osd" "1" || { save_failed; return; }
+            chmod 644 "$BASE/mute_batt_osd" 2>/dev/null || true
+            chsmack -a '_' "$BASE/mute_batt_osd" 2>/dev/null || true
+            [ -x "$BIN_DIR/ioniqapp-boot.sh" ] && /bin/sh "$BIN_DIR/ioniqapp-boot.sh" sync-osd >/dev/null 2>&1 || true
+            sync 2>/dev/null || true
+            log "mute_batt_osd: on"
+            printf '{"ok":true,"mute_batt_osd":true,"message":"%s"}\n' "$(msg rclimate_saved)"
+            ;;
+        0|off|false|disable)
+            gone "$BASE/mute_batt_osd" || { save_failed; return; }
+            [ -x "$BIN_DIR/ioniqapp-boot.sh" ] && /bin/sh "$BIN_DIR/ioniqapp-boot.sh" sync-osd >/dev/null 2>&1 || true
+            sync 2>/dev/null || true
+            log "mute_batt_osd: off"
+            printf '{"ok":true,"mute_batt_osd":false,"message":"%s"}\n' "$(msg rclimate_saved)"
             ;;
         *)
             printf '{"ok":false,"error":"invalid_value","message":"Invalid value."}\n'
@@ -3753,7 +3789,7 @@ cmd_rclimate_set() {
         return
     fi
     case "$_raw" in
-        *min_min=*|*max_min=*|*extend=1*|*extend=2*)
+        *min_min=*|*max_min=*|*extend=1*|*extend=2*|*precond=on*|*precond=1*|*precond=true*)
             require_ev || return
             ;;
     esac
@@ -3812,6 +3848,29 @@ cmd_rclimate_log() {
     /bin/sh "$_h" log "$_v" >/dev/null 2>&1 || true
     [ "$_v" = "on" ] && printf '{"ok":true,"log_enabled":true,"message":"%s"}\n' "$(msg rclimate_log_on)" \
                      || printf '{"ok":true,"log_enabled":false,"message":"%s"}\n' "$(msg rclimate_log_off)"
+}
+
+cmd_rclimate_precond() {
+    _h=$(helper_path ioniq-rclimate.sh)
+    _v=$(printf '%s' "${IQ_EXTRA:-off}" | tr 'A-Z' 'a-z' | tr -d '\r\n ')
+    case "$_v" in
+        on|1|true)
+            require_ev || return
+            _v="on"
+            ;;
+        *) _v="off" ;;
+    esac
+    _res=$(/bin/sh "$_h" set "precond=$_v" 2>/dev/null || echo "err:invalid")
+    case "$_res" in
+        '{'*'}')
+            log "rclimate_precond: $_v -> $_res"
+            [ "$_v" = "on" ] && printf '{"ok":true,"precond":true,"rclimate":%s,"message":"%s"}\n' "$_res" "$(msg rclimate_saved)" \
+                             || printf '{"ok":true,"precond":false,"rclimate":%s,"message":"%s"}\n' "$_res" "$(msg rclimate_saved)"
+            ;;
+        *)
+            printf '{"ok":false,"error":"invalid_rclimate","message":"%s"}\n' "$(msg rclimate_invalid)"
+            ;;
+    esac
 }
 
 cmd_statusbar_enable() {
@@ -5139,6 +5198,7 @@ run_mock() {
         charge_stop)       cmd_charge_stop ;;
         charge)            case "$ARG2" in start) cmd_charge_start ;; stop) cmd_charge_stop ;; *) printf '{"ok":false,"error":"invalid_charge_action"}\n' ;; esac ;;
         mute_ims_osd)      cmd_mute_ims_osd ;;
+        mute_batt_osd)     cmd_mute_batt_osd ;;
         ev6_home)          cmd_ev6_home ;;
         ota_enable)        cmd_ota_enable ;;
         ota_disable)       cmd_ota_disable ;;
@@ -5168,6 +5228,7 @@ run_mock() {
         rclimate_seats)    cmd_rclimate_seats ;;
         rclimate_extend)   cmd_rclimate_extend ;;
         rclimate_log)      cmd_rclimate_log ;;
+        rclimate_precond)  cmd_rclimate_precond ;;
         statusbar_enable)  cmd_statusbar_enable ;;
         statusbar_disable) cmd_statusbar_disable ;;
         evpanel_enable)    cmd_evpanel_enable ;;
@@ -5708,6 +5769,7 @@ cmd_status() {
             fi
         done
 
+        _ap_wpa_ok=0
         if [ -n "$wstat" ]; then
             ws=""; wm=""; wd=""; wb=""; wf=""; wk=""
             OIFS=$IFS; IFS='
@@ -5734,14 +5796,20 @@ cmd_status() {
             [ -n "$wb" ] && wifi_bssid="$wb"
             [ -n "$wf" ] && wifi_freq="$wf"
             [ -n "$wk" ] && wifi_sec="$wk"
-            if [ "$wm" = "AP" ] || [ "$wm" = "P2P GO" ]; then
+            _wf_pos=0
+            case "$wf" in
+                ''|*[!0-9]*) ;;
+                *) [ "$wf" -gt 0 ] && _wf_pos=1 ;;
+            esac
+            if [ "$ws" = "COMPLETED" ] && { [ "$wm" = "AP" ] || [ "$wm" = "P2P GO" ]; } && [ "$_wf_pos" = "1" ]; then
                 if [ "$_ap_running" = "1" ]; then
+                    _ap_wpa_ok=1
                     wifi_mode="ap"
                     ap_active=true
                     wifi_conn=true
                     [ -n "$wifi_ssid" ] && ap_ssid="$wifi_ssid"
                 fi
-            elif [ "$ws" = "COMPLETED" ]; then
+            elif [ "$ws" = "COMPLETED" ] && [ "$wm" != "AP" ] && [ "$wm" != "P2P GO" ]; then
                 wifi_mode="client"
                 wifi_conn=true
             fi
@@ -5749,13 +5817,22 @@ cmd_status() {
 
         # Enrich with iw dev link / station dump (skip `iw link` when SoftAP is active!)
         if [ -x /usr/sbin/iw ] || [ -x /sbin/iw ] || command -v iw >/dev/null 2>&1; then
-            if [ "$_ap_running" = "1" ]; then
-                wifi_mode="ap"
-                ap_active=true
-                wifi_conn=true
-                [ -z "$wifi_ssid" ] && wifi_ssid="$ap_ssid"
-                ap_clients=$(iw dev "$W" station dump 2>/dev/null | awk '/^Station /{c++} END{print c+0}')
-            else
+            if [ "$_ap_running" = "1" ] && { [ "$_ap_wpa_ok" = "1" ] || [ -z "$wstat" ]; }; then
+                _iw_ap_ok="$_ap_wpa_ok"
+                if [ "$_iw_ap_ok" != "1" ]; then
+                    _iw_info=$(iw dev "$W" info 2>/dev/null || echo "")
+                    case "$_iw_info" in
+                        *"type AP"*"channel "*) _iw_ap_ok=1 ;;
+                    esac
+                fi
+                if [ "$_iw_ap_ok" = "1" ]; then
+                    wifi_mode="ap"
+                    ap_active=true
+                    wifi_conn=true
+                    [ -z "$wifi_ssid" ] && wifi_ssid="$ap_ssid"
+                    ap_clients=$(iw dev "$W" station dump 2>/dev/null | awk '/^Station /{c++} END{print c+0}')
+                fi
+            elif [ "$_ap_running" != "1" ]; then
                 iwlink=$(iw dev "$W" link 2>/dev/null || echo "")
                 case "$iwlink" in
                     "Connected to "*)
@@ -6849,6 +6926,7 @@ case "$ACTION" in
     charge_stop)           cmd_charge_stop ;;
     charge)                case "$ARG2" in start) cmd_charge_start ;; stop) cmd_charge_stop ;; *) printf '{"ok":false,"error":"invalid_charge_action"}\n' ;; esac ;;
     mute_ims_osd)          cmd_mute_ims_osd ;;
+    mute_batt_osd)         cmd_mute_batt_osd ;;
     ev6_home)              cmd_ev6_home ;;
     ota_enable)            cmd_ota_enable ;;
     ota_disable)           cmd_ota_disable ;;
@@ -6878,6 +6956,7 @@ case "$ACTION" in
     rclimate_seats)        cmd_rclimate_seats ;;
     rclimate_extend)       cmd_rclimate_extend ;;
     rclimate_log)          cmd_rclimate_log ;;
+    rclimate_precond)      cmd_rclimate_precond ;;
     statusbar_enable)      cmd_statusbar_enable ;;
     statusbar_disable)     cmd_statusbar_disable ;;
     evpanel_enable)        cmd_evpanel_enable ;;

@@ -132,21 +132,30 @@ for exp in expected:
 PY
 }
 
-# 3D Start: exact 0x04F1 Start (matches @dest4 live capture aa04000b04f108ffc7ffffe3ffffff7c) + 0x039B Start + Release
-rm -f "$TMP/tty3d_start.bin"
-res=$(IONIQAPP_TTY_FILE="$TMP/tty3d_start.bin" IONIQAPP_CHARGE_PROTO=3d IONIQAPP_CHARGE_DELAY=0 /bin/sh "$BASE/bin/ioniq-charge.sh" start)
+# 3D Start & Stop: TmsRemoteApp TestCrypto-staged busctl sequence (SetTMUOBCWakeUp + 0x04F1 IG3 ON + C-CAN 0x039B + release)
+cat > "$TMP/mock-busctl" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$TMP/busctl.log"
+exit 0
+EOF
+chmod +x "$TMP/mock-busctl"
+
+: > "$TMP/busctl.log"
+res=$(IONIQAPP_BUSCTL_BIN="$TMP/mock-busctl" IONIQAPP_CHARGE_PROTO=3d IONIQAPP_CHARGE_DELAY=0 /bin/sh "$BASE/bin/ioniq-charge.sh" start)
 printf '%s' "$res" | grep -q '"ok":true' || fail "charge 3d start failed: $res"
-check_uart_frames "$TMP/tty3d_start.bin" \
-    "aa04000b04f108ffc7ffffe3ffffff7c,aa04000b039b0800000040f100000084,aa04000b039b08000000000000000035"
+grep -q 'SetTMUOBCWakeUp ay 1 1' "$TMP/busctl.log" || fail "3d start missing IG3 wakeup ON"
+grep -q 'SetCANFixedMicomRecv ayiii 2 4 241 12 2 1' "$TMP/busctl.log" || fail "3d start missing 0x04F1 IG3 ON"
+grep -q 'SetCCANMicomRecv ay 11 3 155 8 0 0 0 64 241 3 16 0' "$TMP/busctl.log" || fail "3d start missing C-CAN 0x039B start"
+grep -q 'SetCCANMicomRecv ay 11 3 155 8 0 0 0 0 0 0 0 0' "$TMP/busctl.log" || fail "3d start missing C-CAN 0x039B release"
 
-# 3D Stop: exact 0x04F1 Stop + 0x039B Stop + Release + 0x0014 Stop + Release
-rm -f "$TMP/tty3d_stop.bin"
-res=$(IONIQAPP_TTY_FILE="$TMP/tty3d_stop.bin" IONIQAPP_CHARGE_PROTO=3d IONIQAPP_CHARGE_DELAY=0 /bin/sh "$BASE/bin/ioniq-charge.sh" stop)
+: > "$TMP/busctl.log"
+res=$(IONIQAPP_BUSCTL_BIN="$TMP/mock-busctl" IONIQAPP_CHARGE_PROTO=3d IONIQAPP_CHARGE_DELAY=0 /bin/sh "$BASE/bin/ioniq-charge.sh" stop)
 printf '%s' "$res" | grep -q '"ok":true' || fail "charge 3d stop failed: $res"
-check_uart_frames "$TMP/tty3d_stop.bin" \
-    "aa04000b04f108ffd7ffffe3ffffff6c,aa04000b039b08000000000040000075,aa04000b001408fdffffffffffffffbb,aa04000b001408fcffffffffffffffba"
+grep -q 'SetTMUOBCWakeUp ay 1 1' "$TMP/busctl.log" || fail "3d stop missing IG3 wakeup ON"
+grep -q 'SetCCANMicomRecv ay 11 3 155 8 0 0 0 0 0 67 16 0' "$TMP/busctl.log" || fail "3d stop missing C-CAN 0x039B stop"
+grep -q 'SetCCANMicomRecv ay 11 3 155 8 0 0 0 0 0 0 0 0' "$TMP/busctl.log" || fail "3d stop missing C-CAN 0x039B release"
 
-# 2D Start & Stop: 0x0174 wakeup + 0x0587 start/stop + release
+# 2D Start & Stop: 0x0174 wakeup + 0x0587 start/stop (+ 0x0014 on stop) + release
 rm -f "$TMP/tty2d_start.bin"
 res=$(IONIQAPP_TTY_FILE="$TMP/tty2d_start.bin" IONIQAPP_CHARGE_PROTO=2d IONIQAPP_CHARGE_DELAY=0 /bin/sh "$BASE/bin/ioniq-charge.sh" start)
 printf '%s' "$res" | grep -q '"ok":true' || fail "charge 2d start failed: $res"
@@ -157,13 +166,13 @@ rm -f "$TMP/tty2d_stop.bin"
 res=$(IONIQAPP_TTY_FILE="$TMP/tty2d_stop.bin" IONIQAPP_CHARGE_PROTO=2d IONIQAPP_CHARGE_DELAY=0 /bin/sh "$BASE/bin/ioniq-charge.sh" stop)
 printf '%s' "$res" | grep -q '"ok":true' || fail "charge 2d stop failed: $res"
 check_uart_frames "$TMP/tty2d_stop.bin" \
-    "aa04000b0174080004000000000000dc,aa04000b05870800000000100000003f,aa04000b05870800000000000000002f"
+    "aa04000b0174080004000000000000dc,aa04000b05870800000000100000003f,aa04000b001408fdffffffffffffffbb,aa04000b05870800000000000000002f"
 
 # CLI ioniqapp-ctl.sh charge start/stop
-rm -f "$TMP/tty_ctl.bin"
-res=$(IONIQAPP_TTY_FILE="$TMP/tty_ctl.bin" IONIQAPP_CHARGE_PROTO=3d IONIQAPP_CHARGE_DELAY=0 /bin/sh "$BASE/bin/ioniqapp-ctl.sh" charge stop)
+: > "$TMP/busctl.log"
+res=$(IONIQAPP_BUSCTL_BIN="$TMP/mock-busctl" IONIQAPP_CHARGE_PROTO=3d IONIQAPP_CHARGE_DELAY=0 /bin/sh "$BASE/bin/ioniqapp-ctl.sh" charge stop)
 printf '%s' "$res" | grep -q '"ok":true' || fail "ctl charge stop failed: $res"
-check_uart_frames "$TMP/tty_ctl.bin" "aa04000b04f108ffd7ffffe3ffffff6c"
+grep -q 'SetCCANMicomRecv ay 11 3 155 8 0 0 0 0 0 67 16 0' "$TMP/busctl.log" || fail "ctl charge stop did not call C-CAN 0x039B stop"
 
 # Non-EV refusal (ICE vehicle_et=0)
 printf '0\n' > "$BASE/vehicle_et"

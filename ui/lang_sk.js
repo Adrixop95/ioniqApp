@@ -1062,5 +1062,13 @@ var strings = {
     "Keeps the factory TUNE switch behavior (radio tuning only).": "Zachová pôvodné správanie prepínača TUNE (len ladenie rádia).",
     "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Posunutím nahor ďalšia skladba, nadol predchádzajúca a stlačením prepínač spustí alebo pozastaví prehrávanie.",
     "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Posunutím nahor predchádzajúca skladba, nadol ďalšia a stlačením prepínač spustí alebo pozastaví prehrávanie.",
-    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Prejaví sa okamžite do 1 sekundy (bez reštartu), keď je addioCable aktívny, pre káblový aj bezdrôtový CarPlay a Android Auto."
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Prejaví sa okamžite do 1 sekundy (bez reštartu), keď je addioCable aktívny, pre káblový aj bezdrôtový CarPlay a Android Auto.",
+    "Remote Battery Preconditioning": "Diaľkový predohrev batérie",
+    "Active, warms HV battery during remote climate": "Aktívne, ohrieva HV batériu počas diaľkovej klimatizácie",
+    "Off, warms only the cabin during remote climate": "Vypnuté, ohrieva iba kabínu počas diaľkovej klimatizácie",
+    "Starts HV battery preconditioning automatically while %1 Remote Climate is running on IG3, and stops it as soon as remote climate ends or the car wakes up.": "Automaticky spustí predohrev HV batérie počas behu diaľkovej klimatizácie %1 na IG3 a zastaví ho hneď po jej skončení alebo prebudení vozidla.",
+    "Warms the HV battery alongside cabin heating for the full remote climate duration.": "Ohrieva HV batériu spolu s kabínou počas celej doby diaľkovej klimatizácie.",
+    "Leaves remote climate cabin-only (stock behavior).": "Ponechá diaľkovú klimatizáciu iba pre kabínu (pôvodné správanie).",
+    "Stops automatically if remote climate ends, a door opens, READY turns on, or HV SoC drops below 20%.": "Zastaví sa automaticky, ak diaľková klimatizácia skončí, otvoria sa dvere, zapne sa READY alebo nabitie HV batérie klesne pod 20%.",
+    "Updating remote battery preconditioning...": "Aktualizujem diaľkový predohrev batérie..."
 };

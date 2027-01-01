@@ -1120,6 +1120,8 @@ static void handle_client(int cfd) {
         action = "charge_stop";
     } else if (strcmp(path, "/api/osd/mute-ims") == 0) {
         action = "mute_ims_osd";
+    } else if (strcmp(path, "/api/osd/mute-batt") == 0) {
+        action = "mute_batt_osd";
     } else if (strcmp(path, "/api/home/ev6") == 0) {
         action = "ev6_home";
     } else if (strcmp(path, "/api/ota/enable") == 0) {
@@ -1176,6 +1178,8 @@ static void handle_client(int cfd) {
         action = "rclimate_extend";
     } else if (strcmp(path, "/api/rclimate/log") == 0) {
         action = "rclimate_log";
+    } else if (strcmp(path, "/api/rclimate/precond") == 0) {
+        action = "rclimate_precond";
     } else if (strcmp(path, "/api/statusbar/enable") == 0) {
         action = "statusbar_enable";
     } else if (strcmp(path, "/api/statusbar/disable") == 0) {

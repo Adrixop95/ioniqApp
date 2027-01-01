@@ -2005,6 +2005,59 @@ static int test_drive(void) {
         SAYS("trip_cost", "-");
         CHECK(atof(car_says(&c, "t100")) > 9, "the rest works");
     }
+
+    /* PDe_PE2 i30 (#217): petrol car without 0x386 uses 0x316 byte 6 (1 km/h at 10 Hz) for l100, 0-100, 80-120 */
+    {
+        Dd dp;
+        dd_init(&dp, 1);
+        Conf cf;
+        conf_init(&cf);
+        cf.price = 6.49;
+        strcpy(cf.cur, "PLN");
+        int64_t t = 10000;
+        uint8_t f316[8] = { 0, 0, 0x80, 0x1A, 0, 0, 0, 0 }; /* 1696 rpm */
+        uint8_t f200[8] = { 100, 0, 0, 0, 0, 0, 0, 0 };     /* 1.28 ml/s = 4.608 l/h */
+        /* Stand still 2 s to arm 0-100 */
+        for (int i = 0; i < 20; i++, t += 100) {
+            f316[6] = 0;
+            dd_frame(&dp, 1, 0x316, 8, f316, t);
+            dd_frame(&dp, 1, 0x200, 8, f200, t);
+        }
+        /* Accelerate 0 -> 130 km/h at +2 km/h per 100 ms (20 km/h/s => 0-100 in ~5.0 s, 80-120 in ~2.0 s) */
+        for (int v = 2; v <= 130; v += 2, t += 100) {
+            f316[6] = (uint8_t)v;
+            dd_frame(&dp, 1, 0x316, 8, f316, t);
+            dd_frame(&dp, 1, 0x200, 8, f200, t);
+        }
+        /* 0xFF invalid sentinel must be ignored */
+        f316[6] = 0xFF;
+        dd_frame(&dp, 1, 0x316, 8, f316, t);
+        CHECK(dp.v == 130.0, "0x316 0xFF sentinel ignored");
+        /* Hold at 72 km/h to verify l100 = 4.608 / 72 * 100 = 6.4 */
+        t += 600; /* hole resets odd guard */
+        for (int i = 0; i < 20; i++, t += 100) {
+            f316[6] = 72;
+            dd_frame(&dp, 1, 0x316, 8, f316, t);
+            dd_frame(&dp, 1, 0x200, 8, f200, t);
+        }
+        char buf[512];
+        dd_format(&dp, &cf, t - 100, buf, sizeof(buf));
+        CHECK(strstr(buf, "l100=6.4\n") != NULL, "0x316-only l100");
+        CHECK(dp.t100 > 4.5 && dp.t100 < 5.5, "0x316-only t100");
+        CHECK(dp.t120 > 1.8 && dp.t120 < 2.2, "0x316-only t80120");
+        /* Whenever 0x386 IS present, 0x386 strictly wins over 0x316 byte 6 */
+        uint8_t f386[8];
+        uint16_t raw50 = (uint16_t)(50.0 / 0.03125);
+        for (int i = 0; i < 4; i++) {
+            f386[2 * i] = raw50 & 0xFF;
+            f386[2 * i + 1] = (raw50 >> 8) & 0x3F;
+        }
+        t += 600;
+        dd_frame(&dp, 1, 0x386, 8, f386, t);
+        f316[6] = 99;
+        dd_frame(&dp, 1, 0x316, 8, f316, t + 100);
+        CHECK(fabs(dp.v - 50.0) < 0.1, "0x386 strictly wins over 0x316");
+    }
     return 0;
 }
 

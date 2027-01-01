@@ -1061,5 +1061,13 @@ var strings = {
     "warm": "lun",
     "warming up": "varmer op",
     "~%1 min heating": "Ca. %1 min. opvarmning",
-    "~%1 min warm-up": "Ca. %1 min. opvarmning"
+    "~%1 min warm-up": "Ca. %1 min. opvarmning",
+    "Remote Battery Preconditioning": "Fjernstyret batteriforvarmning",
+    "Active, warms HV battery during remote climate": "Aktiv, opvarmer HV-batteriet under fjernklimatisering",
+    "Off, warms only the cabin during remote climate": "Fra, opvarmer kun kabinen under fjernklimatisering",
+    "Starts HV battery preconditioning automatically while %1 Remote Climate is running on IG3, and stops it as soon as remote climate ends or the car wakes up.": "Starter automatisk forvarmning af HV-batteriet, mens %1 fjernklimatisering kører på IG3, og stopper den, så snart fjernklimatiseringen slutter, eller bilen vågner.",
+    "Warms the HV battery alongside cabin heating for the full remote climate duration.": "Opvarmer HV-batteriet sammen med kabineopvarmningen i hele fjernklimatiseringens varighed.",
+    "Leaves remote climate cabin-only (stock behavior).": "Holder fjernklimatisering kun til kabinen (standardadfærd).",
+    "Stops automatically if remote climate ends, a door opens, READY turns on, or HV SoC drops below 20%.": "Stopper automatisk, hvis fjernklimatisering slutter, en dør åbnes, READY tændes, eller HV-batteriet falder under 20%.",
+    "Updating remote battery preconditioning...": "Opdaterer fjernstyret batteriforvarmning..."
 };

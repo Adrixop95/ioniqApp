@@ -1062,5 +1062,13 @@ var strings = {
     "Keeps the factory TUNE switch behavior (radio tuning only).": "Behält das Werksverhalten des TUNE-Schalters bei (nur Radioabstimmung).",
     "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Nach oben für den nächsten Titel, nach unten für den vorherigen Titel und drücken für Wiedergabe/Pause.",
     "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Nach oben für den vorherigen Titel, nach unten für den nächsten Titel und drücken für Wiedergabe/Pause.",
-    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Wird innerhalb von 1 Sekunde ohne Neustart aktiv, sobald addioCable läuft, für kabelgebundenes und kabelloses CarPlay und Android Auto."
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "Wird innerhalb von 1 Sekunde ohne Neustart aktiv, sobald addioCable läuft, für kabelgebundenes und kabelloses CarPlay und Android Auto.",
+    "Remote Battery Preconditioning": "Remote-Batterievorkonditionierung",
+    "Active, warms HV battery during remote climate": "Aktiv, wärmt die HV-Batterie während der Fernklimatisierung",
+    "Off, warms only the cabin during remote climate": "Aus, wärmt bei der Fernklimatisierung nur den Innenraum",
+    "Starts HV battery preconditioning automatically while %1 Remote Climate is running on IG3, and stops it as soon as remote climate ends or the car wakes up.": "Startet die HV-Batterievorkonditionierung automatisch, solange %1 Fernklimatisierung über IG3 läuft, und stoppt sie, sobald die Klimatisierung endet oder das Fahrzeug aufwacht.",
+    "Warms the HV battery alongside cabin heating for the full remote climate duration.": "Wärmt die HV-Batterie parallel zur Innenraumheizung über die gesamte Dauer der Fernklimatisierung.",
+    "Leaves remote climate cabin-only (stock behavior).": "Belässt die Fernklimatisierung nur für den Innenraum (Serienverhalten).",
+    "Stops automatically if remote climate ends, a door opens, READY turns on, or HV SoC drops below 20%.": "Stoppt automatisch, wenn die Fernklimatisierung endet, eine Tür geöffnet wird, READY aktiv wird oder der Ladestand unter 20% fällt.",
+    "Updating remote battery preconditioning...": "Remote-Batterievorkonditionierung wird aktualisiert..."
 };

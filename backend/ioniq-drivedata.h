@@ -57,8 +57,8 @@ typedef struct {
     double w_v, w_lon, w_lat, w_yaw;
     int w_n;
 
-    /* 0x386 */
-    int64_t spd_t;
+    /* 0x386 (and 0x316 byte 6 fallback when 0x386 is absent, #217) */
+    int64_t spd_t, whl_t;
     double v, wheel[4];
     int odd;                   /* impossible jumps in a row */
     int64_t stand_t, zero_t;   /* standing since, NEVER = moving; last time at 0 */
@@ -94,7 +94,7 @@ static void dd_new_drive(Dd *d) {
 static void dd_init(Dd *d, int fuel) {
     memset(d, 0, sizeof(*d));
     d->fuel = fuel;
-    d->dyn_t = d->w_t = d->spd_t = d->stand_t = d->zero_t = d->steer_t = d->rpm_t = d->flow_t = d->active_t = NEVER;
+    d->dyn_t = d->w_t = d->spd_t = d->whl_t = d->stand_t = d->zero_t = d->steer_t = d->rpm_t = d->flow_t = d->active_t = NEVER;
     dd_new_drive(d);
 }
 
@@ -199,25 +199,15 @@ static void dd_run(Dd *d, DdRun *r, double to, double v, int64_t t, double *out)
     }
 }
 
-static void dd_speed(Dd *d, const uint8_t *b, int64_t t) {
-    double w[4], lo = 1e9, lo2 = 1e9;
-    for (int i = 0; i < 4; i++) {
-        w[i] = ((b[2 * i] | (unsigned)b[2 * i + 1] << 8) & 0x3fff) * 0.03125;
-        if (w[i] > 350) return;                         /* 511.97 = not measured */
-        if (w[i] < lo) { lo2 = lo; lo = w[i]; }
-        else if (w[i] < lo2) lo2 = w[i];
-    }
-    /* The two slowest wheels: the driven ones may spin */
-    double v = (lo + lo2) / 2;
+static int dd_speed_val(Dd *d, double v, int64_t t) {
     int64_t dt = t - d->spd_t;
-    if (dt <= 0) return;
+    if (dt <= 0) return 0;
     int hole = dt > DD_GAP_MS;
     if (!hole && fabs(v - d->v) > 3 + 0.06 * (double)dt) {
-        if (++d->odd < 3) return;
+        if (++d->odd < 3) return 0;
         hole = 1;                                       /* it stays like that, so it is true */
     }
     d->odd = 0;
-    memcpy(d->wheel, w, sizeof(w));
     if (hole) {
         d->r100.on = d->r120.on = d->armed = 0;
         d->stand_t = NEVER;
@@ -257,6 +247,23 @@ static void dd_speed(Dd *d, const uint8_t *b, int64_t t) {
     d->v = v;
     d->spd_t = t;
     dd_offset(d, t);
+    return 1;
+}
+
+static void dd_speed(Dd *d, const uint8_t *b, int64_t t) {
+    double w[4], lo = 1e9, lo2 = 1e9;
+    for (int i = 0; i < 4; i++) {
+        w[i] = ((b[2 * i] | (unsigned)b[2 * i + 1] << 8) & 0x3fff) * 0.03125;
+        if (w[i] > 350) return;                         /* 511.97 = not measured */
+        if (w[i] < lo) { lo2 = lo; lo = w[i]; }
+        else if (w[i] < lo2) lo2 = w[i];
+    }
+    /* The two slowest wheels: the driven ones may spin */
+    double v = (lo + lo2) / 2;
+    d->whl_t = t;
+    if (dd_speed_val(d, v, t)) {
+        memcpy(d->wheel, w, sizeof(w));
+    }
 }
 
 static void dd_flow(Dd *d, unsigned raw, int64_t t) {
@@ -291,10 +298,15 @@ static void dd_frame(Dd *d, int bus, uint32_t id, int dlc, const uint8_t *b, int
         d->steer_t = t;
     } else if (id == 0x316 && dlc >= 4 && d->fuel) {
         unsigned r = b[2] | (unsigned)b[3] << 8;
-        if (r == 0xFFFF) return;
-        d->rpm = r * 0.25;
-        d->rpm_t = t;
-        if (d->rpm >= RUN_RPM) dd_active(d, t);
+        if (r != 0xFFFF) {
+            d->rpm = r * 0.25;
+            d->rpm_t = t;
+            if (d->rpm >= RUN_RPM) dd_active(d, t);
+        }
+        /* PDe_PE2 i30 fallback (#217): byte 6 is 1 km/h vehicle speed at 10 Hz when 0x386 is absent. */
+        if (dlc >= 7 && b[6] != 0xFF && (d->whl_t == NEVER || t - d->whl_t > 1500)) {
+            (void)dd_speed_val(d, (double)b[6], t);
+        }
     } else if (id == 0x200 && dlc >= 2 && d->fuel) {
         dd_flow(d, b[0] | (unsigned)b[1] << 8, t);
     }

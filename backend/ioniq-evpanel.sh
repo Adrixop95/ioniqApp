@@ -35,6 +35,11 @@ PGIDF="$RUNDIR/evpanel.pgid"
 WANT="$T/want"
 FAST="$T/fast"
 ST="$T/state"
+PERSIST_ST="$BASE/evstats_state"
+EXPORT_LOCK=${IONIQ_USB_EXPORT_LOCK:-/tmp/ioniq-usb-export.lock}
+UPTIME_FILE=${IONIQ_UPTIME_FILE:-/proc/uptime}
+COLD_CAP=${IONIQ_EVPANEL_COLD_CAP:-3}
+DEFER_SECS=${IONIQ_EVPANEL_DEFER_SECS:-75}
 OUT="$T/line"
 CONF="$BASE/panel.conf"
 SETTINGS_FILE="$BASE/settings.conf"
@@ -200,7 +205,14 @@ precond_vals() {
                                     _pcmax=1800
                                     if [ -s "$RUNDIR/precond.max_s" ]; then
                                         _pmv=$(tr -d '\r\n ' < "$RUNDIR/precond.max_s" 2>/dev/null || echo "")
-                                        case "$_pmv" in 1800|2700|3600) _pcmax="$_pmv" ;; esac
+                                        case "$_pmv" in
+                                            ''|*[!0-9]*) ;;
+                                            *)
+                                                if [ "$_pmv" -ge 900 ] && [ "$_pmv" -le 86400 ]; then
+                                                    _pcmax="$_pmv"
+                                                fi
+                                                ;;
+                                        esac
                                     fi
                                     _pcel=$((_now - _pts))
                                     [ "$_pcel" -lt 0 ] && _pcel=0
@@ -251,13 +263,38 @@ names() {
     ls "$DLT" 2>/dev/null | grep '^dlt_offlinetrace\..*\.dlt$'
 }
 
+uptime_secs() {
+    [ -r "$UPTIME_FILE" ] || return 0
+    _u=""
+    read -r _u _ < "$UPTIME_FILE" 2>/dev/null || return 0
+    _u=${_u%%.*}
+    case "$_u" in ''|*[!0-9]*) return 0 ;; esac
+    printf '%s' "$_u"
+}
+
+wait_export_unlock() {
+    while [ -e "$EXPORT_LOCK" ]; do
+        sleep 3
+    done
+}
+
 frames() {
     p=""
+    _n=0
     while read -r f; do
-        [ -n "$p" ] && one "$p" "$f"
+        if [ -n "$p" ]; then
+            wait_export_unlock
+            [ "$_n" -gt 0 ] && { sleep 0.1 2>/dev/null || true; }
+            one "$p" "$f"
+            _n=$((_n + 1))
+        fi
         p=$f
     done
-    [ -n "$p" ] && one "$p" now.x
+    if [ -n "$p" ]; then
+        wait_export_unlock
+        [ "$_n" -gt 0 ] && { sleep 0.1 2>/dev/null || true; }
+        one "$p" now.x
+    fi
 }
 
 one() {
@@ -589,40 +626,76 @@ digest() {
     mv "$2.n" "$2" 2>/dev/null || true
 }
 
+persist_state() {
+    [ -s "$ST" ] || return 0
+    [ -d "$BASE" ] && [ -w "$BASE" ] || return 0
+    if [ -s "$PERSIST_ST" ] && cmp -s "$ST" "$PERSIST_ST" 2>/dev/null; then
+        return 0
+    fi
+    if cp -f "$ST" "$PERSIST_ST.n" 2>/dev/null; then
+        chmod 644 "$PERSIST_ST.n" 2>/dev/null || true
+        chsmack -a '_' "$PERSIST_ST.n" 2>/dev/null || true
+        mv -f "$PERSIST_ST.n" "$PERSIST_ST" 2>/dev/null || rm -f "$PERSIST_ST.n" 2>/dev/null || true
+    fi
+}
+
+state_file_key() {
+    sed -n 's/^file \([^ ]*\).*/\1/p' "$1" 2>/dev/null | head -n 1
+}
+
 follow() {
-    lf=$(sed -n 's/^file \([^ ]*\).*/\1/p' "$ST" 2>/dev/null)
+    lf=$(state_file_key "$ST")
     [ -n "$lf" ] && [ -f "$DLT/$lf" ] || return 1
-    names | L="$lf" awk '$0 >= ENVIRON["L"]' | frames | digest "$ST" "$OUT" "$FULL"
+    names | L="$lf" awk '$0 >= ENVIRON["L"]' | frames | digest "$ST" "$OUT" 0
 }
 
 keeper() {
-    FULL=0
+    renice -n 19 -p $$ >/dev/null 2>&1 || true
+    if [ ! -s "$ST" ] && [ -s "$PERSIST_ST" ]; then
+        cp -f "$PERSIST_ST" "$ST" 2>/dev/null || true
+    fi
+    wait_export_unlock
+    _last_pf=$(state_file_key "$PERSIST_ST")
     if ! follow; then
+        if [ ! -e "$T/want_now" ]; then
+            _up=$(uptime_secs)
+            while [ -n "$_up" ] && [ "$_up" -lt "$DEFER_SECS" ] && [ ! -e "$T/want_now" ]; do
+                if [ $(($(date +%s) - $(cat "$WANT" 2>/dev/null || echo 0))) -ge 90 ]; then
+                    rm -f "$PIDF"
+                    exit 0
+                fi
+                sleep 3
+                wait_export_unlock
+                _up=$(uptime_secs)
+            done
+        fi
+        wait_export_unlock
         grep -E '^(K|os|ws|oreg) ' "$ST" 2>/dev/null > "$T/seed" || : > "$T/seed"
         rm -f "$ST"
-        f=$(names | sort -r | while read -r _fn; do
-            if grep -qiE 'CAN ID: 0x0*(2fc|bc2fa02|c832001|55d)' "$DLT/$_fn" 2>/dev/null; then
-                echo "$_fn"
-                break
-            fi
-        done)
-        { [ -n "$f" ] && echo "$f"; names | tail -n 20; } | sort -u | frames | digest "$ST" "$OUT" 1
-        rm -f "$T/ready"; FULL=1; cp "$T/seed" "$T/full" 2>/dev/null || : > "$T/full"
-        { names | frames | digest "$T/full" "$T/full.line" 0; : > "$T/ready"; } &
+        cp "$T/seed" "$ST" 2>/dev/null || : > "$ST"
+        names | tail -n "$COLD_CAP" | frames | digest "$ST" "$OUT" 0
     fi
-    while [ "$FULL" = 1 ] || [ $(($(date +%s) - $(cat "$WANT" 2>/dev/null || echo 0))) -lt 40 ]; do
-        if [ "$FULL" = 1 ] && [ -e "$T/ready" ]; then
-            FULL=0
-            [ -s "$T/full" ] && mv "$T/full" "$ST"
-            rm -f "$T/ready" "$T/full.line"
-        fi
+    persist_state
+    _last_pf=$(state_file_key "$ST")
+    while [ $(($(date +%s) - $(cat "$WANT" 2>/dev/null || echo 0))) -lt 40 ]; do
         if [ $(($(date +%s) - $(cat "$FAST" 2>/dev/null || echo 0))) -lt 15 ]; then
             sleep 3
         else
             sleep 10
         fi
-        follow || { rm -f "$PIDF"; exit 0; }
+        wait_export_unlock
+        if ! follow; then
+            persist_state
+            rm -f "$PIDF"
+            exit 0
+        fi
+        _cur_pf=$(state_file_key "$ST")
+        if [ -n "$_cur_pf" ] && [ "$_cur_pf" != "$_last_pf" ]; then
+            persist_state
+            _last_pf="$_cur_pf"
+        fi
     done
+    persist_state
     rm -f "$PIDF"
 }
 
@@ -655,9 +728,9 @@ cmd_get() {
         fi
         [ -s "$ST" ] && [ -s "$OUT" ] || rm -f "$OUT"
         if command -v setsid >/dev/null 2>&1; then
-            setsid nice -n 10 /bin/sh "$0" keeper </dev/null >/dev/null 2>&1 &
+            setsid nice -n 19 /bin/sh "$0" keeper </dev/null >/dev/null 2>&1 &
         else
-            nohup nice -n 10 /bin/sh "$0" keeper </dev/null >/dev/null 2>&1 &
+            nohup nice -n 19 /bin/sh "$0" keeper </dev/null >/dev/null 2>&1 &
         fi
         echo $! > "$PIDF"
     fi

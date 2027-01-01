@@ -42,6 +42,17 @@ read_precond_max_min() {
 session_max_min() {
     case "${PRECOND_SOURCE:-manual}" in
         maps) echo 30 ;;
+        rclimate)
+            _base=$(read_precond_max_min)
+            _ov=${IONIQAPP_PRECOND_MAX_MIN:-}
+            case "$_ov" in
+                ''|*[!0-9]*) echo "$_base" ;;
+                *)
+                    [ "$_ov" -gt 1440 ] && _ov=1440
+                    if [ "$_ov" -gt "$_base" ]; then echo "$_ov"; else echo "$_base"; fi
+                    ;;
+            esac
+            ;;
         *)    read_precond_max_min ;;
     esac
 }
@@ -125,7 +136,13 @@ active_max_s() {
     if [ -r "$MAXSF" ]; then
         _ms=$(tr -d '\r\n ' < "$MAXSF" 2>/dev/null || echo "")
         case "$_ms" in
-            1800|2700|3600) echo "$_ms"; return ;;
+            ''|*[!0-9]*) ;;
+            *)
+                if [ "$_ms" -ge 900 ] && [ "$_ms" -le 86400 ]; then
+                    echo "$_ms"
+                    return
+                fi
+                ;;
         esac
     fi
     echo $(( $(read_precond_max_min) * 60 ))

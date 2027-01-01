@@ -311,28 +311,45 @@ if has_marker uninstall-ioniqapp || has_marker uninstall-all || has_marker unins
         while grep -qF " $_m " /proc/mounts 2>/dev/null; do umount -l "$_m" 2>/dev/null || break; done
     done
     rm -rf /run/ioniqapp /tmp/ioniqapp-qml /tmp/ioniqapp-boot.mp4 /tmp/ioniq_panel 2>/dev/null || true
-    if [ -f /etc/systemd/system/ioniqapp.service ] || [ -L /etc/systemd/system/multi-user.target.wants/ioniqapp.service ]; then
+    SYSTEMD_DIR=${IONIQAPP_SYSTEMD_DIR:-/etc/systemd/system}
+    systemctl stop ioniqapp.service 2>/dev/null || true
+    systemctl disable ioniqapp.service 2>/dev/null || true
+    if [ -f "$SYSTEMD_DIR/ioniqapp.service" ] || [ -L "$SYSTEMD_DIR/multi-user.target.wants/ioniqapp.service" ]; then
         mount -o remount,rw / 2>/dev/null || true
-        rm -f /etc/systemd/system/multi-user.target.wants/ioniqapp.service /etc/systemd/system/ioniqapp.service
+        rm -f "$SYSTEMD_DIR/multi-user.target.wants/ioniqapp.service" "$SYSTEMD_DIR/ioniqapp.service" 2>/dev/null || true
         systemctl daemon-reload 2>/dev/null || true
         "$BB" sync 2>/dev/null || sync 2>/dev/null || true
         mount -o remount,ro / 2>/dev/null || true
     fi
-    # Resolve brand name BEFORE deleting /rw_data/ioniqapp
+    # Resolve brand name BEFORE deleting $BASE
     _UNINST_TOOLS="IONIQ Tools"
     _UNINST_APP="IONIQ Control"
-    if [ -f /rw_data/ioniqapp/bin/ioniq-lang.sh ]; then
-        SETTINGS_FILE=/rw_data/ioniqapp/settings.conf
-        LANG_DIR=/rw_data/ioniqapp/bin
-        . /rw_data/ioniqapp/bin/ioniq-lang.sh
+    if [ -f "$BASE/bin/ioniq-lang.sh" ]; then
+        SETTINGS_FILE="$BASE/settings.conf"
+        LANG_DIR="$BASE/bin"
+        . "$BASE/bin/ioniq-lang.sh"
         _UNINST_TOOLS=$(brand_tools_name)
         _UNINST_APP=$(brand_app_name)
     fi
+    rm -rf "$BASE" 2>/dev/null || true
+    # Fail-closed post-uninstall verification (#248): verify units, symlink, and $BASE are actually gone.
+    _UNINST_FAIL=""
+    [ -e "$SYSTEMD_DIR/ioniqapp.service" ] && _UNINST_FAIL="$_UNINST_FAIL $SYSTEMD_DIR/ioniqapp.service"
+    if [ -e "$SYSTEMD_DIR/multi-user.target.wants/ioniqapp.service" ] || [ -L "$SYSTEMD_DIR/multi-user.target.wants/ioniqapp.service" ]; then
+        _UNINST_FAIL="$_UNINST_FAIL $SYSTEMD_DIR/multi-user.target.wants/ioniqapp.service"
+    fi
+    [ -d "$BASE" ] && _UNINST_FAIL="$_UNINST_FAIL $BASE"
+    if [ -n "$_UNINST_FAIL" ]; then
+        rm -f "$usb_root/IONIQAPP-UNINSTALLED.txt" 2>/dev/null || true
+        log "FAIL: uninstall incomplete; persisted:$_UNINST_FAIL"
+        if [ "$COMBINED_UNINSTALL" != "1" ]; then
+            notify_popup "$_UNINST_TOOLS - Uninstall Failed" "Some files could not be removed. Check IONIQAPP-INSTALL.log."
+        fi
+        usb_fsync "$LOG" "$usb_root"
+        exit 1
+    fi
     if [ "$COMBINED_UNINSTALL" != "1" ]; then
         notify_popup "$_UNINST_TOOLS - Uninstalled" "$_UNINST_APP & Terminal removed cleanly (100% factory stock, no reboot needed)."
-    fi
-    rm -rf /rw_data/ioniqapp
-    if [ "$COMBINED_UNINSTALL" != "1" ]; then
         pkill -x AppHomeScreen 2>/dev/null || true
     fi
     consume_marker deploy-ioniqapp
@@ -345,7 +362,7 @@ if has_marker uninstall-ioniqapp || has_marker uninstall-all || has_marker unins
         consume_marker uninstall
     fi
     echo "IONIQ Tools (ioniqApp) uninstalled cleanly at $(date 2>/dev/null || echo 0)." > "$usb_root/IONIQAPP-UNINSTALLED.txt" 2>/dev/null || true
-    log "uninstalled cleanly (combined=$COMBINED_UNINSTALL, IONIQAPP-UNINSTALLED.txt written)"
+    log "OK: uninstalled cleanly (combined=$COMBINED_UNINSTALL, IONIQAPP-UNINSTALLED.txt written)"
     chain_next
     exit $?
 fi
@@ -381,6 +398,7 @@ if has_marker mute-batt-osd-on; then
     printf '1\n' > "$BASE/mute_batt_osd" 2>/dev/null || true
     chmod 644 "$BASE/mute_batt_osd" 2>/dev/null || true
     command -v chsmack >/dev/null 2>&1 && chsmack -a '_' "$BASE/mute_batt_osd" 2>/dev/null || true
+    [ -x "$BASE/bin/ioniqapp-boot.sh" ] && /bin/sh "$BASE/bin/ioniqapp-boot.sh" sync-osd >/dev/null 2>&1 || true
     consume_marker mute-batt-osd-on
     log "marker mute-batt-osd-on applied"
     notify_popup "IONIQ Tools" "Battery discharge warning OSD muted (active after next start if OSD overlay is not yet mounted)." 7000
@@ -388,6 +406,7 @@ fi
 if has_marker mute-batt-osd-off; then
     _OPT_MARKER_HIT=1
     rm -f "$BASE/mute_batt_osd" 2>/dev/null || true
+    [ -x "$BASE/bin/ioniqapp-boot.sh" ] && /bin/sh "$BASE/bin/ioniqapp-boot.sh" sync-osd >/dev/null 2>&1 || true
     consume_marker mute-batt-osd-off
     log "marker mute-batt-osd-off applied"
     notify_popup "IONIQ Tools" "Battery discharge warning OSD restored." 7000

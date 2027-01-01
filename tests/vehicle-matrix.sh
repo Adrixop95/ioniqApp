@@ -134,6 +134,14 @@ run_profile 10_genesis_ice "JX1.EUR.S5W_L.001.001.260820" "Genesis" "/app/bin/Ap
 run_profile 10_genesis_uni "5W.XXX.S5W_L.001.001.260820"  "Soul"    "/app/bin/AppHomeScreen -by:2 -gui:2 -dt:4 -et:8 -ke:new"        "" 8 2 genesis  0 1 genesisN.mp4
 # 10d. Early-boot Genesis GV60 (JW1, VBT placeholder "Soul", NO vehicle_gui, empty cmdline)
 run_profile 10_gv60_early  "JW1.EUR.S5W_L.001.001.260820" "Soul"    ""                                                               "" 8 "" genesis 0 1 genesis.mp4
+# 11. Hyundai i30 N 2021 (PDeN_PE)
+run_profile 11_pden_pe     "PDeN_PE.EUR.S5W_L.001.001.260128" "i30 N" "/app/bin/AppHomeScreen -by:0 -gui:1 -dt:3 -et:0"              "" 0 1 hyundai 0 0 hyundai.mp4
+# 12. Hyundai i30 2025-27 Petrol (PDe_PE2, -ke:na -> hyundai.mp4 both live & cold meta fallback, #217)
+run_profile 12_pde_pe2     "PDe_PE2.EUR.S5W_L.001.001.260820" "i30"   "/app/bin/AppHomeScreen -by:0 -gui:1 -vv:79 -pvv:0x0F -dt:3 -et:0 -ke:na" 79 0 1 hyundai 0 0 hyundai.mp4
+run_profile 12_pde_cold    "PDe_PE2.EUR.S5W_L.001.001.260820" "i30"   ""                                                             79 0 1 hyundai 0 0 hyundai.mp4
+# 13. Hyundai IONIQ Plug-in Hybrid 2020-21 (AE_P_PE, -ke:na -> hyundai.mp4 both live & cold meta fallback, #218)
+run_profile 13_ae_p_pe     "AE_P_PE.EUR.S5W_L.001.001.260820" "Ioniq" "/app/bin/AppHomeScreen -by:0 -gui:1 -vv:9 -pvv:0x09 -dt:3 -et:16 -ke:na" 9 16 1 hyundai 0 0 hyundai.mp4
+run_profile 13_ae_cold     "AE_P_PE.EUR.S5W_L.001.001.260820" "Ioniq" ""                                                             9 16 1 hyundai 0 0 hyundai.mp4
 
 # ---- Deep Check A: EV6 Wi-Fi-less PCB 12 (has_internal_brcm_wifi + cp_waiting_adapter for BOTH autostart=0 and 1) ----
 E4="$TMP/ev6-nowifi"
@@ -243,4 +251,4 @@ grep -q 'd\.settings\.detected_brand === "genesis"' ui/IoniqControlApp.qml || fa
 grep -q 'b === "genesis"' ui/IoniqControlApp.qml || fail "IoniqControlApp.qml readBrandFallback missing genesis"
 grep -q 'm.canType !== 0' ui/IoniqSplitPanel.qml || fail "IoniqSplitPanel.qml missing 2D E_CAN_2 consumptionPwr guard (#132)"
 
-echo "tests/vehicle-matrix.sh: ALL 10 VEHICLES PASS"
+echo "tests/vehicle-matrix.sh: ALL 13 VEHICLES PASS"

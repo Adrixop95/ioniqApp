@@ -1062,5 +1062,13 @@ var strings = {
     "Keeps the factory TUNE switch behavior (radio tuning only).": "TUNE anahtarının fabrika davranışını korur (yalnızca radyo ayarı).",
     "Push Up for Next Track, Down for Previous Track, and press the switch to toggle Play/Pause.": "Sonraki parça için yukarı, önceki parça için aşağı itin; Oynat/Duraklat için anahtara basın.",
     "Push Up for Previous Track, Down for Next Track, and press the switch to toggle Play/Pause.": "Önceki parça için yukarı, sonraki parça için aşağı itin; Oynat/Duraklat için anahtara basın.",
-    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "addioCable etkinken kablolu ve kablosuz CarPlay ile Android Auto için yeniden başlatmadan 1 saniye içinde canlı uygulanır."
+    "Applies live within 1 second (no reboot) when addioCable is active, for both wired and wireless CarPlay and Android Auto.": "addioCable etkinken kablolu ve kablosuz CarPlay ile Android Auto için yeniden başlatmadan 1 saniye içinde canlı uygulanır.",
+    "Remote Battery Preconditioning": "Uzaktan batarya ön ısıtma",
+    "Active, warms HV battery during remote climate": "Etkin, uzaktan klima sırasında HV bataryayı ısıtır",
+    "Off, warms only the cabin during remote climate": "Kapalı, uzaktan klima sırasında yalnızca kabini ısıtır",
+    "Starts HV battery preconditioning automatically while %1 Remote Climate is running on IG3, and stops it as soon as remote climate ends or the car wakes up.": "%1 Uzaktan Klima IG3 üzerinde çalışırken HV batarya ön ısıtmasını otomatik başlatır ve klima bittiğinde veya araç uyandığında durdurur.",
+    "Warms the HV battery alongside cabin heating for the full remote climate duration.": "Uzaktan klimanın tüm süresi boyunca kabinle birlikte HV bataryayı da ısıtır.",
+    "Leaves remote climate cabin-only (stock behavior).": "Uzaktan klimayı yalnızca kabin için bırakır (fabrika davranışı).",
+    "Stops automatically if remote climate ends, a door opens, READY turns on, or HV SoC drops below 20%.": "Uzaktan klima biterse, kapı açılırsa, READY açılırsa veya HV batarya 20% altına düşerse otomatik durur.",
+    "Updating remote battery preconditioning...": "Uzaktan batarya ön ısıtma güncelleniyor..."
 };

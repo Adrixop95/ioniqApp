@@ -1476,15 +1476,29 @@ def patch_osd_main(src: str) -> str:
         + "        var xhr = new XMLHttpRequest()\n"
         + "        xhr.onreadystatechange = function() {\n"
         + "            if (xhr.readyState !== XMLHttpRequest.DONE) return\n"
-        + "            ioniqMuteImsOsd = (\"\" + xhr.responseText).replace(/\\s+/g, \"\") === \"1\"\n"
+        + "            if (xhr.responseText && xhr.responseText.length > 0) {\n"
+        + "                ioniqMuteImsOsd = (\"\" + xhr.responseText).replace(/\\s+/g, \"\") === \"1\"\n"
+        + "            }\n"
         + "        }\n"
         + "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/mute_ims_osd\", true); xhr.send(null) } catch (e) {}\n"
-        + "        var xhr2 = new XMLHttpRequest()\n"
-        + "        xhr2.onreadystatechange = function() {\n"
-        + "            if (xhr2.readyState !== XMLHttpRequest.DONE) return\n"
-        + "            ioniqMuteBattOsd = (\"\" + xhr2.responseText).replace(/\\s+/g, \"\") === \"1\"\n"
-        + "        }\n"
-        + "        try { xhr2.open(\"GET\", \"file:///rw_data/ioniqapp/mute_batt_osd\", true); xhr2.send(null) } catch (e) {}\n"
+        + "    }\n"
+        + "    function ioniqIsBattOsd() {\n"
+        + "        if (!ioniqMuteBattOsd) return false\n"
+        + "        try { if (AppOSDEngine.getMode() === 120) return true } catch (e) {}\n"
+        + "        try {\n"
+        + "            var sb = \"\" + AppOSDEngine.getStringB()\n"
+        + "            if (sb === \"STR_HOME_BATTERY_DISCHARG_WARNING\" || sb.indexOf(\"BATTERY_DISCHARG\") >= 0) return true\n"
+        + "        } catch (e) {}\n"
+        + "        try {\n"
+        + "            var sa = \"\" + AppOSDEngine.getStringA()\n"
+        + "            if (sa === \"STR_HOME_BATTERY_DISCHARG_WARNING\" || sa.indexOf(\"BATTERY_DISCHARG\") >= 0) return true\n"
+        + "        } catch (e) {}\n"
+        + "        return false\n"
+        + "    }\n"
+        + "    function ioniqDropBattOsd(isBase) {\n"
+        + "        try { AppOSDEngine.disChargeOSDStop() } catch (e) {}\n"
+        + "        try { AppOSDEngine.osdTimeOut(DISPLAY, isBase ? 0 : 1, AppOSDEngine.getId(), 0) } catch (e) {}\n"
+        + "        try { AppOSDEngine.priorityOsdTimeOut() } catch (e) {}\n"
         + "    }\n"
         + "    Component.onCompleted: ioniqRefreshMuteIms()\n"
         + "    Timer {\n"
@@ -1507,15 +1521,53 @@ def patch_osd_main(src: str) -> str:
         "                AppOSDEngine.osdTimeOut(DISPLAY, 1, 61, 0)\n"
         "                return\n"
         "            }\n"
-        "            if (ioniqMuteBattOsd && AppOSDEngine.getStringB() === \"STR_HOME_BATTERY_DISCHARG_WARNING\") {\n"
-        "                try { AppOSDEngine.disChargeOSDStop() } catch (e) {}\n"
-        "                AppOSDEngine.osdTimeOut(DISPLAY, 1, AppOSDEngine.getId(), 0)\n"
-        "                try { AppOSDEngine.priorityOsdTimeOut() } catch (e) {}\n"
+        "            if (ioniqIsBattOsd()) {\n"
+        "                osdLoader.source = \"\"\n"
+        "                osdLoader.visible = false\n"
+        "                ioniqDropBattOsd(false)\n"
         "                return\n"
         "            }\n"
         "            osdLoader.source = \"\"\n"
     )
     src = replace_exact(src, data_anchor, data_inject, 1, "mainOSD onOsdData guard")
+
+    upd_anchor = (
+        "            if(updateId !== AppOSDEngine.getId() || specification !== AppOSDEngine.getSpec())\n"
+        "                return\n"
+        "\n"
+        "            osdLoader.source = \"\"\n"
+    )
+    upd_inject = (
+        "            if(updateId !== AppOSDEngine.getId() || specification !== AppOSDEngine.getSpec())\n"
+        "                return\n"
+        "\n"
+        "            if (ioniqIsBattOsd()) {\n"
+        "                osdLoader.source = \"\"\n"
+        "                osdLoader.visible = false\n"
+        "                ioniqDropBattOsd(false)\n"
+        "                return\n"
+        "            }\n"
+        "            osdLoader.source = \"\"\n"
+    )
+    src = replace_exact(src, upd_anchor, upd_inject, 1, "mainOSD onOsdUpdate guard")
+
+    base_anchor = (
+        "            osdBaseLoader.source = \"\"\n"
+        "\n"
+        "            osdLoader.source = \"\"\n"
+    )
+    base_inject = (
+        "            if (ioniqIsBattOsd()) {\n"
+        "                osdBaseLoader.source = \"\"\n"
+        "                osdBaseLoader.visible = false\n"
+        "                ioniqDropBattOsd(true)\n"
+        "                return\n"
+        "            }\n"
+        "            osdBaseLoader.source = \"\"\n"
+        "\n"
+        "            osdLoader.source = \"\"\n"
+    )
+    src = replace_exact(src, base_anchor, base_inject, 1, "mainOSD onOsdBaseData guard")
     return src
 
 
@@ -1670,7 +1722,7 @@ def main():
         f.write(home_patched)
 
     meta_lines = [
-        "QMLPATCH_VER=14",
+        "QMLPATCH_VER=15",
         f"STOCK_MENU_SHA={menu_sha}",
         f"STOCK_HOME_SHA={home_sha}",
     ]

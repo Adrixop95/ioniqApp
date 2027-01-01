@@ -26,6 +26,9 @@ export IONIQAPP_DLTDIR="$TMP/dlt"
 export IONIQ_EVSTATS_TMP="$TMP/evstats"
 export IONIQ_PANELBOX="$TMP/box"
 export IONIQAPP_BRIDGE_RUN="$TMP/bridge"
+export IONIQ_UPTIME_FILE="$TMP/uptime"
+export IONIQ_USB_EXPORT_LOCK="$TMP/export.lock"
+echo "120.0 0.0" > "$IONIQ_UPTIME_FILE"
 mkdir -p "$IONIQAPP_BASE" "$IONIQAPP_DLTDIR" "$IONIQ_EVSTATS_TMP" "$IONIQ_PANELBOX" "$IONIQAPP_BRIDGE_RUN"
 
 # Minimal synthetic DLT trace producing soc=, kw=, ph=, kh= through the real digest pipeline

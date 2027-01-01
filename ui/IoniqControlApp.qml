@@ -304,6 +304,7 @@ Rectangle {
     property int rcDurEditGen: 0
     property string rcExtend: "0"
     property bool rcLogEnabled: false
+    property bool rcPrecond: false
     property bool rcWatcher: false
     property bool statusBarEnabled: true
     property bool statusBarBound: false
@@ -860,6 +861,7 @@ Rectangle {
                 }
                 rcExtend = d.rclimate.extend || "0";
                 rcLogEnabled = !!d.rclimate.log_enabled;
+                rcPrecond = (d.rclimate.precond === true || d.rclimate.precond === "on");
                 rcWatcher = !!d.rclimate.watcher;
             }
             if (d.statusbar) {
@@ -2446,6 +2448,17 @@ Rectangle {
                     { name: tr("Safety Stops"), desc: tr("Stops immediately on door unlock or open, vehicle READY / gear shift, or if HV battery drops below 20%.") }
                 ],
                 note: tr("Tip: If you do not want climatization to stop early when the cabin settles, simply set Min = Max = your desired time (for example 2 h / 2 h).")
+            };
+        }
+        if (key === "rc_precond") {
+            return {
+                title: tr("Remote Battery Preconditioning"),
+                summary: tr("Starts HV battery preconditioning automatically while %1 Remote Climate is running on IG3, and stops it as soon as remote climate ends or the car wakes up.", brandConnect),
+                options: [
+                    { name: tr("ON"), desc: tr("Warms the HV battery alongside cabin heating for the full remote climate duration.") },
+                    { name: tr("Off"), desc: tr("Leaves remote climate cabin-only (stock behavior).") }
+                ],
+                note: tr("Stops automatically if remote climate ends, a door opens, READY turns on, or HV SoC drops below 20%.")
             };
         }
         if (key === "rc_log") {
@@ -7303,7 +7316,95 @@ Rectangle {
                             }
                         }
 
-                        // 6. Remote Climate DLT Logging Toggle
+                        // 6. Remote Climate HV Battery Preconditioning Toggle (#206, EV only)
+                        Rectangle {
+                            visible: vehicleEv
+                            width: parent.width; height: 92
+                            color: appRoot.helpTopic === "rc_precond" ? cRailActiveBg : ((rowRcPrecondHelpMa.pressed || rowRcPrecondMa.pressed) ? cRowPressed : "transparent")
+                            Rectangle { visible: appRoot.helpTopic === "rc_precond"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }
+
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: rcPrecondSwitch.right; anchors.leftMargin: 20
+                                anchors.right: parent.right; anchors.rightMargin: 88
+                                spacing: 3
+
+                                Text {
+                                    width: parent.width; elide: Text.ElideRight
+                                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: fs(20)
+                                    text: tr("Remote Battery Preconditioning")
+                                    color: cTextStrong
+                                    font.family: "HKMC_FONT_R"
+                                    font.pixelSize: 29
+                                    height: 38; verticalAlignment: Text.AlignVCenter
+                                }
+                                Text {
+                                    text: rcPrecond
+                                          ? tr("Active, warms HV battery during remote climate")
+                                          : tr("Off, warms only the cabin during remote climate")
+                                    color: cTextSub
+                                    font.family: "HKMC_FONT_R"
+                                    font.pixelSize: fs(20)
+                                    elide: Text.ElideRight
+                                    width: parent.width
+                                    height: 32; verticalAlignment: Text.AlignVCenter
+                                    fontSizeMode: Text.HorizontalFit
+                                    minimumPixelSize: 17
+                                }
+                            }
+
+                            Rectangle {
+                                id: rcPrecondSwitch
+                                anchors.left: parent.left; anchors.leftMargin: 28
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 40; height: 40; radius: 8
+                                color: rcPrecond ? cAccent : cSwitchOff
+                                border.width: 1
+                                border.color: rcPrecond ? cAccent : cBtnBorder
+                                Loader { anchors.fill: parent; active: rcPrecond; sourceComponent: usmCheckCanvasComp }
+                            }
+
+                            Rectangle {
+                                anchors.right: parent.right; anchors.rightMargin: 24
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 38; height: 38; radius: 19; z: 2
+                                color: rowRcPrecondHelpMa.pressed ? cBtnPressed : (appRoot.helpTopic === "rc_precond" ? cAccent : cBtnBg)
+                                border.color: appRoot.helpTopic === "rc_precond" ? cAccent : cBtnBorder
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "i"
+                                    color: appRoot.helpTopic === "rc_precond" ? "#FFFFFF" : cTextSub
+                                    font.family: "HKMC_FONT_B"; font.pixelSize: 20
+                                }
+                            }
+                            MouseArea {
+                                id: rowRcPrecondHelpMa
+                                width: 84; anchors.right: parent.right
+                                anchors.top: parent.top; anchors.bottom: parent.bottom; z: 3
+                                onClicked: { playBeep(); appRoot.selectHelp("rc_precond"); }
+                            }
+
+                            MouseArea {
+                                id: rowRcPrecondMa
+                                anchors.left: parent.left; anchors.right: parent.right; anchors.rightMargin: 84; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                onClicked: {
+                                    playBeep();
+                                    runAction(
+                                        tr("Updating remote battery preconditioning..."),
+                                        "/api/rclimate/precond", "extra=" + (rcPrecond ? "off" : "on")
+                                    );
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                                anchors.leftMargin: 32; anchors.rightMargin: 32
+                                height: 1; color: cDivider
+                            }
+                        }
+
+                        // 7. Remote Climate DLT Logging Toggle
                         Rectangle {
                             width: parent.width; height: 92
                             color: appRoot.helpTopic === "rc_log" ? cRailActiveBg : ((rowRcLogHelpMa.pressed || rowRcLogMa.pressed) ? cRowPressed : "transparent")

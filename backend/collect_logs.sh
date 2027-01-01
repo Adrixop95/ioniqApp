@@ -499,7 +499,7 @@ if [ "${1:-}" = "--redact-stdin" ]; then
     exit 0
 fi
 # Collecting keeps both cores busy, often while CarPlay is running: let audio and video go first.
-renice -n 15 -p $$ >/dev/null 2>&1 || true
+renice -n 5 -p $$ >/dev/null 2>&1 || true
 
 USB=${1:-}
 if [ -z "$USB" ] || [ ! -d "$USB" ]; then
@@ -715,7 +715,7 @@ rm -f "$STAGE/problems.tmp"
     echo "-- Disk usage (/rw_data) --"
     df -h /rw_data /run /tmp 2>&1 || true
     if [ -d /rw_data ]; then
-        du -xh -d 2 /rw_data 2>/dev/null || du -x /rw_data 2>/dev/null | head -n 40 || true
+        du -sk /rw_data/ioniqapp /rw_data/om /rw_data/var/core /rw_data/var/lib/log 2>/dev/null || true
     fi
     echo "-- ls $RW_IQ & $RUN_IQ --"
     ls -la "$RW_IQ" "$RW_IQ/bin" "$RW_IQ/ui" "$RW_IQ/qml" "$RW_IQ/qml"/* "$RUN_IQ" "$RUN_IQ/qml" "$RUN_IQ/qml"/* 2>&1 || true
@@ -849,21 +849,55 @@ rm -f "$STAGE/problems.tmp"
     echo ""
 
     echo "== Key Processes & Localhost Listeners =="
-    for pdir in /proc/[0-9]*; do
-        [ -r "$pdir/comm" ] || continue
-        _comm=$(cat "$pdir/comm" 2>/dev/null || true)
-        _cmd=$(tr '\0' ' ' < "$pdir/cmdline" 2>/dev/null || true)
-        case "$_comm $_cmd" in
-            *ioniq*|*AppHomeScreen*|*AppStandbyClock*|*Statusbar*|*ApplicationManager*|*NotificationManager*|*AppDMClient*|*micommanager*|*CANService*|*TestCrypto*|*dropbear*|*wpa_supplicant*|*udhcpc*|*iap2bt*|*iap2vs*|*AppProjection*)
-                _pid=${pdir#/proc/}
-                _rss=$(awk '/^VmRSS:/{print $2 " " $3}' "$pdir/status" 2>/dev/null || true)
-                _smk=$(tr -d '\0\n' < "$pdir/attr/current" 2>/dev/null || true)
-                echo "PID=$_pid COMM=$_comm RSS=[${_rss:-?}] SMACK=[${_smk:-?}] CMD=$_cmd"
-                ;;
-        esac
-    done
+    if [ -d /proc/1 ]; then
+        _key_pids=$(awk '
+            {
+                rp = 0
+                for (i = length($0); i >= 1; i--) {
+                    if (substr($0, i, 1) == ")") { rp = i; break }
+                }
+                lp = index($0, "(")
+                if (!lp || rp <= lp) next
+                pid = substr($0, 1, lp - 1); sub(/[[:space:]]+$/, "", pid)
+                comm = substr($0, lp + 1, rp - lp - 1)
+                rest = substr($0, rp + 2)
+                n = split(rest, f, /[[:space:]]+/)
+                if (n < 22) next
+                cpu = (f[12] + 0) + (f[13] + 0)
+                rss_kb = (f[22] + 0) * 4
+                idx++
+                P[idx] = pid; C[idx] = comm; T[idx] = cpu; R[idx] = rss_kb
+                if (comm ~ /(ioniq|AppHomeScreen|AppStandbyClock|Statusbar|ApplicationManager|NotificationManager|AppDMClient|micommanager|CANService|TestCrypto|dropbear|wpa_supplicant|udhcpc|iap2bt|iap2vs|AppProjection)/) {
+                    printf "KEY %s %s %d %d\n", pid, comm, rss_kb, cpu
+                }
+            }
+            END {
+                limit = idx < 15 ? idx : 15
+                for (k = 1; k <= limit; k++) {
+                    best = 0
+                    for (i = 1; i <= idx; i++) {
+                        if (!USED[i] && (!best || T[i] > T[best])) best = i
+                    }
+                    if (!best) break
+                    USED[best] = 1
+                    printf "TOP %s %s %d %d\n", P[best], C[best], R[best], T[best]
+                }
+            }
+        ' /proc/[0-9]*/stat 2>/dev/null || true)
+        printf '%s\n' "$_key_pids" | while read -r _tag _pid _comm _rss _cpu; do
+            [ "$_tag" = "KEY" ] || continue
+            _cmd=$(tr '\0' ' ' < "/proc/$_pid/cmdline" 2>/dev/null || true)
+            _smk=$(tr -d '\0\n' < "/proc/$_pid/attr/current" 2>/dev/null || true)
+            echo "PID=$_pid COMM=$_comm RSS=[${_rss} kB] CPU_TICKS=$_cpu SMACK=[${_smk:-?}] CMD=$_cmd"
+        done
+        echo "-- Top 15 CPU consumers (utime+stime ticks) --"
+        printf '%s\n' "$_key_pids" | while read -r _tag _pid _comm _rss _cpu; do
+            [ "$_tag" = "TOP" ] || continue
+            echo "PID=$_pid COMM=$_comm CPU_TICKS=$_cpu RSS=[${_rss} kB]"
+        done
+    fi
     echo "-- TCP listeners (:8787=2253, :8788=2254, :2222=08AE) --"
-    [ -r /proc/net/tcp ] && grep -iE ':(2253|2254|08AE) ' /proc/net/tcp /proc/net/tcp6 2>/dev/null || true
+    [ -r /proc/net/tcp ] && awk '$4 == "0A" && $2 ~ /:(2253|2254|08[Aa][Ee])$/ { print }' /proc/net/tcp /proc/net/tcp6 2>/dev/null || true
     echo ""
 
     echo "== Wi-Fi, Network & SocketCAN =="
