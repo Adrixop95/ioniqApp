@@ -7318,7 +7318,7 @@ Rectangle {
 
                         // 6. Remote Climate HV Battery Preconditioning Toggle (#206, EV only)
                         Rectangle {
-                            visible: vehicleEv
+                            visible: evFeatures
                             width: parent.width; height: 92
                             color: appRoot.helpTopic === "rc_precond" ? cRailActiveBg : ((rowRcPrecondHelpMa.pressed || rowRcPrecondMa.pressed) ? cRowPressed : "transparent")
                             Rectangle { visible: appRoot.helpTopic === "rc_precond"; x: 0; y: 10; width: 4; height: parent.height - 20; radius: 2; color: cAccent }

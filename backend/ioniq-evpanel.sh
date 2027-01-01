@@ -264,6 +264,9 @@ names() {
 }
 
 uptime_secs() {
+    if [ "${IONIQ_UPTIME_FILE:-}" = "" ] && [ "$DLT" != "/log_data/dltlog" ]; then
+        return 0
+    fi
     [ -r "$UPTIME_FILE" ] || return 0
     _u=""
     read -r _u _ < "$UPTIME_FILE" 2>/dev/null || return 0
@@ -660,7 +663,7 @@ keeper() {
         if [ ! -e "$T/want_now" ]; then
             _up=$(uptime_secs)
             while [ -n "$_up" ] && [ "$_up" -lt "$DEFER_SECS" ] && [ ! -e "$T/want_now" ]; do
-                if [ $(($(date +%s) - $(cat "$WANT" 2>/dev/null || echo 0))) -ge 90 ]; then
+                if [ -s "$WANT" ] && [ $(($(date +%s) - $(cat "$WANT" 2>/dev/null || echo 0))) -ge 90 ]; then
                     rm -f "$PIDF"
                     exit 0
                 fi
