@@ -5094,9 +5094,11 @@ Rectangle {
 
                     Rectangle {
                         id: betterSiriSwitch
-                        x: 24; width: 52; height: 52; radius: 8
+                        anchors.left: parent.left; anchors.leftMargin: 28
+                        width: 40; height: 40; radius: 8
                         anchors.verticalCenter: parent.verticalCenter
                         color: betterSiriEnabled ? cAccent : cSwitchOff
+                        border.width: 1
                         border.color: betterSiriEnabled ? cAccent : cBtnBorder
                         Loader { anchors.fill: parent; active: betterSiriEnabled; sourceComponent: usmCheckCanvasComp }
                     }
