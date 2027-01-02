@@ -1484,22 +1484,32 @@ def patch_osd_main(src: str) -> str:
         + "        }\n"
         + "        try { xhr.open(\"GET\", \"file:///rw_data/ioniqapp/mute_ims_osd\", true); xhr.send(null) } catch (e) {}\n"
         + "    }\n"
-        + "    function ioniqIsBattOsd() {\n"
-        + "        if (!ioniqMuteBattOsd) return false\n"
-        + "        try { if (AppOSDEngine.getMode() === 120) return true } catch (e) {}\n"
+        + "    function ioniqMatchBattStr(s) {\n"
+        + "        if (!s || s.length === 0) return false\n"
+        + "        if (s === \"STR_HOME_BATTERY_DISCHARG_WARNING\" || s.indexOf(\"BATTERY_DISCHARG\") >= 0) return true\n"
+        + "        if (s.toLowerCase().indexOf(\"battery discharg\") >= 0) return true\n"
         + "        try {\n"
-        + "            var sb = \"\" + AppOSDEngine.getStringB()\n"
-        + "            if (sb === \"STR_HOME_BATTERY_DISCHARG_WARNING\" || sb.indexOf(\"BATTERY_DISCHARG\") >= 0) return true\n"
+        + "            var tq = \"\" + qsTranslate(\"QObject\", \"STR_HOME_BATTERY_DISCHARG_WARNING\")\n"
+        + "            if (tq.length > 0 && (s === tq || s.indexOf(tq) >= 0)) return true\n"
         + "        } catch (e) {}\n"
         + "        try {\n"
-        + "            var sa = \"\" + AppOSDEngine.getStringA()\n"
-        + "            if (sa === \"STR_HOME_BATTERY_DISCHARG_WARNING\" || sa.indexOf(\"BATTERY_DISCHARG\") >= 0) return true\n"
+        + "            var tr = \"\" + qsTr(\"STR_HOME_BATTERY_DISCHARG_WARNING\")\n"
+        + "            if (tr.length > 0 && (s === tr || s.indexOf(tr) >= 0)) return true\n"
         + "        } catch (e) {}\n"
         + "        return false\n"
         + "    }\n"
+        + "    function ioniqIsBattOsd() {\n"
+        + "        if (!ioniqMuteBattOsd) return false\n"
+        + "        try { if (AppOSDEngine.getMode() === 120) return true } catch (e) {}\n"
+        + "        try { if (ioniqMatchBattStr(\"\" + AppOSDEngine.getStringB())) return true } catch (e) {}\n"
+        + "        try { if (ioniqMatchBattStr(\"\" + AppOSDEngine.getStringA())) return true } catch (e) {}\n"
+        + "        return false\n"
+        + "    }\n"
         + "    function ioniqDropBattOsd(isBase) {\n"
+        + "        try { if (isBase) basetimer.stop(); else timer.stop() } catch (e) {}\n"
+        + "        try { AppOSDEngine.closeOSDByTouch(AppOSDEngine.getId()) } catch (e) {}\n"
         + "        try { AppOSDEngine.disChargeOSDStop() } catch (e) {}\n"
-        + "        try { AppOSDEngine.osdTimeOut(DISPLAY, isBase ? 0 : 1, AppOSDEngine.getId(), 0) } catch (e) {}\n"
+        + "        try { AppOSDEngine.osdTimeOut(DISPLAY, isBase ? 0 : 1, AppOSDEngine.getId(), 2) } catch (e) {}\n"
         + "        try { AppOSDEngine.priorityOsdTimeOut() } catch (e) {}\n"
         + "    }\n"
         + "    Component.onCompleted: ioniqRefreshMuteIms()\n"
@@ -1724,7 +1734,7 @@ def main():
         f.write(home_patched)
 
     meta_lines = [
-        "QMLPATCH_VER=16",
+        "QMLPATCH_VER=17",
         f"STOCK_MENU_SHA={menu_sha}",
         f"STOCK_HOME_SHA={home_sha}",
     ]

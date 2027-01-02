@@ -2,9 +2,12 @@
 
 Notable changes to IONIQ Tools (`ioniqApp`), newest first.
 
-## Unreleased
+## v2.9.0-beta21 (2027-01-02)
 
-- Traditional Chinese (`繁體中文`, `zh`) language for Taiwan: adds `ui/lang_zh.js` and `backend/lang_zh.txt` (complete, `check_i18n.py` clean), lists it under **Settings -> Language**, localizes the `%1 Control` Home tile / app name (`HomeControl.js`, `brand_app_name`, `QMLPATCH_VER=16`), and detects a Chinese head unit for **Auto (Vehicle)** via `STR_HOME_SETUP` (`設定`) and `zh*` locales / `translation_zh*.qm`.
+- Traditional Chinese (`繁體中文`, `zh`) language for Taiwan (`#231`, contributed by `@BrianHsing`): adds `ui/lang_zh.js` and `backend/lang_zh.txt`, lists it under **Settings -> Language**, localizes the `%1 Control` Home tile / app name (`HomeControl.js`, `brand_app_name`), and detects a Chinese head unit for **Auto (Vehicle)** via `STR_HOME_SETUP` (`設定`) and `zh*` locales / `translation_zh*.qm`.
+- Fix Remote Climate multi-cycle extension when Preconditioning Min SoC is set below 20% (`#206`): parses `soc=` as an exact whitespace-delimited token on `/tmp/ioniq_panel/line` and `/tmp/ioniq_evstats/line` (and accepts decimal `/run/iap2bt/ev-soc`) so `hv_soc_ok()` never matches `msoc=10..19` at the end of the telemetry line.
+- Suppress Stage-2 10-minute 12V battery discharge alert banner (`#211`): bumps `QMLPATCH_VER=17`, matches `qsTranslate("QObject", "STR_HOME_BATTERY_DISCHARG_WARNING")`, `qsTr(...)`, and case-insensitive `"battery discharg"` strings when `AppOSDEngine.getMode()` is not `120`, and stops the OSD timer via `closeOSDByTouch` on dismissal.
+- Clean up stale standalone `addioCable-*` reports after combined USB log export (`#201`): removes outdated `addioCable-bugreport.txt`, `addioCable-logs.tar.gz`, and `LOGS-READY.txt` files from the stick and omits the `"do not unplug yet"` hold notice when combined AIO collection handles both suites in one pass.
 
 ## v2.9.0-beta20 (2027-01-01)
 

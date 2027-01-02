@@ -77,7 +77,24 @@ _got_mm=$(IONIQAPP_BASE="$RC/base" IONIQAPP_RUNDIR="$RC/run" PRECOND_SOURCE=rcli
     ')
 [ "$_got_mm" = "90" ] || fail "#206: session_max_min for rclimate expected 90, got '$_got_mm'"
 
-# ---- 3. #211: patch_osd_main v2 (QMLPATCH_VER=15, getMode===120 across all 3 handlers, baked boolean) ----
+# Verify #206 hv_soc_ok matches exact `soc=` token (and decimal ev-soc) without matching `msoc=17`
+printf 'n=1 lang=en scan=0 soc=54.0 temp=3 tsoc=80 pcon=1 pcel=890 msoc=17\n' > "$RC/panel_line"
+IONIQAPP_SOC_FILE="$RC/no_ev_soc" IONIQAPP_PANEL_LINE="$RC/panel_line" \
+    sh -c '
+        LAST_SOC=""
+        '"$(sed -n '/^hv_soc_ok()/,/^}/p' "$REPO/backend/ioniq-rclimate.sh")"'
+        hv_soc_ok || exit 1
+    ' || fail "#206: hv_soc_ok falsely rejected soc=54.0 when msoc=17 was present"
+printf 'n=1 lang=en scan=0 soc=18.5 temp=3 tsoc=80 msoc=25\n' > "$RC/panel_low"
+IONIQAPP_SOC_FILE="$RC/no_ev_soc" IONIQAPP_PANEL_LINE="$RC/panel_low" \
+    sh -c '
+        LAST_SOC=""
+        '"$(sed -n '/^hv_soc_ok()/,/^}/p' "$REPO/backend/ioniq-rclimate.sh")"'
+        if hv_soc_ok; then exit 1; fi
+        [ "$LAST_SOC" = "18" ]
+    ' || fail "#206: hv_soc_ok failed to detect soc=18.5 < 20%"
+
+# ---- 3. #211: patch_osd_main v2 (QMLPATCH_VER=17, getMode===120 + QObject tr across all 3 handlers) ----
 OSD="$TMP/osd211"
 mkdir -p "$OSD/src" "$OSD/out" "$OSD/base" "$OSD/run/qml/new2.0"
 cat > "$OSD/src/mainOSD.qml" <<'QML'
@@ -113,12 +130,13 @@ spec.loader.exec_module(mod)
 out = mod.patch_osd_main(open(sys.argv[2], "r", encoding="utf-8").read())
 open(sys.argv[3], "w", encoding="utf-8").write(out)
 assert "AppOSDEngine.getMode() === 120" in out, "missing getMode() === 120"
+assert 'qsTranslate("QObject", "STR_HOME_BATTERY_DISCHARG_WARNING")' in out, "missing QObject qsTranslate"
 assert out.count("if (ioniqIsBattOsd())") == 3, f"expected 3 handler guards, got {out.count('if (ioniqIsBattOsd())')}"
 assert "file:///rw_data/ioniqapp/mute_batt_osd" not in out, "unexpected XHR dependency on mute_batt_osd"
 PY
-grep -q 'QMLPATCH_VER=16' "$REPO/backend/ioniq-qmlpatch.c" || fail "#211: C patcher missing QMLPATCH_VER=16"
-grep -q 'QMLPATCH_VER=16' "$REPO/patch/patch_qml.py" || fail "#211: Python patcher missing QMLPATCH_VER=16"
-grep -q '"$QMLPATCH_VER" != "16"' "$REPO/systemd/ioniqapp-boot.sh" || fail "#211: boot script missing QMLPATCH_VER=16"
+grep -q 'QMLPATCH_VER=17' "$REPO/backend/ioniq-qmlpatch.c" || fail "#211: C patcher missing QMLPATCH_VER=17"
+grep -q 'QMLPATCH_VER=17' "$REPO/patch/patch_qml.py" || fail "#211: Python patcher missing QMLPATCH_VER=17"
+grep -q '"$QMLPATCH_VER" != "17"' "$REPO/systemd/ioniqapp-boot.sh" || fail "#211: boot script missing QMLPATCH_VER=17"
 
 # Verify bake_osd_flags writes true/false directly into staged /run mainOSD.qml in-place
 cp "$OSD/out/mainOSD.qml" "$OSD/run/qml/new2.0/mainOSD.qml"

@@ -557,6 +557,7 @@ hv_soc_ok() {
     for _sf in "${IONIQAPP_SOC_FILE:-}" /run/iap2bt/ev-soc; do
         [ -n "$_sf" ] && [ -f "$_sf" ] || continue
         _sv=$(tr -d '\r\n %' < "$_sf" 2>/dev/null)
+        _sv=${_sv%%.*}
         case "$_sv" in
             ''|*[!0-9]*) ;;
             *)
@@ -568,8 +569,9 @@ hv_soc_ok() {
                 ;;
         esac
     done
-    if [ -f /tmp/ioniq_panel/line ]; then
-        _sv=$(sed -n 's/.*soc=\([0-9][0-9]*\).*/\1/p' /tmp/ioniq_panel/line 2>/dev/null | head -n 1)
+    for _pf in "${IONIQAPP_PANEL_LINE:-}" /tmp/ioniq_panel/line /tmp/ioniq_evstats/line; do
+        [ -n "$_pf" ] && [ -f "$_pf" ] || continue
+        _sv=$(tr ' \t' '\n\n' < "$_pf" 2>/dev/null | sed -n 's/^soc=\([0-9][0-9]*\).*/\1/p' | head -n 1)
         case "$_sv" in
             ''|*[!0-9]*) ;;
             *)
@@ -577,9 +579,10 @@ hv_soc_ok() {
                     LAST_SOC="$_sv"
                     return 1
                 fi
+                return 0
                 ;;
         esac
-    fi
+    done
     return 0
 }
 

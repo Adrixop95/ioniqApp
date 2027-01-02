@@ -470,13 +470,14 @@ if [ "$WANT_IQ_COLLECT" = "1" ]; then
         IONIQAIO_COLLECT_POPUP_SHOWN=1
         export IONIQAIO_COLLECT_POPUP_SHOWN
         if [ "$COMBINED_COLLECT" = "1" ]; then
-            COLLECT_NO_POPUP=1 COLLECT_MORE_FOLLOWS=1 /bin/sh "$COLLECTOR" "$usb_root" >> "$LOG" 2>&1 && COLLECT_OK=1
+            COLLECT_NO_POPUP=1 /bin/sh "$COLLECTOR" "$usb_root" >> "$LOG" 2>&1 && COLLECT_OK=1
         else
             COLLECT_DEFER_POPUP=1 /bin/sh "$COLLECTOR" "$usb_root" >> "$LOG" 2>&1 && COLLECT_OK=1
         fi
         if [ "$COLLECT_OK" = "1" ]; then
             log "collect: generated privacy-redacted ioniqApp-bugreport.txt + ioniqApp-logs.tar.gz + IONIQAPP-LOGS-READY.txt (combined=$COMBINED_COLLECT)"
             if [ "$COMBINED_COLLECT" = "1" ]; then
+                rm -f "$usb_root/addioCable-bugreport.txt" "$usb_root/addioCable-logs.tar.gz" "$usb_root/LOGS-READY.txt" 2>/dev/null || true
                 _comb_stamp=${IONIQAPP_COMBINED_STAMP:-/tmp/ioniqapp-combined-collect.ts}
                 printf '%s\n' "$(date +%s 2>/dev/null || echo 0)" > "$_comb_stamp" 2>/dev/null || true
                 chmod 644 "$_comb_stamp" 2>/dev/null || true
