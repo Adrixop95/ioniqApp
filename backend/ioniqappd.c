@@ -813,29 +813,59 @@ static int starkey_mode_file_armed(const char *path) {
     return armed;
 }
 
-/* Forward only this fixed command to the bridge. Legacy bridges return ERR.
- * Bound the time spent in the local control socket, even if AppProjection
- * does not reply. Never include a control response verbatim in HTTP output. */
+/* Linux AF_UNIX returns EAGAIN when a nonblocking connection cannot be
+ * queued. Retry with a fresh socket until the same deadline used to read
+ * the reply. A failed connection never queues a Siri command. */
+static int connect_siri_bridge(const struct sockaddr_un *addr, int64_t deadline) {
+    for (;;) {
+        int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (fd < 0) return -1;
+        set_cloexec(fd);
+        if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0) {
+            close(fd);
+            return -1;
+        }
+        if (connect(fd, (const struct sockaddr *)addr, sizeof(*addr)) == 0) return fd;
+        int error = errno;
+        close(fd);
+        int64_t remaining = deadline - monotonic_ms();
+        if (remaining <= 0 || (error != EAGAIN && error != EINTR)) return -1;
+        poll(NULL, 0, (int)(remaining < 20 ? remaining : 20));
+        if (monotonic_ms() >= deadline) return -1;
+    }
+}
+
+/* Legacy bridges return ERR. Keep HTTP responses independent of the text
+ * sent by the control socket. The bridge also checks the flag at each step. */
 static const char *test_better_siri(void) {
     if (g_mock_mode) return "better_siri_unavailable";
+    const char *config_dir = getenv("IONIQAPP_OM_IAP2_DIR");
+    if (!config_dir || !*config_dir) config_dir = "/rw_data/om/iap2";
+    char flag[PATH_MAX];
+    int n = snprintf(flag, sizeof(flag), "%s/better_siri", config_dir);
+    if (n < 0 || (size_t)n >= sizeof(flag) || access(flag, F_OK) != 0)
+        return "better_siri_disabled";
+
     const char *path = getenv("IONIQAPP_ADDIO_CTRL");
     if (!path || !*path) path = "/run/iap2bt/cp_ctrl.sock";
     struct sockaddr_un addr = {.sun_family = AF_UNIX};
     if (strlen(path) >= sizeof(addr.sun_path)) return "better_siri_unavailable";
     memcpy(addr.sun_path, path, strlen(path) + 1);
-    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    int64_t deadline = monotonic_ms() + 2000;
+    int fd = connect_siri_bridge(&addr, deadline);
     if (fd < 0) return "better_siri_unavailable";
-    set_cloexec(fd);
-    if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0 ||
-        connect(fd, (const struct sockaddr *)&addr, sizeof(addr)) < 0 ||
-        write(fd, "SIRI_TAP\n", 9) != 9) {
+    if (access(flag, F_OK) != 0) {
+        close(fd);
+        return "better_siri_disabled";
+    }
+    const char command[] = "SIRI_TAP\n";
+    if (write(fd, command, sizeof(command) - 1) != (ssize_t)(sizeof(command) - 1)) {
         close(fd);
         return "better_siri_unavailable";
     }
 
     char reply[96] = "";
     size_t used = 0;
-    int64_t deadline = monotonic_ms() + 2000;
     while (used < sizeof(reply) - 1) {
         int64_t remaining = deadline - monotonic_ms();
         if (remaining <= 0) break;

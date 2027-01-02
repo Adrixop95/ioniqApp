@@ -31,6 +31,7 @@ test ! -e "$flag"
 
 ${CC:-cc} -O2 -Wall -Wextra backend/ioniqappd.c -o "$TMP/daemon"
 python3 - "$TMP" <<'PY'
+import errno
 import http.client
 import json
 import os
@@ -75,6 +76,19 @@ try:
         raise AssertionError("did not start")
 
     assert request("GET", route + "/test")[0] == 405
+    # Disabled requests must not even connect to a listening bridge socket.
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(str(local_path))
+        server.listen()
+        assert request("POST", route + "/test")[1]["error"] == "better_siri_disabled"
+        server.setblocking(False)
+        try:
+            server.accept()
+        except BlockingIOError:
+            pass
+        else:
+            raise AssertionError("disabled request reached the bridge")
+    local_path.unlink()
     assert request("POST", route, "extra=on")[1]["better_siri"] is True
     assert (root / "bridge/better_siri").is_file()
     assert request("POST", route + "/test")[1]["error"] == "better_siri_unavailable"
@@ -108,6 +122,32 @@ try:
             worker.join(timeout=5)
             assert received == [b"SIRI_TAP\n"]
 
+    if sys.platform.startswith("linux"):
+        # Fill the UNIX listener backlog, then make room while the HTTP
+        # request is waiting. The bridge must receive exactly one command.
+        local_path.unlink()
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(str(local_path))
+            server.listen(0)
+            server.settimeout(4)
+            filler = socket.socket(socket.AF_UNIX)
+            filler.connect(str(local_path))
+            with socket.socket(socket.AF_UNIX) as probe:
+                probe.setblocking(False)
+                assert probe.connect_ex(str(local_path)) == errno.EAGAIN
+
+            def drain_then_reply():
+                time.sleep(.2)
+                server.accept()[0].close()
+                with server.accept()[0] as peer:
+                    assert peer.recv(64) == b"SIRI_TAP\n"
+                    peer.sendall(b"OK\n")
+
+            worker = threading.Thread(target=drain_then_reply)
+            worker.start()
+            assert request("POST", route + "/test")[1] == {"ok": True}
+            worker.join(timeout=5)
+            filler.close()
     assert request("POST", route, "extra=off")[1]["better_siri"] is False
     assert not (root / "bridge/better_siri").exists()
 finally:

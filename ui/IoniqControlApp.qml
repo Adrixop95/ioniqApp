@@ -1070,7 +1070,9 @@ Rectangle {
             if (err) {
                 showToast(err, true);
             } else if (!d || !d.ok) {
-                if (d && d.error === "better_siri_reconnect") {
+                if (d && d.error === "better_siri_disabled") {
+                    showToast(tr("Better Siri (experimental)") + " · " + tr("Off"), true);
+                } else if (d && d.error === "better_siri_reconnect") {
                     showToast(tr("Reconnect CarPlay before running another Siri test."), true);
                 } else if (d && d.error === "better_siri_unavailable") {
                     showToast(tr("Siri test unavailable. Check wireless CarPlay and the addioCable version."), true);
