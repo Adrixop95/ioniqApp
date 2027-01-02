@@ -1229,6 +1229,7 @@ build_tier12_status_json() {
         up_prev|2)    sk_tune="up_prev" ;;
         *)            sk_tune="off" ;;
     esac
+    better_siri=false; [ -f "$ADDIO_BETTER_SIRI" ] && better_siri=true
     dual_nav=false; if [ -f "$BASE/dual_nav" ] || [ -f "$ADDIO_DUAL_NAV" ]; then dual_nav=true; fi
     tbt_onboard=false; if [ -f "$BASE/tbt_onboard" ] || [ -f "$ADDIO_TBT_ONBOARD" ]; then tbt_onboard=true; fi
     mute_pause=false; [ -f "$(mute_pause_file)" ] && mute_pause=true
@@ -1517,13 +1518,13 @@ build_tier12_status_json() {
     jesc_var bl_usb
     jesc_var bl_target
 
-    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"tunekey_mode":"%s","dual_nav":%s,"tbt_onboard":%s,"mute_pause":%s,"multitouch":%s,"mute_ims_osd":%s,"mute_batt_osd":%s,"ev6_home":%s,"aa_dhu":%s,"aa_dpi":%d,"log_export_active":%s,"log_export_elapsed":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"precond":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s","target":"%s"}' \
+    T12_JSON=$(printf '"vehicle":{"setting":"%s","type":"%s","ev":%s,"pitch":"%s"},"precond":{"running":%s,"auto":%s,"min_soc":%d,"max_min":%d,"elapsed_s":%d,"max_s":%d},"fastboot":{"enabled":%s,"active":%s},"autoproj":{"enabled":%s,"watcher":%s},"ota":{"enabled":%s,"watcher":%s,"client_state":"%s","last_check":"%s"},"hudshim_active":%s,"swrc_swap":%s,"tunekey_mode":"%s","dual_nav":%s,"better_siri":%s,"tbt_onboard":%s,"mute_pause":%s,"multitouch":%s,"mute_ims_osd":%s,"mute_batt_osd":%s,"ev6_home":%s,"aa_dhu":%s,"aa_dpi":%d,"log_export_active":%s,"log_export_elapsed":%d,"starkey":{"mode":"%s","wheel_mode":"%s","map_mode":"%s","nav_mode":"%s","media_mode":"%s","mode_mode":"%s","watcher":%s,"toggle":%s},"sli":{"mode":"%s","watcher":%s,"last_event":"%s"},"faw":{"enabled":%s,"last_event":"%s"},"lka":{"mode":"%s","last_event":"%s"},"hud":{"mode":"%s","offset":%d,"day":%d,"night":%d,"last_event":"%s"},"autoheat":%s,"rclimate":{"seats":"%s","seats_heat":"%s","seats_vent":"%s","vent_only":"%s","vent_fan":%d,"recirc":"%s","min_min":%d,"max_min":%d,"extend":"%s","log_enabled":%s,"precond":%s,"watcher":%s},"statusbar":{"enabled":%s,"bound":%s},"evpanel":{"enabled":%s,"bound":%s,"slot":"%s","hero":%d},"fuelpanel":{"slot":"%s","bound":%s,"running":%s,"service_km":"%s","svc":%s,"drives":"%s"},"drivedata":{"on":%s,"running":%s,"fuel":%s,"price":"%s"},"canlog":{"running":%s,"file":"%s","lines":%d,"size_bytes":%d},"radiolog":{"running":%s,"file":"%s","size_bytes":%d},"bootlogo":{"preset":"%s","mounted":%s,"cached_bytes":%d,"usb_mp4":"%s","target":"%s"}' \
         "$VEHICLE_SETTING" "$VEHICLE_TYPE" "$VEHICLE_EV" "$VEH_PITCH" \
         "$pc_run" "$pc_auto" "$pc_min_soc" "$pc_max_min" "$pc_el" "$pc_max_s" \
         "$fb_en" "$fb_act" \
         "$ap_en" "$ap_w" \
         "$ota_en" "$ota_w" "$ota_cl" "$ota_last" \
-        "$hudshim_active" "$sk_swap" "$sk_tune" "$dual_nav" "$tbt_onboard" "$mute_pause" "$multitouch" "$mute_ims_osd" "$mute_batt_osd" "$ev6_home" "$aa_dhu" "$aa_dpi" "$log_exp_act" "$log_exp_el" \
+        "$hudshim_active" "$sk_swap" "$sk_tune" "$dual_nav" "$better_siri" "$tbt_onboard" "$mute_pause" "$multitouch" "$mute_ims_osd" "$mute_batt_osd" "$ev6_home" "$aa_dhu" "$aa_dpi" "$log_exp_act" "$log_exp_el" \
         "$sk_mode" "$sk_wheel" "$sk_map" "$sk_nav" "$sk_media" "$sk_modekey" "$sk_w" "$sk_tg" \
         "$sli_mode" "$sli_w" "$sli_last" \
         "$faw_en" "$faw_last" \
@@ -3338,6 +3339,26 @@ cmd_tunekey_mode() {
             printf '{"ok":true,"tunekey_mode":"off","message":"%s"}\n' "$(msg tunekey_off)"
             ;;
         *)   printf '{"ok":false,"error":"invalid_mode"}\n' ;;
+    esac
+}
+
+ADDIO_BETTER_SIRI="$OM_IAP2_DIR/better_siri"
+[ "${IONIQAPP_MOCK:-0}" != 1 ] || ADDIO_BETTER_SIRI="$BASE/better_siri"
+cmd_better_siri() {
+    case "${IQ_EXTRA:-}" in
+        on)
+            [ ! -d "$ADDIO_BETTER_SIRI" ] &&
+                mkdir -p "${ADDIO_BETTER_SIRI%/*}" &&
+                keep "$ADDIO_BETTER_SIRI" || { save_failed; return; }
+            chmod 644 "$ADDIO_BETTER_SIRI" 2>/dev/null || true
+            chsmack -a '*' "$ADDIO_BETTER_SIRI" 2>/dev/null || true
+            printf '{"ok":true,"better_siri":true}\n'
+            ;;
+        off)
+            gone "$ADDIO_BETTER_SIRI" || { save_failed; return; }
+            printf '{"ok":true,"better_siri":false}\n'
+            ;;
+        *) printf '{"ok":false,"error":"invalid_mode"}\n' ;;
     esac
 }
 
@@ -5212,6 +5233,7 @@ run_mock() {
         swrc_swap)         cmd_swrc_swap ;;
         tunekey_mode)      cmd_tunekey_mode ;;
         dual_nav)          cmd_dual_nav ;;
+        better_siri)       cmd_better_siri ;;
         tbt_source)        cmd_tbt_source ;;
         aa_dpi)            cmd_aa_dpi ;;
         sli_mode)          cmd_sli_mode ;;
@@ -6940,6 +6962,7 @@ case "$ACTION" in
     swrc_swap)             cmd_swrc_swap ;;
     tunekey_mode)          cmd_tunekey_mode ;;
     dual_nav)              cmd_dual_nav ;;
+    better_siri)           cmd_better_siri ;;
     tbt_source)            cmd_tbt_source ;;
     aa_dpi)                cmd_aa_dpi ;;
     sli_mode)              cmd_sli_mode ;;

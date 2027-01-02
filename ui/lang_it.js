@@ -2,6 +2,11 @@
 // Italian UI strings: "English text used in tr()": "translation".
 // Keep %1, %2 placeholders. "|context" in a key only disambiguates; it is never displayed.
 var strings = {
+    "Better Siri (experimental)": "Better Siri (sperimentale)",
+    "Manual Siri test for parked cars": "Test manuale di Siri a veicolo parcheggiato",
+    "Siri test request sent.": "Richiesta di test di Siri inviata.",
+    "Reconnect CarPlay before running another Siri test.": "Riconnetti CarPlay prima di ripetere il test di Siri.",
+    "Siri test unavailable. Check wireless CarPlay and the addioCable version.": "Test di Siri non disponibile. Controlla CarPlay wireless e la versione di addioCable.",
     " (last 24 KB)": " (ultimi 24 KB)",
     " · Open network": " · Rete aperta",
     " · Saved password": " · Password salvata",

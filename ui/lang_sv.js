@@ -2,6 +2,11 @@
 // Swedish UI strings: "English text used in tr()": "translation".
 // Keep %1, %2 placeholders. "|context" in a key only disambiguates; it is never displayed.
 var strings = {
+    "Better Siri (experimental)": "Better Siri (experimentellt)",
+    "Manual Siri test for parked cars": "Manuellt Siri-test när bilen står parkerad",
+    "Siri test request sent.": "Begäran om Siri-test skickad.",
+    "Reconnect CarPlay before running another Siri test.": "Anslut CarPlay igen innan du testar Siri på nytt.",
+    "Siri test unavailable. Check wireless CarPlay and the addioCable version.": "Siri-testet är inte tillgängligt. Kontrollera trådlöst CarPlay och addioCable-versionen.",
     " (last 24 KB)": " (senaste 24 KB)",
     " · Open network": " · Öppna nätverk",
     " · Saved password": " · Sparat lösenord",

@@ -1,6 +1,11 @@
 .pragma library
 
 var strings = {
+    "Better Siri (experimental)": "Better Siri (eksperimentel)",
+    "Manual Siri test for parked cars": "Manuel Siri-test, når bilen holder stille",
+    "Siri test request sent.": "Siri-testanmodning sendt.",
+    "Reconnect CarPlay before running another Siri test.": "Tilslut CarPlay igen før en ny Siri-test.",
+    "Siri test unavailable. Check wireless CarPlay and the addioCable version.": "Siri-testen er ikke tilgængelig. Kontrollér trådløs CarPlay og addioCable-versionen.",
     " (last 24 KB)": " (seneste 24 KB)",
     " · Open network": " · Åbent netværk",
     " · Saved password": " · Gemt adgangskode",

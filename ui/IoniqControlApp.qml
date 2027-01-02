@@ -213,6 +213,7 @@ Rectangle {
     property bool swrcSwap: false
     property string tunekeyMode: "off"
     property bool hudshimActive: false
+    property bool betterSiriEnabled: false
     property bool dualNavEnabled: false
     property bool mutePause: false
     property bool multitouch: false
@@ -768,6 +769,7 @@ Rectangle {
             if (typeof d.hudshim_active === "boolean") hudshimActive = d.hudshim_active;
             if (typeof d.swrc_swap === "boolean") swrcSwap = d.swrc_swap;
             if (typeof d.tunekey_mode === "string") tunekeyMode = d.tunekey_mode;
+            if (typeof d.better_siri === "boolean") betterSiriEnabled = d.better_siri;
             if (typeof d.dual_nav === "boolean") dualNavEnabled = d.dual_nav;
             if (typeof d.mute_pause === "boolean") mutePause = d.mute_pause;
             if (typeof d.multitouch === "boolean") multitouch = d.multitouch;
@@ -1068,7 +1070,13 @@ Rectangle {
             if (err) {
                 showToast(err, true);
             } else if (!d || !d.ok) {
-                showToast((d && d.message) ? d.message : tr("Operation failed"), true);
+                if (d && d.error === "better_siri_reconnect") {
+                    showToast(tr("Reconnect CarPlay before running another Siri test."), true);
+                } else if (d && d.error === "better_siri_unavailable") {
+                    showToast(tr("Siri test unavailable. Check wireless CarPlay and the addioCable version."), true);
+                } else {
+                    showToast((d && d.message) ? d.message : tr("Operation failed"), true);
+                }
             } else {
                 showToast(customSuccessMsg || d.message || tr("Done"), false);
             }
@@ -5076,6 +5084,89 @@ Rectangle {
                             playBeep();
                             runAction(tr("Updating navigation setting..."), "/api/dual_nav", "extra=" + (dualNavEnabled ? "off" : "on"));
                         }
+                    }
+                }
+
+                Rectangle {
+                    visible: cpInstalled
+                    width: parent.width; height: 96
+                    color: betterSiriToggleArea.pressed ? cRowPressed : "transparent"
+
+                    Rectangle {
+                        id: betterSiriSwitch
+                        x: 24; width: 52; height: 52; radius: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: betterSiriEnabled ? cAccent : cSwitchOff
+                        border.color: betterSiriEnabled ? cAccent : cBtnBorder
+                        Loader { anchors.fill: parent; active: betterSiriEnabled; sourceComponent: usmCheckCanvasComp }
+                    }
+
+                    Column {
+                        anchors.left: betterSiriSwitch.right; anchors.leftMargin: 20
+                        anchors.right: betterSiriTest.left; anchors.rightMargin: 20
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        Text {
+                            width: parent.width; height: 40
+                            text: tr("Better Siri (experimental)")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_R"; font.pixelSize: 29
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        Text {
+                            width: parent.width; height: 32
+                            text: tr("Manual Siri test for parked cars")
+                            color: cTextSub
+                            font.family: "HKMC_FONT_R"; font.pixelSize: 22
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+
+                    MouseArea {
+                        id: betterSiriToggleArea
+                        objectName: "betterSiriToggleArea"
+                        anchors.left: parent.left; anchors.right: betterSiriTest.left
+                        anchors.top: parent.top; anchors.bottom: parent.bottom
+                        enabled: !busy
+                        onClicked: {
+                            playBeep();
+                            runAction(tr("Better Siri (experimental)"), "/api/carplay/better-siri", "extra=" + (betterSiriEnabled ? "off" : "on"));
+                        }
+                    }
+
+                    Rectangle {
+                        id: betterSiriTest
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 144; height: 52; radius: 8
+                        opacity: betterSiriEnabled && !busy ? 1 : 0.45
+                        color: betterSiriTestArea.pressed ? cBtnPressed : cBtnBg
+                        border.color: cBtnBorder
+                        Text {
+                            anchors.centerIn: parent
+                            text: tr("Test")
+                            color: cTextStrong
+                            font.family: "HKMC_FONT_R"; font.pixelSize: 25
+                        }
+                        MouseArea {
+                            id: betterSiriTestArea
+                            objectName: "betterSiriTestArea"
+                            anchors.fill: parent
+                            enabled: betterSiriEnabled && !busy
+                            onClicked: {
+                                playBeep();
+                                runAction(tr("Better Siri (experimental)"), "/api/carplay/better-siri/test", "", null, tr("Siri test request sent."));
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        anchors.left: parent.left; anchors.right: parent.right
+                        anchors.leftMargin: 20; anchors.rightMargin: 20
+                        height: 1; color: cDivider
                     }
                 }
 

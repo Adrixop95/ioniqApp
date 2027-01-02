@@ -410,7 +410,7 @@ show "language of the panels" 2
 cat > "$TMP/server.py" <<'EOF2'
 import json, sys, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-car = {"type": "auto", "t1": 10}
+car = {"type": "auto", "t1": 10, "better_siri": False}
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def answer(self, d):
@@ -420,7 +420,7 @@ class H(BaseHTTPRequestHandler):
         q = urllib.parse.unquote(self.path)
         d = {"ok": True}
         if "/api/status" in q:      # what was true when the question came, a good while later
-            d.update(vehicle={"setting": car["type"]}, autoheat={"drv_t1": car["t1"]}); time.sleep(0.8)
+            d.update(vehicle={"setting": car["type"]}, autoheat={"drv_t1": car["t1"]}, better_siri=car["better_siri"]); time.sleep(0.8)
         elif "/api/logs/read" in q:
             d["content"] = "text of " + q.split("=")[1]; time.sleep(0.8 if "big" in q else 0.1)
         self.answer(d)
@@ -431,6 +431,8 @@ class H(BaseHTTPRequestHandler):
         if "vehicle" in self.path: car["type"] = b.split("=")[1]
         if "autoheat" in self.path: car["t1"] = int(b.split("drv_t1=")[1].split(",")[0])
         if "wifi" in self.path: d.update(ipv4="", message="no address")
+        if self.path == "/api/carplay/better-siri": car["better_siri"] = b == "extra=on"
+        if self.path == "/api/carplay/better-siri/test": d["ok"] = car["better_siri"]
         time.sleep(0.1); self.answer(d)
 s = ThreadingHTTPServer(("127.0.0.1", 0), H)
 with open(sys.argv[1] + ".new", "w") as f: f.write(str(s.server_port))
@@ -526,6 +528,52 @@ EOF2
 show "Control, are you sure" 6
 [ "$(grep -c . "$TMP/posts")" = 2 ] && grep -q '^/api/wifi/forget ssid=Home$' "$TMP/posts" && ! grep -q live-off "$TMP/posts" || fail "sent: $(cat "$TMP/posts")"
 mv "$TMP/posts.before" "$TMP/posts"
+
+# ---- Better Siri: disabled by default, backend status drives the Test button ----
+cat > "$TMP/app/main.qml" <<'EOF2'
+import QtQuick 2.0
+Item {
+    width: 1920; height: 720
+    property int step: 0
+    property var a: app.item
+    function check(ok, what) { console.log((ok ? "CHECK ok " : "CHECK bad ") + what) }
+    function find(item, name) {
+        if (item.objectName === name) return item
+        for (var i = 0; i < item.children.length; i++) {
+            var match = find(item.children[i], name)
+            if (match) return match
+        }
+        return null
+    }
+    Loader { id: app; source: "IoniqControlApp.qml" }
+    Timer {
+        interval: 1900; repeat: true; running: true
+        onTriggered: {
+            step++
+            var toggle = find(a, "betterSiriToggleArea")
+            var test = find(a, "betterSiriTestArea")
+            if (step === 1) {
+                a.cpInstalled = true; a.currentTab = 0
+                check(toggle && toggle.visible && test && !test.enabled, "Siri test starts off")
+                if (toggle) toggle.clicked(null)
+            } else if (step === 2) {
+                check(a.betterSiriEnabled && test && test.enabled, "switch enables the test")
+                if (test) test.clicked(null)
+            } else if (step === 3) {
+                check(a.toastText === a.tr("Siri test request sent.") && !a.toastIsError, "test reports request sent")
+                if (toggle) toggle.clicked(null)
+            } else if (step === 4) {
+                check(!a.betterSiriEnabled && test && !test.enabled, "switch disables the test again")
+                Qt.quit()
+            }
+        }
+    }
+}
+EOF2
+show "Control, Better Siri" 4
+grep -qx '/api/carplay/better-siri extra=on' "$TMP/posts" || fail "Better Siri on request missing"
+grep -q '^/api/carplay/better-siri/test ' "$TMP/posts" || fail "Better Siri test request missing"
+grep -qx '/api/carplay/better-siri extra=off' "$TMP/posts" || fail "Better Siri off request missing"
 
 # ---- IONIQ Control: the car's hotspot, also a width set with a USB marker, and a backend that does not know it ----
 sed "s|127\.0\.0\.1:8787|127.0.0.1:1|g" "$UI/IoniqControlApp.qml" > "$TMP/app/IoniqControlApp.qml"

@@ -27,6 +27,7 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/types.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -812,6 +813,48 @@ static int starkey_mode_file_armed(const char *path) {
     return armed;
 }
 
+/* Forward only this fixed command to the bridge. Legacy bridges return ERR.
+ * Bound the time spent in the local control socket, even if AppProjection
+ * does not reply. Never include a control response verbatim in HTTP output. */
+static const char *test_better_siri(void) {
+    if (g_mock_mode) return "better_siri_unavailable";
+    const char *path = getenv("IONIQAPP_ADDIO_CTRL");
+    if (!path || !*path) path = "/run/iap2bt/cp_ctrl.sock";
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    if (strlen(path) >= sizeof(addr.sun_path)) return "better_siri_unavailable";
+    memcpy(addr.sun_path, path, strlen(path) + 1);
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) return "better_siri_unavailable";
+    set_cloexec(fd);
+    if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0 ||
+        connect(fd, (const struct sockaddr *)&addr, sizeof(addr)) < 0 ||
+        write(fd, "SIRI_TAP\n", 9) != 9) {
+        close(fd);
+        return "better_siri_unavailable";
+    }
+
+    char reply[96] = "";
+    size_t used = 0;
+    int64_t deadline = monotonic_ms() + 2000;
+    while (used < sizeof(reply) - 1) {
+        int64_t remaining = deadline - monotonic_ms();
+        if (remaining <= 0) break;
+        struct pollfd pfd = {.fd = fd, .events = POLLIN};
+        int ready = poll(&pfd, 1, (int)remaining);
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready <= 0) break;
+        ssize_t n = read(fd, reply + used, sizeof(reply) - 1 - used);
+        if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
+        if (n <= 0) break;
+        used += (size_t)n;
+        if (memchr(reply, '\n', used)) break;
+    }
+    close(fd);
+    if (used == 3 && memcmp(reply, "OK\n", 3) == 0) return NULL;
+    if (strcmp(reply, "NO already_attempted\n") == 0) return "better_siri_reconnect";
+    return "better_siri_unavailable";
+}
+
 static void handle_client(int cfd) {
     char req[MAX_REQ];
     size_t header_end = 0;
@@ -861,6 +904,19 @@ static void handle_client(int cfd) {
 
     int is_get = (strcmp(method, "GET") == 0);
     int is_post = (strcmp(method, "POST") == 0);
+
+    if (strcmp(path, "/api/carplay/better-siri/test") == 0) {
+        if (!is_post) {
+            send_json(cfd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}");
+            return;
+        }
+        const char *error = test_better_siri();
+        char result[96];
+        if (error) snprintf(result, sizeof(result), "{\"ok\":false,\"error\":\"%s\"}", error);
+        else snprintf(result, sizeof(result), "{\"ok\":true}");
+        send_json(cfd, 200, "OK", result);
+        return;
+    }
 
     if (strcmp(path, "/health") == 0) {
         if (!is_get) {
@@ -1060,6 +1116,8 @@ static void handle_client(int cfd) {
         action = "multitouch";
     } else if (strcmp(path, "/api/carplay/scale") == 0) {
         action = "carplay_scale";
+    } else if (strcmp(path, "/api/carplay/better-siri") == 0) {
+        action = "better_siri";
     } else if (strcmp(path, "/api/carplay/aa-dpi") == 0) {
         action = "aa_dpi";
     } else if (strcmp(path, "/api/carplay/aa-dhu") == 0) {

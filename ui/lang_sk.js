@@ -2,6 +2,11 @@
 // Slovak UI strings: "English text used in tr()": "translation".
 // Keep %1, %2 placeholders. "|context" in a key only disambiguates; it is never displayed.
 var strings = {
+    "Better Siri (experimental)": "Better Siri (experimentálne)",
+    "Manual Siri test for parked cars": "Ručný test Siri v zaparkovanom vozidle",
+    "Siri test request sent.": "Požiadavka na test Siri bola odoslaná.",
+    "Reconnect CarPlay before running another Siri test.": "Pred ďalším testom Siri znova pripojte CarPlay.",
+    "Siri test unavailable. Check wireless CarPlay and the addioCable version.": "Test Siri nie je dostupný. Skontrolujte bezdrôtový CarPlay a verziu addioCable.",
     " (last 24 KB)": " (posledných 24 KB)",
     " · Open network": " · Otvorená sieť",
     " · Saved password": " · Uložené heslo",

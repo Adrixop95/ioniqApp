@@ -1,6 +1,11 @@
 .pragma library
 
 var strings = {
+    "Better Siri (experimental)": "Better Siri（實驗功能）",
+    "Manual Siri test for parked cars": "停車時手動測試 Siri",
+    "Siri test request sent.": "已送出 Siri 測試請求。",
+    "Reconnect CarPlay before running another Siri test.": "再次測試 Siri 前，請重新連接 CarPlay。",
+    "Siri test unavailable. Check wireless CarPlay and the addioCable version.": "無法測試 Siri。請確認無線 CarPlay 和 addioCable 版本。",
     " (last 24 KB)": "（最後 24 KB）",
     " · Open network": " · 開放網路",
     " · Saved password": " · 已儲存密碼",

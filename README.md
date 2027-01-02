@@ -332,6 +332,8 @@ Need help or testing a new Hyundai/Kia/Genesis `eco3.0` software version? Grab a
 | `ioniqappd` | `POST` | `/api/carplay/live-on` / `live-off` | Start or pause Wireless CarPlay AP live (zero reboot) |
 | `ioniqappd` | `POST` | `/api/carplay/autostart-on` / `autostart-off` | Toggle `om-iap2-boot.service` autostart on boot |
 | `ioniqappd` | `POST` | `/api/carplay/hudshim-on` / `hudshim-off` | Toggle `libhudshim.so` cluster/HUD TBT filter |
+| `ioniqappd` | `POST` | `/api/carplay/better-siri` | Enable or disable the experimental manual Siri test (`extra=on\|off`) |
+| `ioniqappd` | `POST` | `/api/carplay/better-siri/test` | Request a manual Siri tap on compatible addioCable. Requires the switch to be on. |
 | `ioniqappd` | `POST` | `/api/carplay/front` | Bring CarPlay (`AppProjection`, app 110) to foreground via AppManager D-Bus |
 | `ioniqappd` | `POST` | `/api/confirm/enable` / `disable` | Toggle Auto-Confirm boot disclaimer (live bind/unbind) |
 | `ioniqappd` | `POST` | `/api/ota/enable` / `disable` | Toggle `AppDMClient` offline OTA guard (keeps Bluelink & SOS working) |

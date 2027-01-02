@@ -2,6 +2,11 @@
 // Turkish UI strings: "English text used in tr()": "translation".
 // Keep %1, %2 placeholders. "|context" in a key only disambiguates; it is never displayed.
 var strings = {
+    "Better Siri (experimental)": "Better Siri (deneysel)",
+    "Manual Siri test for parked cars": "Araç park hâlindeyken manuel Siri testi",
+    "Siri test request sent.": "Siri test isteği gönderildi.",
+    "Reconnect CarPlay before running another Siri test.": "Yeni bir Siri testi yapmadan önce CarPlay’i yeniden bağlayın.",
+    "Siri test unavailable. Check wireless CarPlay and the addioCable version.": "Siri testi kullanılamıyor. Kablosuz CarPlay’i ve addioCable sürümünü kontrol edin.",
     " (last 24 KB)": " (son 24 KB)",
     " · Open network": " · Açık ağ",
     " · Saved password": " · Kayıtlı parola",
